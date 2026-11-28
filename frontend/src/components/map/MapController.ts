@@ -234,6 +234,8 @@ export class MapController {
   private placeMarkers = new Map<string, maplibregl.Marker[]>();
   private popup: maplibregl.Popup | null = null;
   private pickMarker: maplibregl.Marker | null = null;
+  /** A vector style that failed to load: kept on the plain style until the settings change or the browser is online. */
+  private failedStyle = '';
   private weatherMarkers: maplibregl.Marker[] = [];
   private weatherKey: WeatherPoint[] | null = null;
   handlers: MapHandlers = {};
@@ -261,6 +263,18 @@ export class MapController {
     // A handle for debugging and end-to-end tests.
     (window as unknown as { __terraxMap?: MlMap }).__terraxMap = this.map;
     this.map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'top-left');
+    // MapLibre opens the credits box by itself on wide maps, where it covers the bottom of the map. Close it the first
+    // time it opens; the ⓘ button still shows the credits.
+    const attrib = container.querySelector('.maplibregl-ctrl-attrib');
+    if (attrib) {
+      const watch = new MutationObserver(() => {
+        if (!attrib.classList.contains('maplibregl-compact-show')) return;
+        attrib.classList.remove('maplibregl-compact-show');
+        attrib.removeAttribute('open');
+        watch.disconnect();
+      });
+      watch.observe(attrib, { attributes: true, attributeFilter: ['class'] });
+    }
     this.map.addControl(new maplibregl.ScaleControl({ unit: 'metric' }), 'bottom-left');
     this.map.on('style.load', () => {
       // A newly loaded style has none of our layers (even a late one from a previous base map), so rebuild them all.
@@ -269,6 +283,13 @@ export class MapController {
       this.render();
     });
     this.map.on('click', e => this.onClick(e));
+    // Back online: try a vector style that failed again.
+    this.onOnline = () => {
+      if (!this.failedStyle || !this.state) return;
+      this.failedStyle = '';
+      this.update(this.state);
+    };
+    window.addEventListener('online', this.onOnline);
     this.map.on('moveend', () => this.onMove());
     this.map.on('load', () => this.emitView());
     this.map.on('error', e => this.onError(e as unknown as { sourceId?: string; error?: Error }));
@@ -278,8 +299,11 @@ export class MapController {
     });
   }
 
+  private onOnline: () => void;
+
   destroy() {
     this.destroyed = true;
+    window.removeEventListener('online', this.onOnline);
     for (const sid of this.tries.keys()) tileReporters.delete(sid);
     for (const s of this.slots.values()) s.dispose?.();
     this.markers.forEach(m => m.remove());
@@ -307,7 +331,9 @@ export class MapController {
     this.state = next;
     const dark = next.theme !== 'light';
     const base = resolveBase(next.settings, next.theme);
-    const styleKey = isVectorStyle(base) && next.vis.tiles ? `vector:${base.id}` : base.kind === 'pmtiles' && next.vis.tiles ? `pmtiles:${next.settings.pmtilesUrl}:${next.pmtilesVersion}:${dark}` : `empty:${dark}`;
+    let styleKey = isVectorStyle(base) && next.vis.tiles ? `vector:${base.id}` : base.kind === 'pmtiles' && next.vis.tiles ? `pmtiles:${next.settings.pmtilesUrl}:${next.pmtilesVersion}:${dark}` : `empty:${dark}`;
+    // Do not ask again for a style that just failed (each click would reload the map); the plain style stays.
+    if (styleKey === this.failedStyle) styleKey = `empty:${dark}`;
     if (styleKey !== this.styleKey) {
       this.styleKey = styleKey;
       this.styleReady = false;
@@ -429,7 +455,9 @@ export class MapController {
 
     want('outlines', () => this.outlines(st.vis.outlines, dark));
     const styleBase = this.styleKey.startsWith('vector:') || (this.styleKey.startsWith('pmtiles:') && this.map.getSource('protomaps'));
-    if (!styleBase) want('base', () => this.catalogLayer('base', st.vis.tiles ? base : null, 1, dark, true));
+    // A vector base map that failed to load is not drawn as a picture layer: its error stays shown and the plain map
+    // with the offline outlines is used.
+    if (!styleBase && !(isVectorStyle(base) && this.failedStyle === `vector:${base.id}`)) want('base', () => this.catalogLayer('base', st.vis.tiles ? base : null, 1, dark, true));
     else this.drop('base');
     st.settings.overlays.forEach(o => want(`ov:${o.id}`, () => this.catalogLayer(`ov:${o.id}`, mapDef(o.id), o.opacity, dark, false)));
     want('image', () => this.resultImage(st.vis.image ? st.image : null, st.vis.opacity));
@@ -675,6 +703,7 @@ export class MapController {
         const base = resolveBase(this.state!.settings, this.state!.theme);
         this.setStatus(base.id, { state: 'error', message: `${base.name} did not load (${e.error?.message ?? 'network error'}).` });
         // Fall back to the plain style so overlays and results still show.
+        this.failedStyle = this.styleKey;
         this.styleKey = `empty:${this.state!.theme !== 'light'}`;
         this.map.setStyle(this.emptyStyle(this.state!.theme !== 'light'), { diff: false });
       }

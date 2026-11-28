@@ -106,9 +106,10 @@ test('installed app works offline after one visit', async ({ page, context }) =>
     await navigator.serviceWorker.ready;
   });
   // Let the worker finish precaching, then go offline and reload.
-  // The cache name is read from the worker, so bumping its version cannot break this test.
-  const cacheName = await page.evaluate(async () => (await (await fetch('./sw.js')).text()).match(/const CACHE = '([^']+)'/)?.[1] ?? '');
-  expect(cacheName).toMatch(/^terrax-v\d+$/);
+  // One cache per release: the worker is registered as sw.js?build=<id> and names its cache terrax-<id>.
+  const build = await page.evaluate(async () => new URL((await navigator.serviceWorker.ready).active!.scriptURL).searchParams.get('build'));
+  expect(build).toMatch(/^[0-9a-z]+$/);
+  const cacheName = `terrax-${build}`;
   await expect.poll(async () => page.evaluate(async name => ((await caches.keys()).includes(name) ? (await (await caches.open(name)).keys()).length : 0), cacheName), { timeout: 20_000 }).toBeGreaterThan(20);
   await context.setOffline(true);
   await page.reload();

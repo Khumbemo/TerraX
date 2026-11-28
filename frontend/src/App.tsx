@@ -2,7 +2,8 @@
  * @license
  * SPDX-License-Identifier: Apache-2.0
  */
-import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazyRetry } from './lib/chunks';
 import ChatPanel, { type ChatReply } from './components/ChatPanel';
 import ErrorBoundary from './components/ErrorBoundary';
 import LiveTelemetryDock from './components/LiveTelemetryDock';
@@ -21,27 +22,27 @@ import { loadReports, saveReports } from './lib/reports';
 import { getJSON, removeItem, setJSON } from './lib/storage';
 import { useToast } from './lib/toast';
 import { useSite } from './lib/site';
-import { toolInfo, type ToolId, type ToolOutput } from './lib/tools/registry';
+import { TOOLS, toolInfo, type ToolId, type ToolOutput } from './lib/tools/registry';
 import type { ReportRecord } from './lib/types';
 import type { Boundary } from './lib/zonal';
 
 // Tools and rarely needed views load on demand to keep the first load small.
-const MapPanel = lazy(() => import('./components/MapPanel'));
-const ForestLossTool = lazy(() => import('./components/tools/ForestLossTool'));
-const ResidentialPlotTool = lazy(() => import('./components/tools/ResidentialPlotTool'));
-const CarbonTool = lazy(() => import('./components/tools/CarbonTool'));
-const SurveyTool = lazy(() => import('./components/tools/SurveyTool'));
-const DataTool = lazy(() => import('./components/tools/DataTool'));
-const LandCoverTool = lazy(() => import('./components/tools/LandCoverTool'));
-const TerrainTool = lazy(() => import('./components/tools/TerrainTool'));
-const PhotoTool = lazy(() => import('./components/tools/PhotoTool'));
-const RadarTool = lazy(() => import('./components/tools/RadarTool'));
-const WaterTool = lazy(() => import('./components/tools/WaterTool'));
-const CanopyTool = lazy(() => import('./components/tools/CanopyTool'));
-const ReportsView = lazy(() => import('./components/ReportsView'));
-const SettingsModal = lazy(() => import('./components/SettingsModal'));
-const Tour = lazy(() => import('./components/Tour'));
-const AccountDialog = lazy(() => import('./components/AccountDialog'));
+const MapPanel = lazyRetry(() => import('./components/MapPanel'));
+const ForestLossTool = lazyRetry(() => import('./components/tools/ForestLossTool'));
+const ResidentialPlotTool = lazyRetry(() => import('./components/tools/ResidentialPlotTool'));
+const CarbonTool = lazyRetry(() => import('./components/tools/CarbonTool'));
+const SurveyTool = lazyRetry(() => import('./components/tools/SurveyTool'));
+const DataTool = lazyRetry(() => import('./components/tools/DataTool'));
+const LandCoverTool = lazyRetry(() => import('./components/tools/LandCoverTool'));
+const TerrainTool = lazyRetry(() => import('./components/tools/TerrainTool'));
+const PhotoTool = lazyRetry(() => import('./components/tools/PhotoTool'));
+const RadarTool = lazyRetry(() => import('./components/tools/RadarTool'));
+const WaterTool = lazyRetry(() => import('./components/tools/WaterTool'));
+const CanopyTool = lazyRetry(() => import('./components/tools/CanopyTool'));
+const ReportsView = lazyRetry(() => import('./components/ReportsView'));
+const SettingsModal = lazyRetry(() => import('./components/SettingsModal'));
+const Tour = lazyRetry(() => import('./components/Tour'));
+const AccountDialog = lazyRetry(() => import('./components/AccountDialog'));
 import SpaceBackground from './components/SpaceBackground';
 import PlaceSearch from './components/PlaceSearch';
 import PlaceCard from './components/PlaceCard';
@@ -71,7 +72,24 @@ export default function App() {
   const [target, setTarget] = useState<Target>(() => getJSON('target', DEFAULT_TARGET));
   const [aiMode, setAiMode] = useState<AiMode | null>(null);
 
-  const [tool, setTool] = useState<ToolId | null>(null);
+  // The open tool is remembered for this browser tab, so a reload (also the automatic one after an update) reopens it.
+  const [tool, setToolState] = useState<ToolId | null>(() => {
+    try {
+      const t = sessionStorage.getItem('terrax_tool');
+      return t && TOOLS.some(x => x.id === t) ? (t as ToolId) : null;
+    } catch {
+      return null;
+    }
+  });
+  const setTool = (id: ToolId | null) => {
+    setToolState(id);
+    try {
+      if (id) sessionStorage.setItem('terrax_tool', id);
+      else sessionStorage.removeItem('terrax_tool');
+    } catch {
+      /* private mode: nothing to remember */
+    }
+  };
   const [output, setOutput] = useState<ToolOutput | null>(null);
   const [boundary, setBoundaryState] = useState<Boundary | null>(() => getJSON('boundary', null));
   const [drawPts, setDrawPts] = useState<[number, number][] | null>(null);

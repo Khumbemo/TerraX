@@ -1,7 +1,8 @@
-import { lazy, Suspense, useState } from 'react';
+import { Suspense, useState } from 'react';
+import { lazyRetry } from '../lib/chunks';
 import { usePrefs } from '../lib/prefs';
 
-const Intro = lazy(() => import('./Intro'));
+const Intro = lazyRetry(() => import('./Intro'));
 const SEEN = 'terrax_intro_seen';
 
 /** Whether to play the opening animation: once per browser tab, unless turned off (or ?intro=1 to see it again). */

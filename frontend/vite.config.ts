@@ -11,6 +11,9 @@ export default defineConfig(({ mode }) => {
   return {
     base: './',
     plugins: [react()],
+    // A new number for every build: the service worker is registered with it, so each release installs a fresh worker
+    // that drops the previous release's cached files.
+    define: { __TERRAX_BUILD__: JSON.stringify(Date.now().toString(36)) },
     server: { port: 5173, host: '0.0.0.0', proxy, hmr: process.env.DISABLE_HMR !== 'true' },
     preview: { port: 4173, host: '0.0.0.0', proxy },
     build: {

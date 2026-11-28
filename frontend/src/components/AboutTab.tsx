@@ -3,7 +3,7 @@
 import { useSite } from '../lib/site';
 
 const DATA: [string, string][] = [
-  ['OpenStreetMap', '© OpenStreetMap contributors, Open Database Licence (ODbL); used by the CARTO, OpenFreeMap, OpenTopoMap and Stadia basemaps.'],
+  ['OpenStreetMap', '© OpenStreetMap contributors, Open Database Licence (ODbL); used by the OpenFreeMap, OpenTopoMap and Stadia basemaps.'],
   ['Natural Earth', 'Borders, coastlines, rivers, lakes and places: public domain.'],
   ['NASA', 'Blue Marble, Black Marble and GIBS imagery, and NASA POWER data: public domain (NASA). ETOPO1 relief: NOAA, public domain.'],
   ['Copernicus Sentinel-1 and Sentinel-2', 'Free and open under the Copernicus data terms. Results made from them contain modified Copernicus Sentinel data.'],

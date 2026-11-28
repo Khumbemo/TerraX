@@ -1,4 +1,5 @@
-import { Suspense, lazy, useEffect, useRef, useState } from 'react';
+import { Suspense, useEffect, useRef, useState } from 'react';
+import { lazyRetry } from '../../lib/chunks';
 import { runJob, type RasterMeta, type ResultImage, type StoredFile, type TableMeta } from '../../lib/api';
 import type { LatLngBounds } from '../../lib/geo';
 import { formatBytes } from '../../lib/report';
@@ -14,11 +15,11 @@ import type { RasterDataset } from '../RasterPanel';
 import { useUpload } from '../ToolKit';
 import type { Mission } from '../SentinelSearchPanel';
 
-const CoreAnalysisDashboard = lazy(() => import('../CoreAnalysisDashboard'));
-const RasterPanel = lazy(() => import('../RasterPanel'));
-const StackPanel = lazy(() => import('../StackPanel'));
-const LiveDataPanel = lazy(() => import('../LiveDataPanel'));
-const SentinelSearchPanel = lazy(() => import('../SentinelSearchPanel'));
+const CoreAnalysisDashboard = lazyRetry(() => import('../CoreAnalysisDashboard'));
+const RasterPanel = lazyRetry(() => import('../RasterPanel'));
+const StackPanel = lazyRetry(() => import('../StackPanel'));
+const LiveDataPanel = lazyRetry(() => import('../LiveDataPanel'));
+const SentinelSearchPanel = lazyRetry(() => import('../SentinelSearchPanel'));
 
 interface Props {
   variant: Extract<ToolId, 'weather' | 'satellite'>;

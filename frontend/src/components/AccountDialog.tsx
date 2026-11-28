@@ -1,13 +1,14 @@
-import { lazy, Suspense, useEffect, useState, type FormEvent } from 'react';
+import { Suspense, useEffect, useState, type FormEvent } from 'react';
+import { lazyRetry } from '../lib/chunks';
 import { apiUrl, request } from '../lib/api';
 import { useAccount, type AccountTab } from '../lib/account';
 import type { Project } from '../lib/project';
 import { useToast } from '../lib/toast';
 
-const HistoryPanel = lazy(() => import('./account/HistoryPanel'));
-const ProjectsPanel = lazy(() => import('./account/ProjectsPanel'));
-const AdminPanel = lazy(() => import('./account/AdminPanel'));
-const SecurityPanel = lazy(() => import('./account/SecurityPanel'));
+const HistoryPanel = lazyRetry(() => import('./account/HistoryPanel'));
+const ProjectsPanel = lazyRetry(() => import('./account/ProjectsPanel'));
+const AdminPanel = lazyRetry(() => import('./account/AdminPanel'));
+const SecurityPanel = lazyRetry(() => import('./account/SecurityPanel'));
 
 interface Props {
   /** The current boundary, target, reports and preferences as a project document. */

@@ -1,5 +1,5 @@
 // Catalogue of free maps TerraX can show. URL templates for OpenStreetMap,
-// OpenTopoMap, CARTO, Stadia, MapTiler and Esri follow leaflet-providers 4.0
+// OpenTopoMap, Stadia, MapTiler and Esri follow leaflet-providers 4.0
 // (the community-maintained list of tile URLs). NASA GIBS and EOX layers list
 // a second URL form that is tried automatically if the first does not load.
 // Terms change; each entry links to the provider's own terms.
@@ -45,7 +45,6 @@ export interface MapDef {
 }
 
 const OSM = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
-const CARTO = `${OSM} &copy; <a href="https://carto.com/attributions">CARTO</a>`;
 const STADIA = '&copy; <a href="https://www.stadiamaps.com/">Stadia Maps</a> &copy; <a href="https://openmaptiles.org/">OpenMapTiles</a> ' + OSM;
 const STAMEN = '&copy; <a href="https://www.stadiamaps.com/">Stadia Maps</a> &copy; <a href="https://www.stamen.com/">Stamen Design</a> &copy; <a href="https://openmaptiles.org/">OpenMapTiles</a> ' + OSM;
 const MAPTILER = '<a href="https://www.maptiler.com/copyright/">&copy; MapTiler</a> ' + OSM;
@@ -53,20 +52,6 @@ const GIBS =
   'Imagery: NASA <a href="https://earthdata.nasa.gov/gibs">Global Imagery Browse Services (GIBS)</a>, ESDIS';
 const EOX = (year: number) => `<a href="https://s2maps.eu">Sentinel-2 cloudless</a> by EOX IT Services GmbH (contains modified Copernicus Sentinel data ${year})`;
 
-const carto = (id: string, name: string, variant: string, light: boolean, overlayOnly = false): MapDef => ({
-  id,
-  name,
-  group: 'Street maps',
-  kind: 'raster',
-  urls: [`https://{s}.basemaps.cartocdn.com/${variant}/{z}/{x}/{y}{r}.png`],
-  subdomains: 'abcd',
-  maxZoom: 20,
-  attribution: CARTO,
-  terms: 'Free with limits; commercial use needs a CARTO licence.',
-  termsUrl: 'https://carto.com/basemaps',
-  light,
-  overlayOnly,
-});
 
 const stadia = (id: string, name: string, variant: string, opts: Partial<MapDef> = {}): MapDef => ({
   id,
@@ -155,9 +140,6 @@ export const MAPS: MapDef[] = [
   { id: 'offline', name: 'Plain outlines (Natural Earth)', group: 'Built in (works offline)', kind: 'none', attribution: 'Natural Earth (public domain)', terms: 'Built into TerraX; works without internet.' },
   ...BUILTIN_MAPS,
 
-  carto('carto-dark', 'CARTO Dark Matter', 'dark_all', false),
-  carto('carto-light', 'CARTO Positron (light)', 'light_all', true),
-  carto('carto-voyager', 'CARTO Voyager', 'rastertiles/voyager', true),
   {
     id: 'osm',
     name: 'OpenStreetMap standard',
@@ -235,8 +217,6 @@ export const MAPS: MapDef[] = [
   gibs('gibs-blackmarble', 'NASA Black Marble 2016 (night lights)', 'VIIRS_Black_Marble', 8, 'png', '2016-01-01', 'Night lights'),
   gibs('gibs-citylights', 'NASA Earth at Night 2012 (VIIRS)', 'VIIRS_CityLights_2012', 8, 'jpg', '2012-01-01', 'Night lights'),
 
-  carto('carto-labels-dark', 'Place labels (light text)', 'dark_only_labels', false, true),
-  carto('carto-labels-light', 'Place labels (dark text)', 'light_only_labels', true, true),
 
   { id: 'custom-xyz', name: 'Custom tile URL (XYZ)', group: 'Your own', kind: 'raster', attribution: '', terms: 'Any {z}/{x}/{y} tile service you are allowed to use.' },
   { id: 'custom-wms', name: 'Custom WMS (e.g. ISRO Bhuvan)', group: 'Your own', kind: 'wms', attribution: '', terms: 'Any WMS service you are allowed to use, such as layers from bhuvan.nrsc.gov.in.' },
@@ -250,7 +230,7 @@ interface OverlaySetting {
 }
 
 export interface MapSettings {
-  /** Base map id, or 'auto' (CARTO dark or light following the theme). */
+  /** Base map id, or 'auto' (OpenFreeMap Positron in the light theme, Liberty otherwise). */
   base: string;
   overlays: OverlaySetting[];
   keys: Partial<Record<KeyName, string>>;
@@ -293,7 +273,9 @@ export function normaliseMapSettings(raw: unknown): MapSettings {
 
 /** The base map actually shown: 'auto' follows the theme. */
 export function resolveBase(settings: MapSettings, theme: string): MapDef {
-  if (settings.base === 'auto') return mapDef(theme === 'light' ? 'carto-light' : 'carto-dark');
+  // OpenFreeMap: free and keyless. (CARTO's basemaps, the earlier default, now stamp "API key required" on their tiles,
+  // so they were removed; a saved CARTO choice falls back to this automatic one.)
+  if (settings.base === 'auto') return mapDef(theme === 'light' ? 'ofm-positron' : 'ofm-liberty');
   return mapDef(settings.base);
 }
 
