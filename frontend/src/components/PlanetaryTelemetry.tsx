@@ -93,8 +93,8 @@ interface GlobeGeometry {
   dLam: Float32Array;
 }
 
-function globeGeometry(px: number, lat0: number): GlobeGeometry {
-  const R = px / 2 - 2 * (px / SIZE);
+function globeGeometry(px: number, lat0: number, dpr: number): GlobeGeometry {
+  const R = px / 2 - 2 * dpr;
   const c0 = px / 2;
   const sinP0 = Math.sin(lat0 * RAD), cosP0 = Math.cos(lat0 * RAD);
   const idx: number[] = [], sp: number[] = [], cp: number[] = [], dl: number[] = [];
@@ -117,14 +117,15 @@ let geomCache: GlobeGeometry | null = null;
 
 function drawGlobe(canvas: HTMLCanvasElement, lat0: number, lon0: number, sub: { lat: number; lon: number }, target: { lat: number; lon: number }) {
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  const px = Math.round(SIZE * dpr);
+  // As wide as the panel (the same size as the other telemetry pictures).
+  const px = Math.round(Math.max(120, canvas.clientWidth || SIZE) * dpr);
   if (canvas.width !== px) {
     canvas.width = px;
     canvas.height = px;
   }
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
-  if (!geomCache || geomCache.px !== px || geomCache.lat0 !== lat0) geomCache = globeGeometry(px, lat0);
+  if (!geomCache || geomCache.px !== px || geomCache.lat0 !== lat0) geomCache = globeGeometry(px, lat0, dpr);
   const g = geomCache;
   const R = px / 2 - 2 * dpr;
   const cx = px / 2;
@@ -323,9 +324,8 @@ export default function PlanetaryTelemetry({ target }: Props) {
 
       <canvas
         ref={canvasRef}
-        className="globe"
+        className="globe telemetry-canvas"
         data-spinning={spinning ? 'true' : 'false'}
-        style={{ width: SIZE, height: SIZE }}
         role="img"
         aria-label={spinning ? 'Rotating globe showing day and night' : `Globe centred on ${target.name} showing day and night`}
       />
