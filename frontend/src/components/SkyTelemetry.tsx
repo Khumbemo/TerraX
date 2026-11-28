@@ -4,6 +4,7 @@
 // anticlockwise); sizes and distances are not to scale. "Play" steps through positions the server computed.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { request } from '../lib/api';
+import { RAD, bandedSurface, drawBall, drawEarth, drawStarfield, drawSun, earthRotationAngle, fitCanvas, flatSurface, hash, label, moonSurface, subsolarLongitude, type Surface } from '../lib/sky-render';
 import type { TelemetryView } from '../lib/prefs';
 
 export const TELEMETRY_VIEWS: [TelemetryView, string][] = [
@@ -65,8 +66,9 @@ interface Sky {
 
 type TrackRow = Record<string, number | string>;
 
-const SIZE = 200;
-const RAD = Math.PI / 180;
+/** Display spin of the Earth when not in a time-lapse: one turn every 40 s, as in the Earth view. */
+const SPIN_DEG_PER_S = 9;
+const OCTANTS = ['New moon', 'Waxing crescent', 'First quarter', 'Waxing gibbous', 'Full moon', 'Waning gibbous', 'Last quarter', 'Waning crescent'];
 const PLANET_COLOURS: Record<string, string> = {
   Mercury: '#b5b0a8',
   Venus: '#e8cf8a',
@@ -179,146 +181,284 @@ function at(track: TrackRow[] | null, idx: number | null) {
   return { values: out, t: String(f < 0.5 ? a.t : b.t) };
 }
 
-function setupCanvas(c: HTMLCanvasElement) {
-  const dpr = window.devicePixelRatio || 1;
-  if (c.width !== SIZE * dpr) {
-    c.width = SIZE * dpr;
-    c.height = SIZE * dpr;
-  }
-  const g = c.getContext('2d')!;
-  g.setTransform(dpr, 0, 0, dpr, 0, 0);
-  g.clearRect(0, 0, SIZE, SIZE);
-  g.fillStyle = '#030814';
-  g.beginPath();
-  g.arc(SIZE / 2, SIZE / 2, SIZE / 2 - 1, 0, 2 * Math.PI);
-  g.fill();
-  return g;
-}
-
-/** A disc lit from the direction `sunAngle` (radians, canvas angle): the day side bright, the night side dark. */
-function litDisc(g: CanvasRenderingContext2D, x: number, y: number, r: number, sunAngle: number, day: string, night: string) {
-  g.fillStyle = night;
-  g.beginPath();
-  g.arc(x, y, r, 0, 2 * Math.PI);
-  g.fill();
-  g.fillStyle = day;
-  g.beginPath();
-  g.arc(x, y, r, sunAngle - Math.PI / 2, sunAngle + Math.PI / 2);
-  g.fill();
-}
-
 // Ecliptic longitude → canvas angle: longitude 0 to the right, increasing anticlockwise (canvas y points down).
 const ang = (lonDeg: number) => -lonDeg * RAD;
 
-function drawMoonModel(c: HTMLCanvasElement, moonLon: number, sunLon: number, spin: number) {
-  const g = setupCanvas(c);
-  const cx = SIZE / 2;
-  const sunA = ang(sunLon);
-  // Direction of the Sun.
-  g.strokeStyle = 'rgba(255, 214, 10, 0.55)';
-  g.setLineDash([3, 4]);
+/** Fraction of the way round from the Sun (0 = new moon), for the phase picture. */
+const phaseAngle = (moonLon: number, sunLon: number) => ((((moonLon - sunLon) % 360) + 360) % 360) * RAD;
+
+/**
+ * The Moon as seen from the Earth's northern hemisphere: lit on the right while waxing, the terminator an ellipse whose
+ * width follows the phase angle p (0 new, π full).
+ */
+function drawPhase(g: CanvasRenderingContext2D, x: number, y: number, r: number, p: number) {
+  g.fillStyle = '#1f2937';
   g.beginPath();
-  g.moveTo(cx, cx);
-  g.lineTo(cx + Math.cos(sunA) * 92, cx + Math.sin(sunA) * 92);
-  g.stroke();
-  g.setLineDash([]);
-  g.fillStyle = '#ffd60a';
-  g.font = '10px sans-serif';
-  g.fillText('☀ Sun', cx + Math.cos(sunA) * 70 - 14, cx + Math.sin(sunA) * 70 - 4);
-  // The Moon's orbit (not to scale).
-  g.strokeStyle = 'rgba(148, 163, 184, 0.35)';
+  g.arc(x, y, r, 0, 2 * Math.PI);
+  g.fill();
+  const waxing = p < Math.PI;
+  const k = Math.cos(p); // 1 at new moon, −1 at full
+  g.fillStyle = '#e5e7eb';
   g.beginPath();
-  g.arc(cx, cx, 72, 0, 2 * Math.PI);
-  g.stroke();
-  // The Earth, spinning: meridians turning anticlockwise seen from the north.
-  litDisc(g, cx, cx, 20, sunA, '#3b82c4', '#0b2440');
-  g.strokeStyle = 'rgba(255,255,255,0.35)';
-  for (let k = 0; k < 6; k++) {
-    const a = spin + (k * Math.PI) / 3;
-    g.beginPath();
-    g.moveTo(cx, cx);
-    g.lineTo(cx + Math.cos(-a) * 20, cx + Math.sin(-a) * 20);
-    g.stroke();
+  // The lit half (right while waxing, left while waning), then back along the terminator, an ellipse of half-width
+  // |k| r: it bulges towards the lit side for a crescent (k > 0) and away from it for a gibbous moon (k < 0).
+  if (waxing) {
+    g.arc(x, y, r, -Math.PI / 2, Math.PI / 2, false);
+    g.ellipse(x, y, Math.abs(k) * r, r, 0, Math.PI / 2, -Math.PI / 2, k > 0);
+  } else {
+    g.arc(x, y, r, Math.PI / 2, (3 * Math.PI) / 2, false);
+    g.ellipse(x, y, Math.abs(k) * r, r, 0, -Math.PI / 2, Math.PI / 2, k > 0);
   }
-  // The Moon, lit on its sunward side.
-  const mA = ang(moonLon);
-  litDisc(g, cx + Math.cos(mA) * 72, cx + Math.sin(mA) * 72, 7, sunA, '#e5e7eb', '#1f2937');
+  g.fill();
+  g.strokeStyle = 'rgba(148, 163, 184, 0.5)';
+  g.lineWidth = 1;
+  g.beginPath();
+  g.arc(x, y, r, 0, 2 * Math.PI);
+  g.stroke();
 }
 
-function drawOrbitModel(c: HTMLCanvasElement, track: TrackRow[] | null, earthLon: number, tilt: number) {
-  const g = setupCanvas(c);
-  const cx = SIZE / 2;
-  const R = 78;
-  // The orbit from the computed track (eccentricity 0.017: nearly a circle; exaggerated ×5 so it can be seen).
+interface Scene {
+  g: CanvasRenderingContext2D;
+  size: number;
+  dpr: number;
+  /** Seconds since the drawing started (for the Sun's glow and the display spin). */
+  t: number;
+}
+
+/** Earth (real coastlines, seen from above the North Pole) and the Moon on its orbit, lit by the Sun. */
+function drawMoonScene({ g, size, dpr, t }: Scene, moonLon: number, sunLon: number, era: number, obliquity: number, phaseName: string | null, lit: number | null) {
+  const c = size / 2;
+  drawStarfield(g, size, dpr, 3);
+  const sunA = ang(sunLon);
+  // The Sun, far off in its direction (sunlight arrives in parallel).
+  drawSun(g, c + Math.cos(sunA) * size * 0.6, c + Math.sin(sunA) * size * 0.6, size * 0.075, t);
+  label(g, 'Sun', c + Math.cos(sunA) * size * 0.44, c + Math.sin(sunA) * size * 0.44, '#fde68a');
+  // Sunlight direction: faint parallel rays across the picture.
+  g.strokeStyle = 'rgba(253, 230, 138, 0.06)';
+  g.lineWidth = 1;
+  for (let k = -3; k <= 3; k++) {
+    const ox = -Math.sin(sunA) * k * size * 0.07, oy = Math.cos(sunA) * k * size * 0.07;
+    g.beginPath();
+    g.moveTo(c + ox + Math.cos(sunA) * size, c + oy + Math.sin(sunA) * size);
+    g.lineTo(c + ox - Math.cos(sunA) * size, c + oy - Math.sin(sunA) * size);
+    g.stroke();
+  }
+  // The Moon's orbit, with its direction of travel (anticlockwise seen from the north).
+  const ro = size * 0.36;
+  g.strokeStyle = 'rgba(148, 163, 184, 0.35)';
+  g.setLineDash([2, 4]);
+  g.beginPath();
+  g.arc(c, c, ro, 0, 2 * Math.PI);
+  g.stroke();
+  g.setLineDash([]);
+  const mA = ang(moonLon);
+  const ahead = mA - 0.35;
+  g.strokeStyle = 'rgba(203, 213, 225, 0.55)';
+  g.lineWidth = 1.5;
+  g.beginPath();
+  g.arc(c, c, ro, mA - 0.12, ahead, true);
+  g.stroke();
+  const hx = c + Math.cos(ahead) * ro, hy = c + Math.sin(ahead) * ro;
+  const tx = Math.sin(ahead), ty = -Math.cos(ahead); // tangent, direction of motion
+  g.fillStyle = 'rgba(203, 213, 225, 0.7)';
+  g.beginPath();
+  g.moveTo(hx + tx * 5, hy + ty * 5);
+  g.lineTo(hx - tx * 1 + Math.cos(ahead) * 3.5, hy - ty * 1 + Math.sin(ahead) * 3.5);
+  g.lineTo(hx - tx * 1 - Math.cos(ahead) * 3.5, hy - ty * 1 - Math.sin(ahead) * 3.5);
+  g.fill();
+  g.lineWidth = 1;
+  // The Earth: lit from the Sun's side, turning anticlockwise.
+  const sub = subsolarLongitude(sunLon, obliquity, era);
+  drawEarth(g, { x: c, y: c, radius: size * 0.17, dpr, lat0: 90, lon0: sub.lon, sub, rotate: sunA - Math.PI / 2, graticule: true });
+  label(g, 'N', c, c, 'rgba(226, 232, 240, 0.7)', 8);
+  // The Moon.
+  const mx = c + Math.cos(mA) * ro, my = c + Math.sin(mA) * ro;
+  drawBall(g, mx, my, size * 0.045, dpr, sunA, moonSurface, 0.05);
+  const out = 1 + (size * 0.045 + 12) / ro;
+  label(g, 'Moon', c + Math.cos(mA) * ro * out, c + Math.sin(mA) * ro * out);
+  // Inset: the phase as seen from the Earth.
+  const ix = size - 30, iy = size - 34;
+  drawPhase(g, ix, iy, 15, phaseAngle(moonLon, sunLon));
+  label(g, phaseName ?? '', ix - 22, iy - 4, 'rgba(226, 232, 240, 0.85)', 9, 'right');
+  if (lit != null) label(g, `${lit.toFixed(0)} % lit`, ix - 22, iy + 8, 'rgba(148, 163, 184, 0.9)', 9, 'right');
+  label(g, 'from Earth', ix, iy + 24, 'rgba(148, 163, 184, 0.8)', 8);
+}
+
+/** The Earth on its orbit around the Sun, with the seasons, perihelion and aphelion, and the tilt of its axis. */
+function drawOrbitScene({ g, size, dpr, t }: Scene, track: TrackRow[] | null, earthLon: number, era: number, obliquity: number) {
+  const c = size / 2;
+  drawStarfield(g, size, dpr, 5);
+  const R = size * 0.36;
+  // Eccentricity 0.017 is nearly a circle: shown five times larger so the changing distance can be seen.
+  const radius = (au: number) => R * (1 + (au - 1) * 5);
   if (track && track.length > 2) {
-    g.strokeStyle = 'rgba(148, 163, 184, 0.45)';
+    g.strokeStyle = 'rgba(148, 163, 184, 0.4)';
     g.beginPath();
     track.forEach((p, i) => {
-      const r = R * (1 + (Number(p.dist) - 1) * 5);
-      const a = ang(Number(p.lon));
-      if (i) g.lineTo(cx + Math.cos(a) * r, cx + Math.sin(a) * r);
-      else g.moveTo(cx + Math.cos(a) * r, cx + Math.sin(a) * r);
+      const r = radius(Number(p.dist)), a = ang(Number(p.lon));
+      if (i) g.lineTo(c + Math.cos(a) * r, c + Math.sin(a) * r);
+      else g.moveTo(c + Math.cos(a) * r, c + Math.sin(a) * r);
     });
     g.closePath();
     g.stroke();
+    // Month marks: the Earth's place on the 1st of each month (from the computed track).
+    const seen = new Set<string>();
+    for (const p of track) {
+      const d = String(p.t);
+      const ym = d.slice(0, 7);
+      if (seen.has(ym) || Number(d.slice(8, 10)) > 2) continue;
+      seen.add(ym);
+      const a = ang(Number(p.lon)), r = radius(Number(p.dist));
+      g.strokeStyle = 'rgba(203, 213, 225, 0.6)';
+      g.beginPath();
+      g.moveTo(c + Math.cos(a) * (r - 3), c + Math.sin(a) * (r - 3));
+      g.lineTo(c + Math.cos(a) * (r + 3), c + Math.sin(a) * (r + 3));
+      g.stroke();
+      label(g, ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][Number(d.slice(5, 7)) - 1], c + Math.cos(a) * (r + 13), c + Math.sin(a) * (r + 13), 'rgba(148, 163, 184, 0.9)', 8);
+    }
+    // Closest and farthest points.
+    const near = track.reduce((a, b) => (Number(b.dist) < Number(a.dist) ? b : a));
+    const far = track.reduce((a, b) => (Number(b.dist) > Number(a.dist) ? b : a));
+    for (const [p, name] of [
+      [near, 'perihelion'],
+      [far, 'aphelion'],
+    ] as [TrackRow, string][]) {
+      const a = ang(Number(p.lon)), r = radius(Number(p.dist));
+      g.fillStyle = '#f5b84b';
+      g.beginPath();
+      g.arc(c + Math.cos(a) * r, c + Math.sin(a) * r, 2.2, 0, 2 * Math.PI);
+      g.fill();
+      label(g, name, c + Math.cos(a) * (r - 14), c + Math.sin(a) * (r - 14), 'rgba(245, 184, 75, 0.9)', 8);
+    }
+    // The last two months behind the Earth, fading.
+    for (const p of track) {
+      const back = ((((earthLon - Number(p.lon)) % 360) + 360) % 360);
+      if (back <= 0.5 || back > 60) continue;
+      const a = ang(Number(p.lon)), r = radius(Number(p.dist));
+      g.fillStyle = `rgba(125, 211, 252, ${0.5 * (1 - back / 60)})`;
+      g.beginPath();
+      g.arc(c + Math.cos(a) * r, c + Math.sin(a) * r, 1.6, 0, 2 * Math.PI);
+      g.fill();
+    }
   }
-  // Season markers, inside the orbit: the Earth's heliocentric longitude at each (the Sun's longitude + 180°).
-  g.fillStyle = 'rgba(203, 213, 225, 0.85)';
-  g.font = '9px sans-serif';
-  g.textAlign = 'center';
-  g.textBaseline = 'middle';
-  for (const [lon, label] of [
-    [180, 'Mar eq.'],
-    [270, 'Jun sol.'],
-    [0, 'Sep eq.'],
-    [90, 'Dec sol.'],
+  // Equinoxes and solstices: the Earth's heliocentric longitude at each (the Sun's longitude + 180°).
+  for (const [lon, text] of [
+    [180, 'March equinox'],
+    [270, 'June solstice'],
+    [0, 'September equinox'],
+    [90, 'December solstice'],
   ] as [number, string][]) {
     const a = ang(lon);
-    g.fillText(label, cx + Math.cos(a) * (R - 26), cx + Math.sin(a) * (R - 14));
+    g.strokeStyle = 'rgba(148, 163, 184, 0.16)';
+    g.beginPath();
+    g.moveTo(c, c);
+    g.lineTo(c + Math.cos(a) * R * 0.9, c + Math.sin(a) * R * 0.9);
+    g.stroke();
+    label(g, text, c + Math.cos(a) * R * 0.5, c + Math.sin(a) * R * 0.5 + (Math.abs(Math.sin(a)) < 0.5 ? 9 : 0), 'rgba(203, 213, 225, 0.75)', 8);
   }
-  g.textAlign = 'start';
-  g.textBaseline = 'alphabetic';
-  // The Sun.
-  const grd = g.createRadialGradient(cx, cx, 2, cx, cx, 16);
-  grd.addColorStop(0, '#fff7c2');
-  grd.addColorStop(1, 'rgba(255, 196, 0, 0)');
-  g.fillStyle = grd;
-  g.beginPath();
-  g.arc(cx, cx, 16, 0, 2 * Math.PI);
-  g.fill();
-  // The Earth, lit from the Sun, with its axis tilted (drawn in the plane of the picture, as a reminder of the tilt).
+  drawSun(g, c, c, size * 0.06, t);
+  // The Earth, lit from the Sun, turning.
   const a = ang(earthLon);
-  const ex = cx + Math.cos(a) * R;
-  const ey = cx + Math.sin(a) * R;
-  litDisc(g, ex, ey, 8, Math.atan2(cx - ey, cx - ex), '#4c9be8', '#0b2440');
+  let r = R;
+  if (track && track.length) {
+    const nearest = track.reduce((best, p) => (Math.abs(((((Number(p.lon) - earthLon) % 360) + 540) % 360) - 180) < Math.abs(((((Number(best.lon) - earthLon) % 360) + 540) % 360) - 180) ? p : best));
+    r = radius(Number(nearest.dist));
+  }
+  const ex = c + Math.cos(a) * r, ey = c + Math.sin(a) * r;
+  const sunDir = Math.atan2(c - ey, c - ex);
+  const sunLon = (earthLon + 180) % 360;
+  const sub = subsolarLongitude(sunLon, obliquity, era);
+  const er = size * 0.05;
+  drawEarth(g, { x: ex, y: ey, radius: er, dpr, lat0: 90, lon0: sub.lon, sub, rotate: sunDir - Math.PI / 2, graticule: false });
+  // The north end of the axis leans towards ecliptic longitude 90° (towards the Sun at the June solstice), whatever
+  // the season: its projection on the orbit's plane, length ∝ sin(tilt).
+  const tA = ang(90);
+  const len = er + 4 + 22 * Math.sin(obliquity * RAD);
   g.strokeStyle = '#e2e8f0';
-  const t = tilt * RAD;
+  g.lineWidth = 1.5;
   g.beginPath();
-  g.moveTo(ex - Math.sin(t) * 12, ey - Math.cos(t) * 12);
-  g.lineTo(ex + Math.sin(t) * 12, ey + Math.cos(t) * 12);
+  g.moveTo(ex, ey);
+  g.lineTo(ex + Math.cos(tA) * len, ey + Math.sin(tA) * len);
   g.stroke();
+  g.lineWidth = 1;
+  label(g, 'N', ex + Math.cos(tA) * (len + 6), ey + Math.sin(tA) * (len + 6), '#e2e8f0', 9);
+  label(g, 'Earth', ex, ey + er + 10);
 }
 
-function drawSystemModel(c: HTMLCanvasElement, lons: Record<string, number>, au: Record<string, number>) {
-  const g = setupCanvas(c);
-  const cx = SIZE / 2;
-  // Distances on a square-root scale so the inner planets are not crowded (Neptune at the edge).
-  const scale = (d: number) => 10 + (88 * Math.sqrt(d)) / Math.sqrt(30.5);
-  g.fillStyle = '#ffd60a';
-  g.beginPath();
-  g.arc(cx, cx, 4.5, 0, 2 * Math.PI);
-  g.fill();
+/** Planet sizes in the picture (CSS px), growing with the square root of the true diameter. */
+const PLANET_SIZE: Record<string, number> = { Mercury: 3, Venus: 4.2, Earth: 4.4, Mars: 3.5, Jupiter: 8.5, Saturn: 7.5, Uranus: 5.6, Neptune: 5.5 };
+const PLANET_SURFACE: Record<string, Surface> = {
+  Mercury: flatSurface([181, 176, 168]),
+  Venus: flatSurface([232, 207, 138]),
+  Earth: (u, v) => (hash(Math.floor(u * 4 + 9), Math.floor(v * 4 + 9)) > 0.6 ? [70, 160, 110] : [76, 155, 232]),
+  Mars: flatSurface([217, 96, 59]),
+  Jupiter: bandedSurface([216, 180, 138], [170, 120, 90], 4),
+  Saturn: bandedSurface([227, 210, 156], [190, 165, 110], 3),
+  Uranus: flatSurface([159, 224, 232]),
+  Neptune: bandedSurface([91, 127, 232], [70, 100, 200], 2),
+};
+
+/** The eight planets around the Sun (distances on a square-root scale), with the asteroid belt. */
+function drawSystemScene({ g, size, dpr, t }: Scene, lons: Record<string, number>, au: Record<string, number>, trails: Record<string, number>[]) {
+  const c = size / 2;
+  drawStarfield(g, size, dpr, 7);
+  // Square-root scale so the inner planets are not crowded; Neptune near the edge.
+  const scale = (d: number) => size * (0.07 + (0.385 * Math.sqrt(d)) / Math.sqrt(30.5));
+  // The main asteroid belt, about 2.2–3.2 au from the Sun.
+  for (let i = 0; i < 260; i++) {
+    const d = 2.2 + hash(i, 1.3) * 1.0;
+    const a = hash(i, 4.7) * 2 * Math.PI;
+    g.fillStyle = `rgba(148, 163, 184, ${0.15 + 0.25 * hash(i, 8.8)})`;
+    g.fillRect(c + Math.cos(a) * scale(d), c + Math.sin(a) * scale(d), 1, 1);
+  }
   for (const name of Object.keys(PLANET_COLOURS)) {
-    const r = scale(au[name] ?? 1);
-    g.strokeStyle = 'rgba(148, 163, 184, 0.22)';
+    g.strokeStyle = 'rgba(148, 163, 184, 0.2)';
     g.beginPath();
-    g.arc(cx, cx, r, 0, 2 * Math.PI);
+    g.arc(c, c, scale(au[name] ?? 1), 0, 2 * Math.PI);
     g.stroke();
-    const a = ang(lons[name] ?? 0);
-    g.fillStyle = PLANET_COLOURS[name];
-    g.beginPath();
-    g.arc(cx + Math.cos(a) * r, cx + Math.sin(a) * r, name === 'Jupiter' || name === 'Saturn' ? 3.6 : 2.8, 0, 2 * Math.PI);
-    g.fill();
+  }
+  drawSun(g, c, c, size * 0.028, t);
+  // Recent positions while the time-lapse runs.
+  trails.forEach((pos, k) => {
+    for (const name of Object.keys(PLANET_COLOURS)) {
+      if (pos[name] == null) continue;
+      const a = ang(pos[name]), r = scale(au[name] ?? 1);
+      g.fillStyle = PLANET_COLOURS[name];
+      g.globalAlpha = 0.35 * (1 - k / trails.length);
+      g.beginPath();
+      g.arc(c + Math.cos(a) * r, c + Math.sin(a) * r, 1.2, 0, 2 * Math.PI);
+      g.fill();
+    }
+  });
+  g.globalAlpha = 1;
+  // Names go beside each planet, away from the Sun, skipping one that would overlap another or leave the picture.
+  const placed: [number, number, number][] = [];
+  const spots: [string, number, number, number, number][] = [];
+  for (const name of Object.keys(PLANET_COLOURS)) {
+    const a = ang(lons[name] ?? 0), r = scale(au[name] ?? 1);
+    const x = c + Math.cos(a) * r, y = c + Math.sin(a) * r;
+    const pr = PLANET_SIZE[name];
+    const sunDir = Math.atan2(c - y, c - x);
+    if (name === 'Saturn') {
+      g.strokeStyle = 'rgba(227, 210, 156, 0.75)';
+      g.lineWidth = 1.6;
+      g.beginPath();
+      g.ellipse(x, y, pr * 2.1, pr * 1.85, 0.4, 0, 2 * Math.PI);
+      g.stroke();
+      g.lineWidth = 1;
+    }
+    drawBall(g, x, y, pr, dpr, sunDir, PLANET_SURFACE[name], 0.12);
+    spots.push([name, x, y, a, pr]);
+  }
+  for (const [name, x, y, a, pr] of [...spots].sort((p, q) => Number(q[0] === 'Earth') - Number(p[0] === 'Earth'))) {
+    const w = name.length * 4.6;
+    let lx = x + Math.cos(a) * (pr + 4 + w / 2), ly = y + Math.sin(a) * (pr + 8);
+    lx = Math.min(size - w / 2 - 3, Math.max(w / 2 + 3, lx));
+    ly = Math.min(size - 7, Math.max(7, ly));
+    if (!placed.some(([px, py, pw]) => Math.abs(px - lx) < (pw + w) / 2 + 2 && Math.abs(py - ly) < 11)) {
+      placed.push([lx, ly, w]);
+      label(g, name, lx, ly, 'rgba(203, 213, 225, 0.88)', 8.5);
+    }
   }
 }
 
@@ -329,7 +469,6 @@ export default function SkyTelemetry({ view, target }: { view: Exclude<Telemetry
   const [playing, setPlaying] = useState(false);
   const [shownDate, setShownDate] = useState<string | null>(null);
   const idx = useRef<number | null>(null);
-  const spin = useRef(0);
 
   // Time-lapse: the Moon a day a second, the Earth a month a second, the planets 3 months a second.
   const stepsPerSecond = view === 'moon' ? 4 : view === 'orbit' ? 15 : 3;
@@ -348,10 +487,12 @@ export default function SkyTelemetry({ view, target }: { view: Exclude<Telemetry
     let raf = 0;
     let last = 0;
     let lastLabel = 0;
+    let start = 0;
     const frame = (t: number) => {
+      if (!start) start = t;
       const dt = last ? Math.min(0.1, (t - last) / 1000) : 0;
       last = t;
-      spin.current += dt * ((2 * Math.PI) / 8); // the Earth's spin shown at one turn every 8 s (it is really 23.93 h)
+      const secs = (t - start) / 1000;
       if (playing && track) {
         const n = (idx.current ?? 0) + dt * stepsPerSecond;
         idx.current = n >= track.length - 1 ? 0 : n;
@@ -361,22 +502,52 @@ export default function SkyTelemetry({ view, target }: { view: Exclude<Telemetry
         lastLabel = t;
         setShownDate(sample.t.slice(0, 10));
       }
+      const fit = fitCanvas(c);
+      if (!fit) return;
+      const scene = { ...fit, t: secs };
       const s = sample?.values;
-      if (view === 'moon') drawMoonModel(c, s?.moon ?? sky.moon.moonLongitude, s?.sun ?? sky.moon.sunLongitude, spin.current);
-      else if (view === 'orbit') drawOrbitModel(c, track, s?.lon ?? sky.earth.heliocentricLongitude, sky.earth.axialTilt);
-      else drawSystemModel(c, s ?? Object.fromEntries(sky.planets.map(p => [p.name, p.heliocentricLongitude])), au);
+      // The Earth's rotation: the true angle at the time shown in a time-lapse, else turning for display.
+      const era = sample ? earthRotationAngle(Date.parse(sample.t)) : (sky.earth.eraDegrees + SPIN_DEG_PER_S * secs) % 360;
+      if (view === 'moon') {
+        const moonLon = s?.moon ?? sky.moon.moonLongitude, sunLon = s?.sun ?? sky.moon.sunLongitude;
+        const p = ((((moonLon - sunLon) % 360) + 360) % 360);
+        const name = sample ? OCTANTS[Math.round(p / 45) % 8] : sky.moon.phase;
+        const lit = sample ? (100 * (1 - Math.cos(p * RAD))) / 2 : sky.moon.illuminationPct;
+        drawMoonScene(scene, moonLon, sunLon, era, sky.earth.axialTilt, name, lit);
+      } else if (view === 'orbit') drawOrbitScene(scene, track, s?.lon ?? sky.earth.heliocentricLongitude, era, sky.earth.axialTilt);
+      else {
+        const trails: Record<string, number>[] = [];
+        if (playing && track && idx.current != null)
+          for (let k = 1; k <= 14; k++) {
+            const back = at(track, Math.max(0, idx.current - k * 0.6));
+            if (back && idx.current - k * 0.6 >= 0) trails.push(back.values);
+          }
+        drawSystemScene(scene, s ?? Object.fromEntries(sky.planets.map(p => [p.name, p.heliocentricLongitude])), au, trails);
+      }
       raf = requestAnimationFrame(frame);
     };
     raf = requestAnimationFrame(frame);
-    return () => cancelAnimationFrame(raf);
+    // Pause while the tab is hidden.
+    const vis = () => {
+      cancelAnimationFrame(raf);
+      if (!document.hidden) {
+        last = 0;
+        raf = requestAnimationFrame(frame);
+      }
+    };
+    document.addEventListener('visibilitychange', vis);
+    return () => {
+      cancelAnimationFrame(raf);
+      document.removeEventListener('visibilitychange', vis);
+    };
   }, [sky, track, playing, view, au, stepsPerSecond]);
 
   const dash = error ? 'Unavailable' : '…';
   const f = sky?.facts;
-  const label = view === 'moon' ? 'Earth and Moon from above the North Pole' : view === 'orbit' ? "The Earth's orbit from above" : 'The planets around the Sun from above';
+  const ariaLabel = view === 'moon' ? 'Earth and Moon from above the North Pole' : view === 'orbit' ? "The Earth's orbit from above" : 'The planets around the Sun from above';
   return (
     <>
-      <canvas ref={canvasRef} className="globe sky-model" style={{ width: SIZE, height: SIZE }} role="img" aria-label={label} id={`sky-${view}`} />
+      <canvas ref={canvasRef} className="globe telemetry-canvas sky-model" role="img" aria-label={ariaLabel} id={`sky-${view}`} />
       <div className="globe-status">
         <span className="globe-status-text is-online" id="sky-when">
           {playing && shownDate ? `Time-lapse: ${shownDate}` : sky ? `Now · ${sky.at.slice(0, 16).replace('T', ' ')} UTC` : 'Loading…'}
@@ -400,7 +571,12 @@ export default function SkyTelemetry({ view, target }: { view: Exclude<Telemetry
           {playing ? 'Now' : view === 'moon' ? '▶ Month' : view === 'orbit' ? '▶ Year' : '▶ 12 years'}
         </button>
       </div>
-      <p className="panel-foot">Seen from above the ecliptic; sizes and distances not to scale{view === 'moon' ? ", the Earth's spin speeded up" : ''}.</p>
+      <p className="panel-foot">
+        Seen from above the North Pole of the ecliptic; sizes and distances not to scale.
+        {view === 'moon' && ' The Earth turns once every 40 s here; in the time-lapse it turns at its true rate for the date shown.'}
+        {view === 'orbit' && " The orbit's eccentricity (0.017, nearly a circle) is drawn five times larger so the changing distance can be seen."}
+        {view === 'system' && ' Distances on a square-root scale; planet sizes follow the square root of their diameters.'}
+      </p>
 
       {view === 'moon' && (
         <>

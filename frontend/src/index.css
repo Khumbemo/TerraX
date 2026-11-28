@@ -3379,3 +3379,17 @@ html:is([lang='zh'], [lang='ja'], [lang='ko'], [lang='ar'], [lang='ur']) *:not(.
 .class-popup a {
   color: #38bdf8;
 }
+
+/* Telemetry pictures: as wide as the panel, edge to edge, square. */
+.telemetry-canvas {
+  display: block;
+  width: calc(100% + 32px) !important;
+  max-width: none;
+  margin: 8px -16px 0;
+  aspect-ratio: 1;
+  height: auto !important;
+}
+.sky-model {
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
