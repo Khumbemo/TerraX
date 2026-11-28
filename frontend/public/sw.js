@@ -1,6 +1,8 @@
 // TerraX service worker: lets the app open offline after one online visit.
 // Same-origin app files only; the TerraX API (/api: jobs, results, maps) and other servers are never cached.
-const CACHE = 'terrax-v3';
+// One cache per build: the page registers sw.js?build=<id>, so a new release installs a new worker, which deletes the
+// previous release's cache when it activates (and pages never mix two releases' files).
+const CACHE = `terrax-${new URL(self.location.href).searchParams.get('build') || 'v3'}`;
 
 // Every built file (from Vite's asset manifest), so tools never opened online still work offline.
 async function buildFiles() {

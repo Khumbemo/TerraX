@@ -1,4 +1,5 @@
-import { lazy, Suspense, useState } from 'react';
+import { Suspense, useState } from 'react';
+import { lazyRetry } from '../../lib/chunks';
 import { runJob, type Download, type RasterMeta, type ResultImage, type StoredFile } from '../../lib/api';
 import type { LatLngBounds } from '../../lib/geo';
 import { fmt } from '../../lib/stats';
@@ -10,7 +11,7 @@ import FileDrop from '../FileDrop';
 import JobStatus from '../JobStatus';
 import { ArtifactImage, Downloads, Notes, Stat, useUpload } from '../ToolKit';
 
-const Sentinel1SearchPanel = lazy(() => import('../Sentinel1SearchPanel'));
+const Sentinel1SearchPanel = lazyRetry(() => import('../Sentinel1SearchPanel'));
 
 interface Props {
   onOutput: (out: ToolOutput | null) => void;

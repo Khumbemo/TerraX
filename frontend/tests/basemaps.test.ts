@@ -17,7 +17,7 @@ test('every map has a unique id, attribution or own-source note, and terms', () 
     if (m.kind === 'vector') assert.match(m.style!, /^https:\/\/tiles\.openfreemap\.org\/styles\//);
   }
   // Everything recommended is present.
-  for (const id of ['osm', 'opentopomap', 'carto-dark', 'ofm-liberty', 'protomaps', 'stadia-dark', 'stamen-toner', 'maptiler-streets', 'gibs-modis', 'gibs-blackmarble', 'eox-2016', 'eox-2020', 'esri-imagery', 'custom-wms', 'offline']) assert.ok(MAPS.some(m => m.id === id), id);
+  for (const id of ['osm', 'opentopomap', 'ofm-positron', 'ofm-liberty', 'protomaps', 'stadia-dark', 'stamen-toner', 'maptiler-streets', 'gibs-modis', 'gibs-blackmarble', 'eox-2016', 'eox-2020', 'esri-imagery', 'custom-wms', 'offline']) assert.ok(MAPS.some(m => m.id === id), id);
 });
 
 test('templates: dates, keys and fallbacks', () => {
@@ -45,7 +45,10 @@ test('settings are normalised and the automatic base follows the theme', () => {
   assert.equal(n.base, 'auto');
   assert.deepEqual(n.overlays, [{ id: 'gibs-blackmarble', opacity: 1 }]);
   assert.equal(n.gibsDate, '');
-  assert.equal(resolveBase(n, 'light').id, 'carto-light');
-  assert.equal(resolveBase(n, 'galaxy').id, 'carto-dark');
+  assert.equal(resolveBase(n, 'light').id, 'ofm-positron');
+  assert.equal(resolveBase(n, 'galaxy').id, 'ofm-liberty');
+  // A saved CARTO choice (removed: its tiles now need a key) falls back to the automatic map.
+  assert.equal(normaliseMapSettings({ base: 'carto-voyager', overlays: [{ id: 'carto-labels-dark', opacity: 1 }] }).base, 'auto');
+  assert.ok(!MAPS.some(m => /carto/i.test(m.id) || m.urls?.some(u => u.includes('cartocdn'))));
   assert.equal(resolveBase({ ...n, base: 'osm' }, 'dark').id, 'osm');
 });

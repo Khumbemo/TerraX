@@ -116,7 +116,9 @@ export default function PlaceCard({ at, onClose, onWeather, onSatellite, onTarge
                 {elev === undefined ? (
                   <span className="muted">Reading…</span>
                 ) : elev.error ? (
-                  <span className="muted">Not available ({elev.error})</span>
+                  <span className="muted" title={elev.error}>
+                    Not available: the elevation service (Open-Meteo) could not be reached. It needs internet.
+                  </span>
                 ) : (
                   <>
                     <span className="num">{elevationM(elev.value, units)}</span>

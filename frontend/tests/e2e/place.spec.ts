@@ -52,6 +52,11 @@ test('place card: what is here, and tools opened at the clicked point', async ({
 test('place search: names without accents, countries, coordinates and look-alike names', async ({ page }) => {
   const errors = await start(page);
   const search = page.locator('#place-search');
+  // Typing a name and pressing Enter at once, before the place list has loaded, still goes there.
+  await search.fill('nairobi');
+  await search.press('Enter');
+  await expect(page.locator('#place-name')).toHaveText('Nairobi');
+  await page.keyboard.press('Escape');
   await search.fill('sao pau');
   await expect(page.locator('#place-search-list')).toContainText('São Paulo');
   await expect(page.locator('#place-search-list')).toContainText('Brazil');

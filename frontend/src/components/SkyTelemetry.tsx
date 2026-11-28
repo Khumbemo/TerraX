@@ -107,20 +107,34 @@ function useSky(target: { lat: number; lon: number }) {
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     let live = true;
+    let timer = 0;
+    let failures = 0;
+    // Every minute; after a failure (the server restarting, a dropped connection) again in 5, 10, 20… s, up to 60 s.
     const load = () =>
       request<Sky>(`/api/live/sky?lat=${target.lat}&lon=${target.lon}`).then(
         s => {
           if (!live) return;
+          failures = 0;
           setSky(s);
           setError(null);
+          timer = window.setTimeout(load, 60_000);
         },
-        e => live && setError(e instanceof Error ? e.message : 'Unavailable'),
+        e => {
+          if (!live) return;
+          setError(e instanceof Error ? e.message : 'Unavailable');
+          timer = window.setTimeout(load, Math.min(60_000, 5000 * 2 ** failures++));
+        },
       );
     load();
-    const id = setInterval(load, 60_000);
+    const online = () => {
+      window.clearTimeout(timer);
+      load();
+    };
+    window.addEventListener('online', online);
     return () => {
       live = false;
-      clearInterval(id);
+      window.clearTimeout(timer);
+      window.removeEventListener('online', online);
     };
   }, [target.lat, target.lon]);
   return { sky, error };
@@ -130,13 +144,21 @@ function useTrack(model: 'moon' | 'orbit' | 'system') {
   const [track, setTrack] = useState<TrackRow[] | null>(null);
   useEffect(() => {
     let live = true;
+    let timer = 0;
+    let failures = 0;
     setTrack(null);
-    request<{ track: TrackRow[] }>(`/api/live/sky/track?model=${model}`).then(
-      r => live && setTrack(r.track),
-      () => undefined,
-    );
+    // Retried until it loads (5, 10, 20… s, up to 60 s), so a failed first try does not leave "Loading…" for good.
+    const load = () =>
+      request<{ track: TrackRow[] }>(`/api/live/sky/track?model=${model}`).then(
+        r => live && setTrack(r.track),
+        () => {
+          if (live) timer = window.setTimeout(load, Math.min(60_000, 5000 * 2 ** failures++));
+        },
+      );
+    load();
     return () => {
       live = false;
+      window.clearTimeout(timer);
     };
   }, [model]);
   return track;

@@ -123,7 +123,7 @@ The place card also shows the **elevation** of the clicked point. It comes from 
 
 The map is MapLibre GL. Under **Settings → Map**, or with **Layers** on the map, you pick one base map and any number of overlays, each with its own opacity.
 
-- **Online maps:** OpenStreetMap, CARTO, OpenFreeMap vector styles, Esri, NASA GIBS, EOX Sentinel-2 cloudless, Stadia, MapTiler, a custom XYZ or WMS service, and Protomaps (a local `.pmtiles` file or a URL).
+- **Online maps:** OpenStreetMap, OpenFreeMap vector styles (the automatic default; free, no key), Esri, NASA GIBS, EOX Sentinel-2 cloudless, Stadia, MapTiler, a custom XYZ or WMS service, and Protomaps (a local `.pmtiles` file or a URL).
 - **Built-in maps:** these are served by the TerraX API from `backend/data/maps/`, so they work without internet. Pictures are 512-pixel XYZ tiles cut from the full-detail sources. Vectors are Natural Earth at 1:50m, with 1:10m cells from zoom 5. Clicking the map with the Köppen or biome layer on reads the class at that point (`/api/maps/identify`).
 
 | Built-in map | Source (licence) |

@@ -121,6 +121,8 @@ export default function PlaceSearch({ onSelect }: Props) {
   const [index, setIndex] = useState<Index | null>(null);
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
+  // Enter pressed while the place list was still loading: go to the first match once it is there.
+  const [pendingEnter, setPendingEnter] = useState(false);
   const box = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -146,7 +148,17 @@ export default function PlaceSearch({ onSelect }: Props) {
     onSelect(h);
     setText(h.kind === 'coords' ? text : h.name);
     setOpen(false);
+    setPendingEnter(false);
   };
+
+  useEffect(() => {
+    if (pendingEnter && index) {
+      if (hits[0]) choose(hits[0]);
+      else setPendingEnter(false);
+    }
+    // choose is recreated each render; the pending Enter only needs the loaded index and its matches.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pendingEnter, index, hits]);
 
   return (
     <div className="place-search" ref={box}>
@@ -170,6 +182,7 @@ export default function PlaceSearch({ onSelect }: Props) {
           if (e.key === 'ArrowDown') setActive(a => Math.min(a + 1, hits.length - 1));
           else if (e.key === 'ArrowUp') setActive(a => Math.max(a - 1, 0));
           else if (e.key === 'Enter' && hits[active]) choose(hits[active]);
+          else if (e.key === 'Enter' && !index && text.trim().length >= 2) setPendingEnter(true);
           else if (e.key === 'Escape') {
             // Close only the list: the place card (which also listens for Escape) stays open.
             e.stopPropagation();

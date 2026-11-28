@@ -35,18 +35,18 @@ test('choose base maps and stack overlays from Settings and the Layers panel', a
   await page.click('[role=tab]:has-text("Map")');
   // Every recommended map is offered.
   const options = await page.locator('#settings-map-base option').allInnerTexts();
-  for (const name of ['OpenStreetMap standard', 'OpenTopoMap', 'CARTO Voyager', 'OpenFreeMap Liberty', 'Protomaps', 'Stadia Alidade Smooth Dark', 'Stamen Toner', 'MapTiler Streets', 'Esri World Imagery', 'Sentinel-2 cloudless 2016', 'NASA MODIS Terra', 'NASA Black Marble', 'Custom WMS']) {
+  for (const name of ['OpenStreetMap standard', 'OpenTopoMap', 'OpenFreeMap Positron', 'OpenFreeMap Liberty', 'Protomaps', 'Stadia Alidade Smooth Dark', 'Stamen Toner', 'MapTiler Streets', 'Esri World Imagery', 'Sentinel-2 cloudless 2016', 'NASA MODIS Terra', 'NASA Black Marble', 'Custom WMS']) {
     expect(options.some(o => o.includes(name)), name).toBe(true);
   }
+  expect(options.some(o => /CARTO/.test(o))).toBe(false); // removed: its tiles now need a key
   await page.selectOption('#settings-map-base', 'osm');
   await page.selectOption('#settings-map-add-overlay', 'gibs-blackmarble');
-  await page.selectOption('#settings-map-add-overlay', 'carto-labels-dark');
+  await page.selectOption('#settings-map-add-overlay', 'ne-places');
   await expect(page.locator('.overlay-row')).toHaveCount(2);
   await page.locator('.overlay-row input[type=range]').first().fill('0.3');
   await page.keyboard.press('Escape');
   await expect.poll(() => requested.some(u => u.startsWith('https://tile.openstreetmap.org/'))).toBe(true);
   await expect.poll(() => requested.some(u => /gibs\.earthdata\.nasa\.gov\/wmts\/epsg3857\/best\/VIIRS_Black_Marble\/default\/2016-01-01\/GoogleMapsCompatible_Level8\/\d+\/\d+\/\d+\.png$/.test(u))).toBe(true);
-  await expect.poll(() => requested.some(u => /dark_only_labels/.test(u))).toBe(true);
   // Overlay opacity is applied to its layer without rebuilding.
   await expect.poll(() => mapState<number>(page, `m => m.getLayer('tx-ov:gibs-blackmarble-r') && m.getPaintProperty('tx-ov:gibs-blackmarble-r', 'raster-opacity')`)).toBe(0.3);
   // Same choices from the map's Layers panel.

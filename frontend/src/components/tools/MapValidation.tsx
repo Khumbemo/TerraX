@@ -1,6 +1,7 @@
 // Accuracy and area of a classified map from a stratified random sample (Olofsson et al. 2014): draw the sample,
 // label it in the field or from finer imagery, upload it. Used by land cover and forest change.
-import { lazy, Suspense, useState } from 'react';
+import { Suspense, useState } from 'react';
+import { lazyRetry } from '../../lib/chunks';
 import { request, type Download } from '../../lib/api';
 import { getItem, removeItem, setItem } from '../../lib/storage';
 import { fmt } from '../../lib/stats';
@@ -10,7 +11,7 @@ import FileDrop from '../FileDrop';
 import { Downloads, Notes, Stat, useUpload } from '../ToolKit';
 import type { SampleLocation } from './ReferenceLabeller';
 
-const ReferenceLabeller = lazy(() => import('./ReferenceLabeller'));
+const ReferenceLabeller = lazyRetry(() => import('./ReferenceLabeller'));
 
 interface SampleResult {
   points: number;
