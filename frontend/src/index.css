@@ -3393,3 +3393,67 @@ html:is([lang='zh'], [lang='ja'], [lang='ko'], [lang='ar'], [lang='ur']) *:not(.
   border-top: 1px solid var(--line);
   border-bottom: 1px solid var(--line);
 }
+
+/* ── Map view: the front-page map over the whole workspace, with only its own features ─────────────────────────── */
+.terrax-workspace.map-view {
+  grid-template-columns: minmax(0, 1fr);
+}
+.terrax-workspace.map-view > .telemetry-panel,
+.terrax-workspace.map-view > .right-links-panel {
+  display: none;
+}
+.map-view-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  flex: none;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 10px 16px;
+  backdrop-filter: blur(10px);
+}
+.map-view-bar h2 {
+  margin: 0;
+  font-size: 18px;
+}
+.terrax-workspace.map-view .center-column > .map-container {
+  height: calc(100vh - 58px - 3 * var(--gutter) - 64px);
+  min-height: 360px;
+}
+/* Full screen: the bar and the map fill the screen. */
+.center-column.map-full {
+  background: var(--bg);
+  padding: var(--gutter);
+  overflow: hidden;
+}
+.center-column.map-full > .map-container {
+  height: calc(100vh - 3 * var(--gutter) - 64px);
+}
+/* The place card floats on the map, under the search box. */
+.map-container > .place-card {
+  position: absolute;
+  top: 52px;
+  left: 50px; /* under the search box, beside the zoom buttons */
+  z-index: 890; /* under the search box (900), so its suggestions open over the card */
+  width: min(420px, calc(100% - 60px));
+  max-height: calc(100% - 62px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: rgba(5, 10, 20, 0.9);
+}
+:root[data-theme='light'] .map-container > .place-card {
+  background: rgba(255, 255, 255, 0.94);
+}
+/* On a phone the card is a panel along the bottom, so the map and its pin stay in view above it. */
+@media (max-width: 700px) {
+  .map-container > .place-card {
+    top: auto;
+    bottom: 10px;
+    left: 10px;
+    right: 10px;
+    width: auto;
+    max-height: 52%;
+  }
+}

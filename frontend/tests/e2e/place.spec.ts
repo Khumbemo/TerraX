@@ -116,3 +116,49 @@ test('my areas: a saved report appears on the map and opens from it', async ({ p
   await expect(page.getByRole('heading', { name: saved.datasetName, level: 3 })).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+test('map view: the map takes the workspace with a back arrow and full screen; inside a tool the map never opens the place card', async ({ page }) => {
+  const errors = await start(page);
+  await expect.poll(() => mapState<boolean>(page, 'm => m.loaded()')).toBe(true);
+  const before = (await page.locator('.map-container').boundingBox())!;
+  await clickMapCentre(page);
+  // The map view: only the map and its own features, no tool list or side panels.
+  await expect(page.locator('.map-view-bar h2')).toHaveText('Map');
+  await expect(page.locator('[data-testid=place-card]')).toBeVisible();
+  await expect(page.locator('.tool-card')).toHaveCount(0);
+  await expect(page.locator('.telemetry-panel')).toBeHidden();
+  await expect(page.locator('.right-links-panel')).toBeHidden();
+  const big = (await page.locator('.map-container').boundingBox())!;
+  expect(big.width).toBeGreaterThan(before.width * 1.3);
+  expect(big.height).toBeGreaterThan(before.height * 1.3);
+  // The card floats on the map.
+  const card = (await page.locator('[data-testid=place-card]').boundingBox())!;
+  expect(card.x).toBeGreaterThanOrEqual(big.x);
+  expect(card.y).toBeGreaterThan(big.y);
+  // Full screen and back.
+  await page.click('#map-view-full');
+  await expect.poll(() => page.evaluate(() => document.fullscreenElement?.classList.contains('center-column') ?? false)).toBe(true);
+  await expect(page.locator('#map-view-full')).toHaveText('Exit full screen');
+  await page.click('#map-view-full');
+  await expect.poll(() => page.evaluate(() => document.fullscreenElement === null)).toBe(true);
+  // Closing the card keeps the map view; the back arrow returns to the tools.
+  await page.locator('[data-testid=place-card] button[aria-label="Close"]').click();
+  await expect(page.locator('.map-view-bar')).toBeVisible();
+  await page.click('#map-view-back');
+  await expect(page.locator('.map-view-bar')).toHaveCount(0);
+  await expect(page.locator('.tool-card').first()).toBeVisible();
+
+  // Inside a tool, clicks and searches on the map do not open the place card or leave the tool.
+  await openTool(page, 'Radar (Sentinel-1)');
+  await clickMapCentre(page);
+  await page.waitForTimeout(500);
+  await expect(page.locator('[data-testid=place-card]')).toHaveCount(0);
+  await expect(page.locator('.map-view-bar')).toHaveCount(0);
+  await expect(page.locator('.tool-workspace h2')).toHaveText('Radar (Sentinel-1)');
+  await page.locator('#place-search').fill('nairobi');
+  await page.locator('#place-search').press('Enter');
+  await expect.poll(() => mapState<number>(page, 'm => m.getCenter().lng'), { timeout: 10_000 }).toBeGreaterThan(30);
+  await expect(page.locator('[data-testid=place-card]')).toHaveCount(0);
+  await expect(page.locator('.tool-workspace h2')).toHaveText('Radar (Sentinel-1)');
+  expect(errors).toEqual([]);
+});
