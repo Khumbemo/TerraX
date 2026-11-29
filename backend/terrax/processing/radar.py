@@ -139,6 +139,22 @@ def detect_scale(r: Raster, band: int) -> str:
     return "db" if v.size and float(np.median(v)) < 0 else "linear"
 
 
+def median_db(r: Raster, band: int, scale: str) -> float | None:
+    """Median backscatter of a band in dB, from a small overview (None when it has no valid values)."""
+    sc = detect_scale(r, band) if scale == "auto" else scale
+    (o,) = r.overview([band], max_side=256)
+    v = o[np.isfinite(o)].astype(np.float64)
+    if sc != "db":
+        v = v[v > 0]
+        v = 10 * np.log10(v) if v.size else v
+    return float(np.median(v)) if v.size else None
+
+
+# Sentinel-1 σ⁰/γ⁰ over land and water lies roughly between −30 and +5 dB; medians outside a wide margin around that
+# mean the file is not calibrated backscatter (an optical image, digital numbers, or a ratio/index layer).
+PLAUSIBLE_MEDIAN_DB = (-40.0, 10.0)
+
+
 def to_linear(a: np.ndarray, scale: str) -> np.ndarray:
     if scale == "db":
         return np.power(10.0, a / 10.0, dtype=np.float64)

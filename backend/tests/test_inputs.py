@@ -99,3 +99,12 @@ def test_residential_refuses_mixed_or_coarse_images(client):
 def test_weather_table_without_numbers_is_refused(client):
     j = _run(client, "table", {"file": _upload(client, "stations.csv", b"date,station\n2020-01-01,A\n2020-02-01,B\n")})
     assert j["state"] == "error" and "has no columns of numbers" in j["error"], j
+
+
+@pytest.mark.parametrize(("name", "phrase"), [
+    ("satellite_4band_synthetic.tif", "does not look like radar backscatter"),
+    ("forest_ndvi_2016_synthetic.tif", "has 1 band; radar analysis needs two"),
+])
+def test_radar_refuses_files_that_are_not_backscatter(client, name, phrase):
+    j = _run(client, "radar", {"before": sample(client, name)})
+    assert j["state"] == "error" and phrase in j["error"], j
