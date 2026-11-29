@@ -55,7 +55,10 @@ export const EN: Messages = {
   'session.hint': 'Shown on the reports you create.',
   'session.start': 'Start session',
   'session.note':
-    "Files you add are uploaded to the TerraX server you are using and analysed there; only you can see them. As a guest they are deleted after a limited time (72 hours by default); with an account they are kept longer (30 days by default), with your history and projects. If you set up AI, a summary of the results is sent to Google's Gemini API when you ask for an interpretation.",
+    "Files you add are uploaded to the TerraX server you are using and analysed there; only you can see them. As a guest they are deleted after a limited time (72 hours by default); with an account they are kept longer (30 days by default), with your history and projects.",
+  'gate.private': 'Your files are analysed on this server, and only you can see them.',
+  'gate.details': 'Privacy details',
+  'gate.ai': 'AI is optional. When you ask it something, your question and a summary of your results go, through this server, to the AI provider of the key in use: yours from {settings}, or the server’s own. Without a key, a built-in assistant answers and nothing is sent.',
   'prefs.display': 'Display',
   'prefs.theme': 'Theme',
   'prefs.dark': 'Dark',

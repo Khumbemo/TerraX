@@ -15,7 +15,10 @@ const M: Messages = {
   'session.hint': 'Erscheint auf den Berichten, die Sie erstellen.',
   'session.start': 'Sitzung starten',
   'session.note':
-    'Dateien, die Sie hinzufügen, werden auf den von Ihnen genutzten TerraX-Server hochgeladen und dort analysiert; nur Sie können sie sehen. Als Gast werden sie nach begrenzter Zeit gelöscht (standardmäßig 72 Stunden); mit einem Konto bleiben sie länger erhalten (standardmäßig 30 Tage), zusammen mit Ihrem Verlauf und Ihren Projekten. Wenn Sie KI einrichten, wird eine Zusammenfassung der Ergebnisse an die Gemini-API von Google gesendet, wenn Sie um eine Interpretation bitten.',
+    'Dateien, die Sie hinzufügen, werden auf den von Ihnen genutzten TerraX-Server hochgeladen und dort analysiert; nur Sie können sie sehen. Als Gast werden sie nach begrenzter Zeit gelöscht (standardmäßig 72 Stunden); mit einem Konto bleiben sie länger erhalten (standardmäßig 30 Tage), zusammen mit Ihrem Verlauf und Ihren Projekten.',
+  'gate.private': 'Ihre Dateien werden auf diesem Server analysiert, und nur Sie können sie sehen.',
+  'gate.details': 'Datenschutzdetails',
+  'gate.ai': 'KI ist optional. Wenn Sie ihr eine Frage stellen, werden Ihre Frage und eine Zusammenfassung Ihrer Ergebnisse über diesen Server an den KI-Anbieter des verwendeten Schlüssels gesendet: Ihres Schlüssels aus „{settings}“ oder des eigenen Schlüssels des Servers. Ohne Schlüssel antwortet ein eingebauter Assistent, und es wird nichts gesendet.',
   'prefs.display': 'Anzeige',
   'prefs.theme': 'Design',
   'prefs.dark': 'Dunkel',

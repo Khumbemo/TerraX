@@ -15,6 +15,7 @@ interface Props {
  */
 export default function SessionGate({ onStart, account }: Props) {
   const [name, setName] = useState(() => account?.user?.name ?? '');
+  const [details, setDetails] = useState(false);
   const { t, lang, setLang, dir } = usePrefs();
 
   const submit = (e: FormEvent) => {
@@ -26,24 +27,16 @@ export default function SessionGate({ onStart, account }: Props) {
     <div className="login-wrapper">
       <form className="login-panel" onSubmit={submit} dir={dir}>
         <div className="login-header">
-          <img src="./logo.svg" alt="TerraX logo" className="gate-logo" width={112} height={112} />
-          <div className="brand-title">
-            TERRA<span className="brand-x">X</span>
-          </div>
+          <img src="./logo.svg" alt="" className="gate-logo" width={64} height={64} />
+          <h1 className="brand-title">
+            Terra<span className="brand-x">X</span>
+          </h1>
           <div className="brand-subtitle">{t('session.subtitle')}</div>
         </div>
 
         <div className="input-group">
           <label htmlFor="operator-name">{t('session.name')}</label>
-          <input
-            id="operator-name"
-            type="text"
-            autoComplete="name"
-            maxLength={80}
-            placeholder="e.g. A. Researcher"
-            value={name}
-            onChange={e => setName(e.target.value)}
-          />
+          <input id="operator-name" type="text" autoComplete="name" maxLength={80} placeholder="e.g. A. Researcher" value={name} onChange={e => setName(e.target.value)} />
           <p className="field-hint">{t('session.hint')}</p>
         </div>
 
@@ -51,7 +44,6 @@ export default function SessionGate({ onStart, account }: Props) {
           {t('session.start')}
         </button>
 
-        <p className="login-note">{t('session.note')}</p>
         {account &&
           (account.user ? (
             <p className="login-note">{t('gate.signedIn', '', { email: account.user.email })}</p>
@@ -63,6 +55,21 @@ export default function SessionGate({ onStart, account }: Props) {
               {t('gate.signinRest')}
             </p>
           ))}
+
+        <div className="login-privacy">
+          <p className="login-note">
+            {t('gate.private')}{' '}
+            <button type="button" id="gate-privacy" className="link-btn" aria-expanded={details} aria-controls="gate-privacy-text" onClick={() => setDetails(d => !d)}>
+              {t('gate.details')}
+            </button>
+          </p>
+          {details && (
+            <div id="gate-privacy-text" className="login-details">
+              <p>{t('session.note')}</p>
+              <p>{t('gate.ai', '', { settings: t('nav.settings') })}</p>
+            </div>
+          )}
+        </div>
         <label className="lang-switch">
           <span aria-hidden="true">🌐</span>
           <select id="gate-lang" value={lang} aria-label={`${t('prefs.language')} / Language`} onChange={e => setLang(e.target.value as Lang)}>

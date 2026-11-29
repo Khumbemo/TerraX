@@ -3470,3 +3470,89 @@ html:is([lang='zh'], [lang='ja'], [lang='ko'], [lang='ar'], [lang='ur']) *:not(.
 .chat-panel.chat-openable input {
   cursor: text;
 }
+
+/* ── Start screen: plain and calm, whatever the background setting ─────────────────────────────────────────────── */
+.login-wrapper,
+:root[data-bg='on'] .login-wrapper {
+  position: relative;
+  z-index: 1;
+  background: var(--bg);
+}
+.login-panel {
+  max-width: 400px;
+  padding: 36px 32px 28px;
+  gap: 20px;
+  background: var(--panel);
+  backdrop-filter: none;
+}
+.login-header {
+  text-align: center;
+}
+.gate-logo {
+  width: 64px;
+  height: 64px;
+  filter: none;
+}
+.brand-title {
+  margin: 10px 0 2px;
+  font-family: var(--sans);
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--text);
+}
+.brand-title .brand-x {
+  color: var(--accent);
+}
+.brand-subtitle {
+  font-family: var(--sans);
+  font-size: 14px;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.uplink-btn {
+  padding: 12px;
+  border-radius: 8px;
+  font-family: var(--sans);
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.login-note {
+  font-size: 13px;
+  line-height: 1.5;
+}
+.login-privacy {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.login-details {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--muted);
+}
+.login-details p {
+  margin: 0;
+}
+/* Links in the start screen's sentences read as part of the sentence. */
+.login-panel .link-btn {
+  font-family: var(--sans);
+  font-size: inherit;
+  letter-spacing: 0;
+  text-transform: none;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}

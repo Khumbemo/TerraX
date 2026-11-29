@@ -254,3 +254,22 @@ test('a clean home page: no hub heading, a chat without title or full-screen but
   await expect(page.locator('.map-container')).toHaveCount(1);
   expect(errors).toEqual([]);
 });
+
+test('start screen: short, with privacy details on request and an accurate AI note', async ({ page }) => {
+  await page.goto('/');
+  const gate = page.locator('.login-panel');
+  await expect(gate.locator('.brand-title')).toHaveText('TerraX');
+  await expect(gate).toContainText('Your files are analysed on this server, and only you can see them.');
+  await expect(page.locator('#gate-privacy-text')).toHaveCount(0);
+  await page.click('#gate-privacy');
+  const details = page.locator('#gate-privacy-text');
+  await expect(details).toContainText('72 hours by default');
+  await expect(details).toContainText('the AI provider of the key in use: yours from Settings, or the server’s own');
+  await expect(gate).not.toContainText('Gemini');
+  // German: the same details, translated, with the German name of Settings filled in.
+  await page.selectOption('#gate-lang', 'de');
+  await expect(details).toContainText('Ihres Schlüssels aus „Einstellungen“');
+  await page.selectOption('#gate-lang', 'en');
+  await page.click('button:has-text("Start session")');
+  await expect(page.locator('.tool-card').first()).toBeVisible();
+});
