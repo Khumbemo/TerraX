@@ -267,8 +267,48 @@ def _elev_range(points: list) -> dict | None:
 
 
 def _centroid(points: list) -> list[float]:
+    """Mean position of points, as [lat, lon]."""
     n = len(points) or 1
     return [sum(p[1] for p in points) / n, sum(p[0] for p in points) / n]
+
+
+def _unwrap(points: list, lon0: float) -> list[tuple[float, float]]:
+    """Longitudes within 180° of lon0, so a shape across the antimeridian stays in one piece."""
+    return [(p[0] + 360 * round((lon0 - p[0]) / 360), p[1]) for p in points]
+
+
+def _crosses_itself(rings: list[list]) -> bool:
+    """True when a ring's edges cross (corners out of order): its signed area sum then cancels and means nothing."""
+    from shapely.geometry import LinearRing
+
+    lon0 = rings[0][0][0]
+    lat_c, lon_c = _centroid(rings[0])
+    fwd = Transformer.from_crs("EPSG:4326", f"+proj=laea +lat_0={lat_c} +lon_0={lon_c} +datum=WGS84 +units=m", always_xy=True)
+    for r in rings:
+        pts = [fwd.transform(x, y) for x, y in _unwrap(r, lon0)]
+        if len(pts) >= 3 and not LinearRing(pts).is_simple:
+            return True
+    return False
+
+
+def _shape_centroid(rings: list[list], line: bool = False) -> list[float]:
+    """Centre of area of a polygon (with holes), or centre of length of a line, as [lat, lon].
+
+    Computed in a Lambert azimuthal equal-area projection centred on the shape, so the result is the
+    true area-weighted centre rather than the mean of the corners (which leans towards densely digitised sides)."""
+    from shapely.geometry import LineString, Polygon
+
+    lon0 = rings[0][0][0]
+    rings = [_unwrap(r, lon0) for r in rings]
+    lat_c, lon_c = _centroid(rings[0])
+    fwd = Transformer.from_crs("EPSG:4326", f"+proj=laea +lat_0={lat_c} +lon_0={lon_c} +datum=WGS84 +units=m", always_xy=True)
+    proj = [[fwd.transform(x, y) for x, y in r] for r in rings]
+    shp = LineString(proj[0]) if line else Polygon(proj[0], proj[1:])
+    if shp.is_empty or (not line and shp.area <= 0) or (line and shp.length <= 0):
+        return [lat_c, (lon_c + 180) % 360 - 180]
+    c = shp.centroid
+    lon, lat = fwd.transform(c.x, c.y, direction="INVERSE")
+    return [lat, (lon + 180) % 360 - 180]
 
 
 METHOD = "geodesic on the WGS84 ellipsoid (Karney 2013)"
@@ -291,7 +331,8 @@ def measure_geometry(name: str, g: dict) -> list[dict]:
         holes = [h for h in c[1:] if len(_open_ring(h)) >= 3]
         legs = _legs(outer, True)
         return [{"name": name, "kind": "Polygon", "area": max(0.0, _ring_area(outer) - sum(_ring_area(h) for h in holes)), "length": sum(l["distance"] for l in legs),
-                 "vertices": _vertices(outer), "legs": legs, "centroid": _centroid(outer), "holes": len(holes), "method": METHOD, "elevation": _elev_range(outer)}]
+                 "vertices": _vertices(outer), "legs": legs, "centroid": _shape_centroid([outer] + [_open_ring(h) for h in holes]), "holes": len(holes), "method": METHOD, "elevation": _elev_range(outer),
+                 "crossesItself": _crosses_itself([outer] + [_open_ring(h) for h in holes])}]
     if t == "MultiPolygon":
         return [x for i, p in enumerate(c) for x in measure_geometry(f"{name} (part {i + 1})", {"type": "Polygon", "coordinates": p})]
     if t == "LineString":
@@ -299,7 +340,7 @@ def measure_geometry(name: str, g: dict) -> list[dict]:
             return []
         legs = _legs(c, False)
         return [{"name": name, "kind": "Line", "area": None, "length": sum(l["distance"] for l in legs), "vertices": _vertices(c), "legs": legs,
-                 "centroid": _centroid(c), "holes": 0, "method": METHOD, "elevation": _elev_range(c)}]
+                 "centroid": _shape_centroid([c], line=True), "holes": 0, "method": METHOD, "elevation": _elev_range(c)}]
     if t == "MultiLineString":
         return [x for i, l in enumerate(c) for x in measure_geometry(f"{name} (part {i + 1})", {"type": "LineString", "coordinates": l})]
     if t in ("Point", "MultiPoint"):
@@ -325,23 +366,36 @@ def measure_survey(filename: str, fmt_name: str, fc: dict, warnings: list[str]) 
         feats += measure_geometry(name, g)
     if not feats:
         raise ValueError(f"{filename} has no measurable polygons, lines or points.")
+    warnings = list(warnings)
+    for f in feats:
+        if f.get("crossesItself"):
+            warnings.append(f"{f['name']}: the boundary crosses itself, so its corners are probably out of order and the area shown is not meaningful "
+                            "(overlapping loops cancel or double-count). List the corners in order around the edge.")
     lats = [v["lat"] for f in feats for v in f["vertices"]]
     lons = [v["lon"] for f in feats for v in f["vertices"]]
     return {"filename": filename, "format": fmt_name, "features": feats, "geojson": fc, "bounds": [[min(lats), min(lons)], [max(lats), max(lons)]], "warnings": warnings}
 
 
 def _check_degrees(g: dict, filename: str) -> None:
+    pts: list = []
+
     def walk(c):
-        if isinstance(c, (list, tuple)) and c and isinstance(c[0], (int, float)):
-            if abs(c[0]) > 180 or abs(c[1]) > 90:
-                raise ValueError(f"{filename} has coordinates outside longitude/latitude ranges; it is probably in a projected CRS. Re-export it in WGS84 (EPSG:4326).")
+        if isinstance(c, (list, tuple)) and len(c) >= 2 and isinstance(c[0], (int, float)) and isinstance(c[1], (int, float)):
+            pts.append(c)
         elif isinstance(c, (list, tuple)):
             for x in c:
                 walk(x)
 
-    walk(g.get("coordinates", []))
-    for sub in g.get("geometries", []) or []:
-        _check_degrees(sub, filename)
+    def collect(geom: dict) -> None:
+        walk(geom.get("coordinates", []))
+        for sub in geom.get("geometries", []) or []:
+            collect(sub)
+
+    collect(g)
+    if any(abs(c[0]) > 180 or abs(c[1]) > 90 for c in pts):
+        if all(abs(c[0]) <= 90 and abs(c[1]) <= 180 for c in pts):
+            raise ValueError(f"{filename} has latitudes beyond ±90°: latitude and longitude look swapped. GeoJSON lists longitude first, then latitude.")
+        raise ValueError(f"{filename} has coordinates outside longitude/latitude ranges; it is probably in a projected CRS. Re-export it in WGS84 (EPSG:4326).")
 
 
 def format_area_m2(m2: float) -> str:
