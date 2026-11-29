@@ -86,6 +86,8 @@ export default function CoreAnalysisDashboard({ dataset, analyses, metric, onMet
       trend: t && b !== null && p.t !== null ? b + t.senSlope * p.t : undefined,
     }));
   }, [analysis, hasTime]);
+  // Over a few years, month labels crowd the axis: show years only.
+  const longRecord = hasTime && chartData.length > 1 && chartData[chartData.length - 1].x - chartData[0].x > 3 * 365.25 * 86_400_000;
 
   const s = analysis.summary;
   const t = analysis.trend;
@@ -186,14 +188,15 @@ export default function CoreAnalysisDashboard({ dataset, analyses, metric, onMet
         {tab === 'series' && (
           <>
             <ResponsiveContainer width="100%" height={300}>
-              <LineChart data={chartData} margin={{ top: 10, right: 16, bottom: 4, left: 0 }}>
+              <LineChart data={chartData} margin={{ top: 10, right: 28, bottom: 4, left: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#16283c" />
                 <XAxis
                   dataKey="x"
                   type="number"
                   scale={hasTime ? 'time' : 'linear'}
                   domain={['dataMin', 'dataMax']}
-                  tickFormatter={v => (hasTime ? new Date(v).toISOString().slice(0, 7) : String(v))}
+                  minTickGap={28}
+                  tickFormatter={v => (hasTime ? new Date(v).toISOString().slice(0, longRecord ? 4 : 7) : String(v))}
                   {...AXIS}
                 />
                 <YAxis {...AXIS} width={56} domain={['auto', 'auto']} tickFormatter={v => fmt(v, 3)} />

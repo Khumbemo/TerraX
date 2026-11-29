@@ -22,6 +22,14 @@ def test_weather_table(client):
     assert "Seasonal Kendall test on 420 monthly values" in res["markdown"]
     a = res["analyses"]["precipitation_mm"]
     assert len(a["climate"]["spi"]) == 4 and a["trend"]["n"] == 420
+    # Checked against pymannkendall 1.4 and an independent gamma SPI (Thom estimator, McKee et al. 1993).
+    assert a["trend"]["p"] == pytest.approx(0.7045, abs=1e-3) and a["trend"]["senSlope"] == pytest.approx(0.1169, abs=1e-3)
+    assert a["climate"]["seasonalKendall"]["p"] == pytest.approx(0.8859, abs=1e-3)
+    assert "| SPI-3 | 1.04 (Dec 2024, Moderately wet) | 71 | 7 |" in res["markdown"]
+    assert "| SPI-12 | -0.71 (Dec 2024, Near normal) | 78 | 6 |" in res["markdown"]
+    t = res["analyses"]["temperature_c"]
+    assert t["trend"]["p"] == pytest.approx(0.0724, abs=1e-3) and t["trend"]["senSlope"] == pytest.approx(0.02545, abs=1e-4)
+    assert "seasonal Theil–Sen slope 0.02286 °C per year" in res["markdown"]
     assert "## Data sample" in res["extraContext"]
 
 
@@ -30,7 +38,9 @@ def test_satellite_index_and_preview(client):
     res = run(client, "raster", {"file": fid}, {"view": {"mode": "index", "index": "ndvi", "bands": {"red": 2, "nir": 3}}})
     ds = res["dataset"]
     assert ds["view"]["index"] == "ndvi" and -1 <= ds["stats"]["min"] <= ds["stats"]["max"] <= 1
-    assert "Approximate NDVI cover" in res["markdown"]
+    # Exact pixel shares, checked independently with rasterio + numpy: 6.4 % / 5.6 % / 88.0 %.
+    assert "below 0.2 (bare, built or water): 6.4 %, 0.2–0.6 (sparse to moderate vegetation): 5.6 %, 0.6 and above (dense vegetation): 88.0 %" in res["markdown"]
+    assert res["dataset"]["stats"]["mean"] == pytest.approx(0.6562, abs=1e-4) and "Mann–Kendall" not in res["markdown"]
     assert client.get(ds["preview"]["url"]).headers["content-type"] == "image/png"
     png = client.get(f"/api/rasters/{fid}/composite.png", params={"bands": "2,1,0"})
     assert png.status_code == 200 and png.content[:4] == b"\x89PNG"
@@ -116,8 +126,24 @@ def test_residential_geo(client):
     images = [{"file": sample(client, f"plot_{d}_synthetic.tif"), "label": f"Plot {d[:4]}", "date": d} for d in dates]
     res = run(client, "residential", {}, {"mode": "geo", "images": images, "boundary": bnd, "bufferM": 15})
     assert res["comparison"]["from"] == "Plot 2019" and len(res["timeline"]) == 2
-    assert any(p["zone"] == "crossing" for p in res["comparison"]["patches"])
-    assert res["downloads"] and client.get(res["downloads"][0]["url"]).json()["features"]
+    crossing = [p for p in res["comparison"]["patches"] if p["zone"] == "crossing"]
+    assert crossing
+    # The neighbour's grey shed covers the lawn: green cover became a built surface, not just "vegetation loss".
+    assert crossing[0]["kind"] == "vegetation → built or bare"
+    # The generator puts 49.6 m² of the shed inside the plot, reaching 4.9 m in (0.5 m cells, 0.5 m misregistration).
+    assert 45 <= crossing[0]["areaInside"] <= 58 and 4 <= crossing[0]["depthInside"] <= 5.5
+    assert res["comparison"]["propertyArea"] == pytest.approx(1264, rel=0.01)
+    assert "- Image 1: Plot 2019 (2019-02-10)\n" in res["markdown"]
+    # The browser sends labels that already carry the date; it is not repeated.
+    images = [{**im, "label": f"{im['label']} ({im['date']})"} for im in images]
+    res = run(client, "residential", {}, {"mode": "geo", "images": images, "boundary": bnd, "bufferM": 15})
+    assert "- Image 1: Plot 2019 (2019-02-10)\n" in res["markdown"] and "(2019-02-10) (2019-02-10)" not in res["markdown"]
+    # The export holds exactly the report's crossing and edge patches, with the same areas.
+    fc = client.get(res["downloads"][0]["url"]).json()
+    listed = [p for p in res["comparison"]["patches"] if p["zone"] in ("crossing", "edge")]
+    assert len(fc["features"]) == len(listed)
+    first = fc["features"][0]["properties"]
+    assert first["patch"] == "Crossing 1" and first["area_m2"] == pytest.approx(crossing[0]["area"], abs=0.01) and first["type"] == crossing[0]["kind"]
 
 
 def test_terrain_and_raster_with_boundary(client):
@@ -219,6 +245,9 @@ def test_canopy_from_point_cloud_and_rasters(client, tmp_path):
     res = run(client, "canopy", {"cloud": cloud}, {"cell": 1, "threshold": 2, "minTree": 5})
     c = res["canopy"]
     assert c["trees"]["count"] == 25 and 8 <= c["height"]["max"] <= 30.5 and 0.05 < c["cover"] < 0.6
+    # The generator's crowns cover 11.51 % of the tile (computed on a 0.1 m grid from its own cone formula); first returns
+    # sample that evenly, while the 1 m highest-hit cells spread every crown edge.
+    assert c["cover"] == pytest.approx(0.1151, abs=0.003) and c["coverCells"] > c["cover"]
     assert res["map"]["geojson"]["features"] and "Popescu & Wynne" in res["markdown"]
     # The CHM picture sits where the tree tops are (its bounds once had west/south swapped).
     (s_, w_), (n_, e_) = res["map"]["image"]["bounds"]
@@ -228,11 +257,11 @@ def test_canopy_from_point_cloud_and_rasters(client, tmp_path):
     p.write_bytes(client.get(chm_url).content)
     with rasterio.open(p) as d:
         assert d.crs.to_epsg() == 32646 and d.res == (1.0, 1.0)
-    # The exported CHM as input gives the same answer.
+    # The exported CHM as input gives the same answer (a raster has no points, so cover is the share of cells).
     with p.open("rb") as fh:
         fid = client.post("/api/files", files={"file": ("chm.tif", fh, "image/tiff")}).json()["id"]
     again = run(client, "canopy", {"chm": fid}, {"threshold": 2, "minTree": 5})
-    assert again["canopy"]["trees"]["count"] == 25 and again["canopy"]["cover"] == pytest.approx(c["cover"], abs=1e-9)
+    assert again["canopy"]["trees"]["count"] == 25 and again["canopy"]["cover"] == pytest.approx(c["coverCells"], abs=1e-9)
     assert "point cloud, a canopy height model" in run_err(client, "canopy", {}, {})
 
 

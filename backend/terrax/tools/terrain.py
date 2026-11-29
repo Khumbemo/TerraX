@@ -8,7 +8,7 @@ import numpy as np
 
 from ..config import settings
 from ..processing.render import hex_rgb, ramp_rgba, viridis
-from ..processing.rio import Ground, grid_to_lonlat_arrays
+from ..processing.rio import Ground, Raster, grid_to_lonlat_arrays
 from ..processing.terrain import ASPECTS, CONTOUR_TOLERANCE, SLOPE_CLASSES, analyze_terrain, contours_geojson, flow_routing, nice_interval, stream_lines, terrain_markdown
 from . import tool
 from .common import DISPLAY_SIDE, begin_tiles, boundary, clean, display_grid, finish_tiles, grid_crs, number, raster, save_npz
@@ -126,9 +126,26 @@ def watershed_line(area_m2: float, mean_elevation: float | None, mean_slope: flo
     return f"- Watershed: {fmt(area_m2 / 1e6, 4)} km² ({fmt(area_m2 / 1e4, 4)} ha), mean elevation {fmt(mean_elevation)} m, mean slope {fmt(mean_slope, 3)}°."
 
 
+def _dem(ctx: ToolContext, inputs: dict) -> Raster:
+    """The elevation model; an image with three or more bands is refused (a DEM has one elevation band)."""
+    r = raster(ctx, inputs, "dem", pixels=settings().dem_pixels)
+    if r.meta.bands >= 3:
+        raise ToolError(f"{r.meta.filename} has {r.meta.bands} bands, so it looks like an image rather than an elevation model, which has one band of heights. "
+                        "Use a DEM such as SRTM, Copernicus GLO-30 or a LiDAR terrain model.")
+    return r
+
+
+def _index_like(e: dict) -> str | None:
+    """A warning when every value lies within −1…1, as in an index such as NDVI (a real but very flat DEM is possible)."""
+    if e["min"] is not None and e["max"] is not None and e["min"] >= -1 and e["max"] <= 1:
+        return ("Every value lies between −1 and 1, as in an index such as NDVI, not elevations in metres. "
+                "If this is not a very small, flat area, check that the file is an elevation model.")
+    return None
+
+
 @tool("terrain")
 def run(ctx: ToolContext, inputs: dict, params: dict) -> dict:
-    r = raster(ctx, inputs, "dem", pixels=settings().dem_pixels)
+    r = _dem(ctx, inputs)
     t = analyze_terrain(r, boundary(params))
     ctx.progress(0.6, "Rendering layers")
     e = t["elevation"]
@@ -151,14 +168,18 @@ def run(ctx: ToolContext, inputs: dict, params: dict) -> dict:
                                       ctx.geotiff("hillshade.tif", np.asarray(t["_hillshade"], dtype=np.float32), r.transform, crs, nodata=float("nan"), description="hillshade (0–1)"), "image/tiff"))
     image = {"url": layers["slope"], "bounds": r.meta.latlng_bounds, "label": "Slope classes", "legend": [{"color": c["color"], "label": c["label"]} for c in SLOPE_CLASSES],
              "tiles": tile_info} if r.meta.latlng_bounds else None
-    return clean({"tool": "terrain", "name": r.meta.filename, "markdown": terrain_markdown(t, r.meta), "terrain": t, "layers": layers,
+    md = terrain_markdown(t, r.meta)
+    warn = _index_like(e)
+    if warn:
+        md = md.replace("## Method and limits", f"## Data quality\n\n- {warn}\n\n## Method and limits", 1)
+    return clean({"tool": "terrain", "name": r.meta.filename, "markdown": md, "terrain": t, "layers": layers,
                   "suggestedInterval": nice_interval(t["relief"]), "slopeClasses": SLOPE_CLASSES, "aspects": ASPECTS, "warnings": r.meta.warnings, "map": {"bounds": r.meta.latlng_bounds, "image": image},
                   "downloads": downloads})
 
 
 @tool("hydrology")
 def run_hydrology(ctx: ToolContext, inputs: dict, params: dict) -> dict:
-    r = raster(ctx, inputs, "dem", pixels=settings().dem_pixels)
+    r = _dem(ctx, inputs)
     km2 = number(params, "thresholdKm2", 0.5, 0.0001, 100000, "Set the stream threshold as a positive area in km².")
     t = analyze_terrain(r, boundary(params))
     geo: Ground = t["_geo"]
@@ -224,7 +245,7 @@ def run_hydrology(ctx: ToolContext, inputs: dict, params: dict) -> dict:
 
 @tool("contours")
 def run_contours(ctx: ToolContext, inputs: dict, params: dict) -> dict:
-    r = raster(ctx, inputs, "dem", pixels=settings().dem_pixels)
+    r = _dem(ctx, inputs)
     interval = number(params, "interval", 10, 1e-6, 1e6, "Set a positive contour interval in metres.")
     (dem,) = r.read_bands([0])
     from ..processing.zonal import clip_to_boundary

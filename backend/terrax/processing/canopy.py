@@ -64,6 +64,10 @@ def _fill_ground(dtm: np.ndarray) -> tuple[np.ndarray, int]:
     return out, n
 
 
+FIRST_RETURN_STEP = 0.05  # m
+FIRST_RETURN_BINS = 4000  # 0–200 m; taller returns fall in the last bin
+
+
 def chm_from_las(path, cell: float = 1.0, chunk: int = 5_000_000) -> dict:
     """DSM (highest first return), DTM (lowest ground return, TIN-filled) and CHM on a `cell`-metre grid, read in chunks."""
     import laspy
@@ -115,9 +119,34 @@ def chm_from_las(path, cell: float = 1.0, chunk: int = 5_000_000) -> dict:
             z_units = units  # a projected CRS in feet usually means elevations in feet as well
     dtm, filled = _fill_ground(dtm)
     chm = np.where(np.isfinite(dsm) & np.isfinite(dtm), np.maximum(dsm - dtm, 0.0), np.nan) * z_units
+    # Second pass: height above ground of every first return, kept as a 5 cm histogram. Canopy cover as the share of first
+    # returns above a height samples the ground evenly; the share of CHM cells overstates it, because each cell takes its
+    # highest return and so every crown edge spreads by up to a cell.
+    hist = np.zeros(FIRST_RETURN_BINS + 1, dtype=np.int64)
+    with laspy.open(str(path)) as f:
+        for pts in f.chunk_iterator(chunk):
+            x, y, z = np.asarray(pts.x), np.asarray(pts.y), np.asarray(pts.z)
+            try:
+                first = np.asarray(pts.return_number) == 1
+            except Exception:
+                first = np.ones(x.size, bool)
+            ix = np.minimum(((x[first] - x0) / c).astype(np.int64), w - 1)
+            iy = np.minimum(((y1 - y[first]) / c).astype(np.int64), h - 1)
+            hz = (z[first] - dtm[iy, ix]) * z_units
+            hz = hz[np.isfinite(hz)]
+            hist += np.bincount(np.clip((np.maximum(hz, 0) / FIRST_RETURN_STEP).astype(np.int64), 0, FIRST_RETURN_BINS), minlength=FIRST_RETURN_BINS + 1)
     transform = (x0, y1, c)
     return {"chm": chm.astype(np.float32), "dsm": dsm.astype(np.float32), "dtm": dtm.astype(np.float32), "width": w, "height": h, "cell": cell, "transform": transform,
-            "crs": crs, "points": points, "groundPoints": ground, "filledGround": filled, "returns": has_returns}
+            "crs": crs, "points": points, "groundPoints": ground, "filledGround": filled, "returns": has_returns, "firstReturnHeights": hist}
+
+
+def first_return_cover(hist: np.ndarray, threshold: float) -> float | None:
+    """Share of first returns at or above `threshold` metres from the 5 cm height histogram of chm_from_las."""
+    total = int(hist.sum())
+    if not total:
+        return None
+    k = math.ceil(threshold / FIRST_RETURN_STEP - 1e-9)
+    return float(hist[k:].sum() / total)
 
 
 def crown_width(h: np.ndarray | float) -> np.ndarray | float:
@@ -241,8 +270,12 @@ def canopy_markdown(name: str, source: str, r: dict, notes: list[str]) -> str:
     hgt, t = r["height"], r["trees"]
     lines = ["## Dataset", "", f"- {name} ({source})", f"- Area with heights: {fmt(r['areaHa'], 4)} ha", "", "## Results", "",
              "| Measure | Value |", "|---|---|",
-             f"| Canopy cover (≥ {fmt(r['threshold'], 3)} m) | {r['cover'] * 100:.1f} % |",
-             f"| Cover of trees ≥ 5 m (FAO forest height) | {r['coverFao'] * 100:.1f} % |",
+             *([f"| Canopy cover (≥ {fmt(r['threshold'], 3)} m), share of first returns | {r['cover'] * 100:.1f} % |",
+                f"| Cover of trees ≥ 5 m (FAO forest height), share of first returns | {r['coverFao'] * 100:.1f} % |",
+                f"| Same, as share of {fmt(r['cellM'], 3)} m height-model cells | {r['coverCells'] * 100:.1f} % and {r['coverFaoCells'] * 100:.1f} % |"]
+               if r.get("coverCells") is not None else
+               [f"| Canopy cover (≥ {fmt(r['threshold'], 3)} m) | {r['cover'] * 100:.1f} % |",
+                f"| Cover of trees ≥ 5 m (FAO forest height) | {r['coverFao'] * 100:.1f} % |"]),
              f"| Canopy height, median (quartiles) | {fmt(hgt['median'], 3)} m ({fmt(hgt['q1'], 3)}–{fmt(hgt['q3'], 3)}) |",
              f"| 95th percentile / maximum | {fmt(hgt['p95'], 3)} m / {fmt(hgt['max'], 3)} m |",
              f"| Tree tops ≥ {fmt(t['minHeight'], 3)} m | {t['count']:,} ({fmt(t['perHa'], 3)} per ha; mean height {fmt(t['meanHeight'], 3)} m) |",

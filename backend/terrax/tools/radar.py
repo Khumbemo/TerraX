@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import numpy as np
 
-from ..processing.radar import CHANGE, ENL_IW_GRD, analyze_radar, radar_markdown
+from ..processing.radar import CHANGE, ENL_IW_GRD, PLAUSIBLE_MEDIAN_DB, analyze_radar, median_db, radar_markdown
 from ..processing.rio import Raster
 from . import tool
-from .common import begin_tiles, boundary, class_overlay, clean, finish_tiles, grid_crs, number, raster
+from .common import begin_tiles, boundary, class_geotiff, class_overlay, clean, distinct_dates, finish_tiles, grid_crs, number, raster
 from .context import ToolContext, ToolError
 
 
@@ -34,9 +34,13 @@ def composite_rgba(vv_db: np.ndarray, vh_db: np.ndarray) -> np.ndarray:
 
 @tool("radar")
 def run(ctx: ToolContext, inputs: dict, params: dict) -> dict:
+    distinct_dates(ctx, inputs, "before", "after")
     before = raster(ctx, inputs, "before", full=True)
     after = raster(ctx, inputs, "after", False, full=True)
     images = [before] + ([after] if after else [])
+    for img in images:
+        if img.meta.bands < 2:
+            raise ToolError(f"{img.meta.filename} has {img.meta.bands} band; radar analysis needs two, VV and VH (Sentinel-1 dual polarisation).")
     g_vv, g_vh = guess_pol(before)
     try:
         vv = int(params["vv"]) if params.get("vv") not in (None, "") else g_vv
@@ -51,6 +55,16 @@ def run(ctx: ToolContext, inputs: dict, params: dict) -> dict:
         raise ToolError("Units must be auto, dB or linear.")
     enl = number(params, "enl", ENL_IW_GRD, 1, 100, "Set the equivalent number of looks between 1 and 100.")
     thr = number(params, "thresholdDb", 3.0, 0.1, 20, "Set the change threshold between 0.1 and 20 dB.")
+    lo, hi = PLAUSIBLE_MEDIAN_DB
+    for img in images:
+        for name, band in (("VV", vv), ("VH", vh)):
+            if not 0 <= band < img.meta.bands:
+                continue
+            med = median_db(img, band, scale)
+            if med is not None and not lo <= med <= hi:
+                raise ToolError(f"{img.meta.filename} does not look like radar backscatter: its {name} band has a median of {med:.1f} dB, while Sentinel-1 values "
+                                "over land lie roughly between −30 and +5 dB. If it is an optical image, use Satellite imagery; if it holds digital numbers, "
+                                "export calibrated σ⁰ (sigma0) in dB or linear power.")
     ctx.progress(0.15, "Filtering speckle")
     tiles = begin_tiles(ctx, "composite", before.gw, before.gh, before.transform, grid_crs(before), "uint8", {"kind": "rgba"}, count=4)
 
@@ -78,7 +92,10 @@ def run(ctx: ToolContext, inputs: dict, params: dict) -> dict:
         classes = ch.pop("classes")
         legend = [{"id": c, "label": v["label"], "color": v["color"]} for c, v in CHANGE.items() if c != 2]
         change_image = class_overlay(ctx, "change.png", np.where(classes == 2, 0, classes).astype(np.uint8), legend, before, "Backscatter change (VH)")
-        downloads.append(ctx.download("Export change classes (GeoTIFF)", "radar_change.tif", ctx.geotiff("radar_change.tif", classes, before.transform, before.crs, nodata=0), "image/tiff"))
+        all_classes = [{"id": c, "label": v["label"], "color": v["color"]} for c, v in CHANGE.items()]
+        tif = class_geotiff(ctx, "radar_change.tif", "change classes", classes, all_classes, before)
+        if tif:
+            downloads.append(tif)
     return clean({"tool": "radar", "name": " → ".join(r.meta.filename for r in images), "radar": res, "bands": {"vv": vv, "vh": vh},
                   "layers": {"composite": image_url, "change": change_image["url"] if change_image else None},
                   "markdown": radar_markdown(res), "downloads": downloads,

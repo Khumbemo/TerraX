@@ -10,7 +10,7 @@ from ..processing import emissions as em
 from ..processing import forest as fp
 from ..processing.rio import Raster, ground_geometry
 from . import tool
-from .common import bands, boundary, class_geotiff, class_overlay, clean, number, raster, save_npz
+from .common import bands, boundary, class_geotiff, class_overlay, clean, distinct_dates, number, raster, save_npz
 from .context import ToolContext, ToolError
 
 SLOT_NAMES = {
@@ -27,6 +27,7 @@ def run(ctx: ToolContext, inputs: dict, params: dict) -> dict:
         raise ToolError("Choose a method: ndvi, hansen or burn.")
     mmu = number(params, "mmuHa", 0, 0, 1000, "Set the minimum mapping unit between 0 (off) and 1,000 ha.")
     bnd = boundary(params)
+    distinct_dates(ctx, inputs, "a", "b")
     a = raster(ctx, inputs, "a", full=True)
     b = raster(ctx, inputs, "b", required=mode != "hansen", full=True)
     ctx.progress(0.15, "Reading rasters")

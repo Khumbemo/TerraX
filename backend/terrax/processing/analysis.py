@@ -117,7 +117,7 @@ def analyze_metric(ds: Table, column: str) -> MetricAnalysis:
         if span < 1.9:
             if span < 1:
                 months = max(1, round(span * 12))
-                caveat = f"The record covers {months} month{'' if round(span * 12) == 1 else 's'}, less than two seasonal cycles, so this trend mostly reflects the seasonal cycle, not a long-term change."
+                caveat = f"The record covers {months} month{'' if months == 1 else 's'}, less than two seasonal cycles, so this trend mostly reflects the seasonal cycle, not a long-term change."
             else:
                 caveat = f"The record covers {span:.1f} years, less than two seasonal cycles, so this trend mostly reflects the seasonal cycle, not a long-term change."
         if span >= 1.9 and (ds.interval_days if ds.interval_days is not None else 999) <= 31:

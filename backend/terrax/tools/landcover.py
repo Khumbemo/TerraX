@@ -9,7 +9,7 @@ from __future__ import annotations
 import numpy as np
 
 from ..config import settings
-from ..processing.landcover import FOREST_SIZES, PALETTE, RadarInput, classify_land_cover, classify_supervised, land_cover_markdown
+from ..processing.landcover import FOREST_SIZES, RadarInput, class_colours, classify_land_cover, classify_supervised, land_cover_markdown
 from ..processing.render import hex_rgb
 from ..processing.rio import Raster, same_grid
 from ..processing.survey import parse_survey_file
@@ -113,7 +113,8 @@ def run(ctx: ToolContext, inputs: dict, params: dict) -> dict:
         raise ToolError("Choose k-means or random forest.")
     given = list(params.get("labels") or [])
     labels = [given[i] if i < len(given) and given[i] else default[i] for i in range(len(res["stats"]))]
-    legend = [{"id": c["id"], "label": labels[i], "color": list(hex_rgb(PALETTE[i]))} for i, c in enumerate(res["stats"])]
+    colours = class_colours(labels, [c.get("ndvi") for c in res["stats"]])
+    legend = [{"id": c["id"], "label": labels[i], "color": list(hex_rgb(colours[i]))} for i, c in enumerate(res["stats"])]
     image = class_overlay(ctx, "classes.png", res["classes"], legend, r, "Land-cover classes" if method == "rf" else "Land-cover clusters")
     # Kept for the validation sample and the accuracy assessment.
     row_area = res["_rowArea"] if res["_rowArea"] is not None else np.ones(res["height"])
@@ -126,6 +127,6 @@ def run(ctx: ToolContext, inputs: dict, params: dict) -> dict:
     tif = class_geotiff(ctx, f"{r.meta.filename.rsplit('.', 1)[0]}_landcover.tif", "class map", res["classes"], legend, r)
     if tif:
         downloads.append(tif)
-    return clean({"tool": "landcover", "name": r.meta.filename, "markdown": land_cover_markdown(res, labels), "landcover": res, "labels": labels, "palette": PALETTE,
+    return clean({"tool": "landcover", "name": r.meta.filename, "markdown": land_cover_markdown(res, labels), "landcover": res, "labels": labels, "palette": colours,
                   "map": {"bounds": r.meta.latlng_bounds, "image": image}, "file": inputs.get("file"),
                   "downloads": downloads})

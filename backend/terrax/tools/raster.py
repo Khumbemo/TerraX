@@ -8,7 +8,7 @@ from ..config import settings
 from ..processing.indices import INDICES
 from ..processing.rasterset import analyze_breaks, analyze_stack, breaks_markdown, dataset, raster_report, stack_markdown
 from ..processing.render import ramp_rgba
-from ..processing.report import with_quality
+from ..processing.report import RASTER_METHOD_NOTE, with_quality
 from ..processing.rio import Raster
 from . import tool
 from .common import bands, begin_tiles, boundary, class_overlay, clean, finish_tiles, grid_crs, number, raster
@@ -36,7 +36,7 @@ def run(ctx: ToolContext, inputs: dict, params: dict) -> dict:
         if r.meta.latlng_bounds:
             label = next((d.short for d in INDICES if d.id == view.get("index")), f"Band {ds['view'].get('band', 0) + 1}") if view.get("mode") == "index" else f"Band {ds['view']['band'] + 1}"
             image = {"url": url, "bounds": r.meta.latlng_bounds, "label": label, "legend": [], "ramp": {"min": s["min"], "max": s["max"], "palette": "viridis"}, "tiles": tile_info}
-    md = with_quality(raster_report(ds), ds["warnings"])
+    md = with_quality(raster_report(ds), ds["warnings"], RASTER_METHOD_NOTE)
     return clean({"tool": "satellite", "name": r.meta.filename, "markdown": md, "dataset": ds, "map": {"bounds": r.meta.latlng_bounds, "image": image}})
 
 

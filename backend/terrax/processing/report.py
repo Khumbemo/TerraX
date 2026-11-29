@@ -7,7 +7,7 @@ when present, is added as a separate, clearly labelled section.
 from __future__ import annotations
 
 from .analysis import MetricAnalysis, analyze_metric
-from .climate import rainfall_markdown, rainfall_summary, spi_class
+from .climate import MIN_ANOMALY_YEARS, rainfall_markdown, rainfall_summary, spi_class
 from .dates import MONTHS, format_date
 from .stats import fmt, fmt_p
 from .table import Table
@@ -42,25 +42,30 @@ def _p_text(p: float) -> str:
     return f"p {s}" if s.startswith("<") else f"p = {s}"
 
 
+def _unit(a: MetricAnalysis) -> str:
+    """The value unit for slopes, when values are reported in it unconverted."""
+    return f" {a.classification.unit}" if a.classification.unit and a.classification.convert(1) == 1 else ""
+
+
 def trend_sentence(a: MetricAnalysis) -> str:
     t = a.trend
     if not t:
         return "Not enough dated observations for a trend test (at least 4 are needed)."
-    unit = f" {a.classification.unit}" if a.classification.unit and a.classification.convert(1) == 1 else ""
-    verdict = (f"no statistically significant monotonic trend (Mann–Kendall p = {fmt_p(t.p)})" if t.direction == "no trend"
-               else f"a statistically significant {t.direction} trend (Mann–Kendall p = {fmt_p(t.p)})")
+    unit = _unit(a)
+    verdict = (f"no statistically significant monotonic trend (Mann–Kendall {_p_text(t.p)})" if t.direction == "no trend"
+               else f"a statistically significant {t.direction} trend (Mann–Kendall {_p_text(t.p)})")
     s = f"The series shows {verdict}. Theil–Sen slope: {fmt(t.sen_slope)}{unit} per year (least-squares slope {fmt(t.ols_slope)}{unit} per year), n = {t.n}."
     return f"{s} **Caution:** {a.trend_caveat}" if a.trend_caveat else s
 
 
-def climate_markdown(c: dict) -> str:
+def climate_markdown(c: dict, unit: str = "") -> str:
     """Seasonal Kendall, anomalies and SPI of a monthly series (MetricAnalysis.climate)."""
     out: list[str] = []
     sk = c["seasonalKendall"]
     if sk:
         out.append(
             f"Seasonal Kendall test on {sk['n']} monthly values ({sk['seasons']} calendar months; Hirsch et al. 1982): "
-            f"{'no significant trend' if sk['direction'] == 'no trend' else sk['direction'] + ' trend'}, seasonal Theil–Sen slope {fmt(sk['slope'])} per year, {_p_text(sk['p'])}. "
+            f"{'no significant trend' if sk['direction'] == 'no trend' else sk['direction'] + ' trend'}, seasonal Theil–Sen slope {fmt(sk['slope'])}{unit} per year, {_p_text(sk['p'])}. "
             "Unlike the plain Mann–Kendall test, it compares each month only with the same month in other years, so the seasonal cycle cannot pose as a trend. Serial correlation between months is not corrected for."
         )
     with_z = [x for x in c["anomalies"] if x["z"] is not None]
@@ -71,12 +76,15 @@ def climate_markdown(c: dict) -> str:
         name = lambda x: f"{MONTHS[x['month']]} {x['year']}"
         out += ["", f"Monthly anomalies against this record’s own {years}-year monthly means: largest positive {name(hi)} ({fmt(hi['anomaly'])}, {fmt(hi['z'], 2)} SD), largest negative {name(lo)} ({fmt(lo['anomaly'])}, {fmt(lo['z'], 2)} SD)."
                 + (" The WMO climate normal period is 30 years; a shorter baseline makes anomalies less stable." if years < 30 else "")]
+    elif c["anomalies"]:
+        years = len({m.year for m in c["monthly"]})
+        out += ["", f"Standardised monthly anomalies are not ranked: they need at least {MIN_ANOMALY_YEARS} years of each calendar month, and this record has {years}."]
     if c["spi"]:
         out += ["", "| SPI scale | Latest value | Months ≤ −1 (moderately dry or worse) | Months ≤ −2 |", "|---|---|---|---|"]
         for r in c["spi"]:
             vals = [x for x in r["rows"] if x["spi"] is not None]
             last = vals[-1] if vals else None
-            latest = f"{fmt(last['spi'], 2)} ({MONTHS[last['month']]} {last['year']}, {spi_class(last['spi'])})" if last else "—"
+            latest = f"{last['spi']:.2f} ({MONTHS[last['month']]} {last['year']}, {spi_class(last['spi'])})" if last else "—"
             out.append(f"| SPI-{r['scale']} | {latest} | {sum(1 for x in vals if x['spi'] <= -1)} | {sum(1 for x in vals if x['spi'] <= -2)} |")
         first = c["spi"][0]["notes"]
         out += ["", *[f"- {n}" for n in first[1:]], "- SPI method: " + first[0].removeprefix("SPI-1: ")]
@@ -104,7 +112,7 @@ def metric_section(ds: Table, a: MetricAnalysis) -> str:
         lo = min(a.monthly, key=lambda m: m["mean"])
         lines += [f"Seasonal cycle: highest mean in {hi['label']} ({fmt(hi['mean'])}), lowest in {lo['label']} ({fmt(lo['mean'])}).", ""]
     if a.climate:
-        lines += [climate_markdown(a.climate), ""]
+        lines += [climate_markdown(a.climate, _unit(a)), ""]
     total = sum(a.class_counts)
     if total:
         lines += [f"Class distribution ({a.classification.basis.rstrip('.')}):", ""]
@@ -137,9 +145,17 @@ METHOD_NOTE = "\n".join([
 ])
 
 
-def with_quality(body: str, warnings: list[str]) -> str:
+RASTER_METHOD_NOTE = "\n".join([
+    "## Method and limits", "",
+    "- Statistics are computed by the TerraX processing server from the valid pixels; no-data, masked and non-finite pixels are excluded.",
+    "- Spectral indices are computed per pixel from the bands as assigned; a wrong band assignment gives wrong values, so check the band roles.",
+    "- Value classes are indicative and depend on sensor, season and region; the basis for each is stated with it.",
+])
+
+
+def with_quality(body: str, warnings: list[str], method: str = METHOD_NOTE) -> str:
     q = "\n".join(["## Data quality", "", *[f"- {w}" for w in warnings], ""]) if warnings else ""
-    return "\n".join(x for x in (body, q, METHOD_NOTE) if x)
+    return "\n".join(x for x in (body, q, method) if x)
 
 
 def table_ai_context(ds: Table, report: str, max_rows: int = 150) -> str:

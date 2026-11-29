@@ -12,7 +12,7 @@
 4. Changed cells form 8-connected patches (small gaps bridged); patches below a
    minimum area are dropped and the rest are placed relative to the property:
    crossing the line, along the inside edge, elsewhere inside, or outside.
-5. The change in excess greenness (ExG) marks vegetation loss or gain.
+5. The change in excess greenness (ExG) marks vegetation loss or gain, and whether green cover became a roof, paving or bare ground.
 
 A screening aid: it finds where the ground changed, not who is legally entitled
 to it.
@@ -31,7 +31,7 @@ from rasterio.features import geometry_mask
 from rasterio.transform import from_bounds
 from scipy import ndimage
 
-from .patches import label_patches, patch_areas, patches_to_geojson
+from .patches import label_patches, patches_to_geojson
 from .rio import Raster
 from .stats import fmt
 
@@ -103,6 +103,18 @@ def prepare_geo_stack(images: list[dict], boundary: dict, buffer_m: float = 20, 
     sizes = [s for s in native if s is not None and s > 0]
     if len(sizes) < len(native):
         raise ValueError("Every image must be georeferenced (with a coordinate reference system) to be placed on the property.")
+    # Colour images compare with colour images, and a single band only with the same kind of single band.
+    colour = [i["raster"].meta.bands >= 3 for i in images]
+    if any(colour) and not all(colour):
+        one = next(i for i, c in zip(images, colour, strict=True) if not c)["raster"].meta.filename
+        many = next(i for i, c in zip(images, colour, strict=True) if c)["raster"].meta.filename
+        raise ValueError(f"{one} has a single band but {many} is a colour image. Compare images of the same kind: all colour (RGB) photos, or all the same index.")
+    # Changes need several pixels across the property to be placed against its boundary.
+    across = min(max(e for e, _ in en) - min(e for e, _ in en), max(n for _, n in en) - min(n for _, n in en))
+    for img, size in zip(images, native, strict=True):
+        if size is not None and size * 4 > across:
+            raise ValueError(f"{img['raster'].meta.filename} has {fmt(size, 3)} m pixels, too coarse for a property about {fmt(across, 3)} m across "
+                             f"(fewer than 4 pixels span it). Use imagery of {fmt(across / 4, 2)} m per pixel or finer.")
     cell = max(0.1, min(sizes))
     span = max(max_e - min_e, max_n - min_n)
     if span / cell > max_side:
@@ -257,6 +269,18 @@ def normalised_residuals(a: np.ndarray, b: np.ndarray, valid: np.ndarray) -> np.
     return np.where(vf, (bf - gain * af - offset) / sd, 0).reshape(a.shape)
 
 
+GREEN_EXG = 0.05  # working threshold: plants score well above it, grey roofs, paving and soil near 0 (Woebbecke et al. 1995 chromatic ExG)
+
+
+def _kind(d_exg: float, share_built_over: float, share_greened: float) -> str:
+    """Describe a change from the mean change in greenness and the share of its cells that stopped (or started) being green."""
+    if d_exg < -0.04:
+        return "vegetation → built or bare" if share_built_over >= 0.5 else "vegetation loss"
+    if d_exg > 0.04:
+        return "built or bare → vegetation" if share_greened >= 0.5 else "vegetation gain"
+    return "surface change"
+
+
 def _exg(layer) -> np.ndarray:
     r, g, b = (x.astype(np.float64) for x in layer["rgb"])
     t = r + g + b
@@ -288,7 +312,8 @@ def compare_layers(stack: dict, i_from: int, i_to: int, p: dict) -> dict:
     bridged = ndimage.binary_dilation(changed, structure=np.ones((2 * r + 1, 2 * r + 1), bool)) if r > 0 else changed
     labels, nb = label_patches(bridged)
     lab_c = np.where(changed, labels, 0)
-    dexg = _exg(B) - _exg(A)
+    exg_a, exg_b = _exg(A), _exg(B)
+    dexg = exg_b - exg_a
     ids = np.arange(nb + 1)
     cells = np.bincount(lab_c.ravel(), minlength=nb + 1)
     inside = np.bincount(lab_c[prop].ravel(), minlength=nb + 1)
@@ -298,6 +323,9 @@ def compare_layers(stack: dict, i_from: int, i_to: int, p: dict) -> dict:
     touches = np.zeros(nb + 1, bool)
     touches[np.unique(lab_c[prop & changed & (depth <= 1.01)])] = True
     dsum = np.bincount(lab_c.ravel(), weights=dexg.ravel(), minlength=nb + 1)
+    green_a, green_b = exg_a >= GREEN_EXG, exg_b >= GREEN_EXG
+    built_over = np.bincount(lab_c.ravel(), weights=(green_a & ~green_b).ravel(), minlength=nb + 1)
+    greened = np.bincount(lab_c.ravel(), weights=(~green_a & green_b).ravel(), minlength=nb + 1)
     rows, cols = np.indices((h, w))
     sc = np.bincount(lab_c.ravel(), weights=cols.ravel(), minlength=nb + 1)
     sr = np.bincount(lab_c.ravel(), weights=rows.ravel(), minlength=nb + 1)
@@ -342,7 +370,7 @@ def compare_layers(stack: dict, i_from: int, i_to: int, p: dict) -> dict:
             "areaInside": float((reach_inside[i] if crossing_like else inside[i]) * unit),
             "areaJoinedInside": float((inside[i] - reach_inside[i]) * unit) if crossing_like else 0.0,
             "depthInside": 0.0 if zone == "outside" else float(md * len_unit),
-            "kind": "vegetation loss" if mean < -0.04 else "vegetation gain" if mean > 0.04 else "surface change",
+            "kind": _kind(mean, built_over[i] / cells[i], greened[i] / cells[i]),
             "centroid": [float(sc[i] / cells[i]), float(sr[i] / cells[i])],
         })
     classes = np.zeros((h, w), dtype=np.uint8)
@@ -356,11 +384,12 @@ def compare_layers(stack: dict, i_from: int, i_to: int, p: dict) -> dict:
     changed_inside = float(((classes > 0) & prop).sum() * unit)
     patches.sort(key=lambda x: (ZONE_ORDER.index(x["zone"]), -x["areaInside"]))
     return {"from": A["label"], "to": B["label"], "threshold": threshold, "changedInside": changed_inside, "propertyArea": float(prop.sum() * unit),
-            "byZone": by_zone, "patches": patches, "classes": classes}
+            "byZone": by_zone, "patches": patches, "classes": classes, "patchLabels": np.where(changed & (code_lut[labels] > 0), labels, 0).astype(np.int32)}
 
 
 def _date_suffix(layer: dict) -> str:
-    return f" ({layer['date']})" if layer.get("date") else ""
+    d = layer.get("date")
+    return f" ({d})" if d and str(d) not in str(layer.get("label") or "") else ""
 
 
 def area_text(v: float, stack: dict) -> str:
@@ -442,9 +471,22 @@ def change_polygons(stack: dict, cmp: dict) -> dict | None:
     """Crossing and inside-edge change patches as WGS84 polygons (georeferenced stacks only)."""
     if not stack.get("grid"):
         return None
-    labels, n = label_patches((cmp["classes"] == 1) | (cmp["classes"] == 2))
-    area = patch_areas(labels, n, np.full(stack["height"], (stack["cellM"] or 1) ** 2))
-    return patches_to_geojson(labels, n, area, stack["grid"], lambda i, a: {"patch": i, "area_m2": round(a * 100) / 100, "note": "change crossing or along the inside of the property boundary"})
+    # The same patches, numbers and areas as the report: crossing patches first, then those along the inside edge.
+    chosen = [x for z in ("crossing", "edge") for x in cmp["patches"] if x["zone"] == z]
+    if not chosen:
+        return {"type": "FeatureCollection", "features": []}
+    src = cmp["patchLabels"]
+    labels = np.zeros_like(src)
+    info: dict[int, dict] = {}
+    for k, x in enumerate(chosen, 1):
+        labels[src == x["id"]] = k
+        n_in_zone = sum(1 for y in chosen[:k] if y["zone"] == x["zone"])
+        r2 = lambda v: round(v * 100) / 100
+        info[k] = {"patch": f"{'Crossing' if x['zone'] == 'crossing' else 'Inside edge'} {n_in_zone}", "zone": ZONES[x["zone"]]["label"], "type": x["kind"],
+                   "area_m2": r2(x["area"]), "area_inside_m2": r2(x["areaInside"]), "joined_inside_m2": r2(x["areaJoinedInside"]), "depth_inside_m": r2(x["depthInside"]),
+                   "from": cmp["from"], "to": cmp["to"]}
+    area = np.array([0.0] + [x["area"] for x in chosen])
+    return patches_to_geojson(labels, len(chosen), area, stack["grid"], lambda i, a: info[i])
 
 
 def stack_bounds(stack: dict) -> list[list[float]] | None:

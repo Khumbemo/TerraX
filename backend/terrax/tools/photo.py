@@ -6,7 +6,7 @@ import numpy as np
 
 from ..processing.photo import analyze_photo, photo_map, photo_markdown
 from . import tool
-from .common import clean
+from .common import clean, distinct_dates
 from .context import ToolContext, ToolError
 
 
@@ -21,6 +21,7 @@ def run(ctx: ToolContext, inputs: dict, params: dict) -> dict:
     f = ctx.file(inputs.get("photo"))
     if f is None:
         raise ToolError("Choose a JPG, PNG or WebP photo.")
+    distinct_dates(ctx, inputs, "photo", "other")
     p = analyze_photo(f.path, f.name)
     other = ctx.file(inputs.get("other"))
     q = analyze_photo(other.path, other.name) if other else None

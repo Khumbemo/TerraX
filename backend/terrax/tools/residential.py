@@ -20,7 +20,7 @@ from ..processing.encroachment import (
 )
 from ..processing.rio import Raster
 from . import tool
-from .common import boundary, clean, number
+from .common import _digest, boundary, clean, number
 from .context import ToolContext, ToolError
 
 
@@ -30,6 +30,18 @@ def run(ctx: ToolContext, inputs: dict, params: dict) -> dict:
     if len(items) < 2:
         raise ToolError("Add at least two images of the property from different dates.")
     items = sorted(items, key=lambda x: (x.get("date") or "", items.index(x)))
+    files = []
+    for it in items:
+        f = ctx.file(str(it["file"])) if it.get("file") else None
+        if f is None:
+            raise ToolError("One of the images is missing. Remove it from the list and add it again.")
+        files.append(f)
+    seen: dict[str, str] = {}
+    for f in files:
+        key = _digest(f.path)
+        if key in seen:
+            raise ToolError(f"{f.name} and {seen[key]} are the same image. Add an image from a different date.")
+        seen[key] = f.name
     mode = params.get("mode", "geo")
     p = {k: number(params.get("settings") or {}, k, v, 0, 1e6) for k, v in DEFAULT_PARAMS.items()}
     if p["sensitivity"] <= 0:
@@ -40,16 +52,14 @@ def run(ctx: ToolContext, inputs: dict, params: dict) -> dict:
         if not bnd:
             raise ToolError("Set the property boundary first: load it here, or draw it in Land survey and use it as the analysis boundary.")
         imgs = []
-        for it in items:
-            f = ctx.file(it.get("file"))
+        for it, f in zip(items, files, strict=True):
             if f.kind != "raster":
                 raise ToolError(f"{f.name} is not a GeoTIFF. Use photo mode for plain JPG/PNG images.")
             imgs.append({"raster": Raster(f.path, f.name), "label": it.get("label") or f.name, "date": it.get("date")})
         stack = prepare_geo_stack(imgs, bnd, number(params, "bufferM", 15, 0, 500))
     else:
         photos = []
-        for it in items:
-            f = ctx.file(it.get("file"))
+        for it, f in zip(items, files, strict=True):
             try:
                 im = ImageOps.exif_transpose(Image.open(f.path)).convert("RGBA")
             except Exception:
@@ -77,7 +87,7 @@ def run(ctx: ToolContext, inputs: dict, params: dict) -> dict:
         safe = lambda s: "".join(ch if ch.isalnum() else "_" for ch in s)
         name = f"plot_changes_{safe(cmp['from'])}_to_{safe(cmp['to'])}.geojson"
         downloads.append(ctx.download("Export crossing and edge changes (GeoJSON)", name, ctx.json(name, polys["fc"]), "application/geo+json"))
-    strip = lambda c: {k: v for k, v in c.items() if k != "classes"}
+    strip = lambda c: {k: v for k, v in c.items() if k not in ("classes", "patchLabels")}
     return clean({
         "tool": "residential", "name": f"{cmp['from']} → {cmp['to']}", "markdown": encroachment_markdown(stack, cmp, timeline, p),
         "comparison": strip(cmp), "timeline": [strip(t) for t in timeline], "base": base, "zones": ZONES, "zoneOrder": ZONE_ORDER,
