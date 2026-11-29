@@ -16,7 +16,7 @@ from ..processing.radar import detect_scale, lee_filter, to_linear
 from ..processing.rio import Raster, apply_qa, ground_geometry, same_grid
 from ..processing.zonal import boundary_mask
 from . import tool
-from .common import boundary, class_geotiff, class_overlay, clean, display_grid, grid_crs, number, raster
+from .common import boundary, class_geotiff, class_overlay, clean, display_grid, distinct_dates, grid_crs, number, raster
 from .context import ToolContext, ToolError
 
 HAND_MAX_DEFAULT = 15.0  # m; TerraX's default, to be set from the terrain and the flood heights expected there
@@ -204,6 +204,7 @@ def run(ctx: ToolContext, inputs: dict, params: dict) -> dict:
         raise ToolError("Choose optical (a water index) or radar (Sentinel-1 backscatter).")
     if inputs.get("images"):
         return _series(ctx, inputs, params, mode)
+    distinct_dates(ctx, inputs, "a", "b")
     a = raster(ctx, inputs, "a")
     b = raster(ctx, inputs, "b", required=False)
     if b is not None and not same_grid(a.meta, b.meta):

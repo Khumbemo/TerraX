@@ -49,6 +49,45 @@ def boundary(params: dict) -> dict | None:
     return {"name": str(b.get("name") or "boundary"), "geojson": b["geojson"], "areaM2": float(b.get("areaM2") or 0)}
 
 
+#: How the screen names each input, for messages about a missing one.
+SLOT_NAMES = {
+    "a": "the earlier image",
+    "b": "the later image",
+    "before": "the earlier image",
+    "after": "the later image",
+    "dem": "an elevation model (DEM GeoTIFF)",
+    "dsm": "the surface model (DSM)",
+    "dtm": "the terrain model (DTM)",
+    "chm": "the canopy height model (CHM)",
+    "biomass": "the biomass map",
+    "file": "a file",
+}
+
+
+def distinct_dates(ctx: ToolContext, inputs: dict, first: str, second: str) -> None:
+    """Two-date comparisons need two different images: the same one twice (even uploaded twice) shows no change."""
+    fa, fb = inputs.get(first), inputs.get(second)
+    if not fa or not fb:
+        return
+    same = fa == fb
+    if not same:
+        pa, pb = ctx.file(str(fa)).path, ctx.file(str(fb)).path
+        if pa.stat().st_size == pb.stat().st_size:
+            same = _digest(pa) == _digest(pb)
+    if same:
+        raise ToolError("The earlier and later images are the same file. Choose an image from each date.")
+
+
+def _digest(path) -> str:
+    import hashlib
+
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        while chunk := f.read(1 << 20):
+            h.update(chunk)
+    return h.hexdigest()
+
+
 @overload
 def raster(ctx: ToolContext, inputs: dict, slot: str, required: Literal[True] = ..., *, full: bool = ..., pixels: int | None = ...) -> Raster: ...
 @overload
@@ -58,7 +97,7 @@ def raster(ctx: ToolContext, inputs: dict, slot: str, required: bool = True, *, 
     fid = inputs.get(slot)
     if not fid:
         if required:
-            raise ToolError(f"Choose a file for “{slot}”.")
+            raise ToolError(f"Choose {SLOT_NAMES.get(slot, f'a file for “{slot}”')}.")
         return None
     f = ctx.file(str(fid))
     if f.kind != "raster":

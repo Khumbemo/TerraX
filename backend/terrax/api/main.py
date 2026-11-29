@@ -254,6 +254,9 @@ async def upload(request: Request, file: UploadFile = File(...), p: Principal = 
                 Path(tmp.name).unlink(missing_ok=True)
                 raise HTTPException(413, f"The file is larger than the {limit // (1024 * 1024)} MB upload limit.")
             tmp.write(chunk)
+    if size == 0:
+        Path(tmp.name).unlink(missing_ok=True)
+        raise HTTPException(400, f"{file.filename or 'The file'} is empty (0 bytes). Check that it saved completely and upload it again.")
     try:
         _check_quota(p, size)
         f = storage.save_file(file.filename or "upload", Path(tmp.name), owner=p.owner)

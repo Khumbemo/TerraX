@@ -7,7 +7,7 @@ import numpy as np
 from ..processing.radar import CHANGE, ENL_IW_GRD, analyze_radar, radar_markdown
 from ..processing.rio import Raster
 from . import tool
-from .common import begin_tiles, boundary, class_overlay, clean, finish_tiles, grid_crs, number, raster
+from .common import begin_tiles, boundary, class_overlay, clean, distinct_dates, finish_tiles, grid_crs, number, raster
 from .context import ToolContext, ToolError
 
 
@@ -34,6 +34,7 @@ def composite_rgba(vv_db: np.ndarray, vh_db: np.ndarray) -> np.ndarray:
 
 @tool("radar")
 def run(ctx: ToolContext, inputs: dict, params: dict) -> dict:
+    distinct_dates(ctx, inputs, "before", "after")
     before = raster(ctx, inputs, "before", full=True)
     after = raster(ctx, inputs, "after", False, full=True)
     images = [before] + ([after] if after else [])
