@@ -61,3 +61,12 @@ def test_anomalies_are_not_ranked_from_two_years():
     assert all(r["z"] is None for r in monthly_anomalies(two)["rows"])
     six = [mv(y, m, float(m + y % 3)) for y in range(2010, 2016) for m in range(12)]
     assert all(r["z"] is not None for r in monthly_anomalies(six)["rows"])
+
+
+def test_land_cover_colours_follow_the_cover():
+    from terrax.processing.landcover import class_colours
+
+    c = class_colours(["Water", "Bare soil or built-up", "Dense vegetation", "Dense vegetation", "Class 5"], [-0.3, 0.15, 0.62, 0.77, None])
+    assert c[0] == "#1f5fa8" and c[1] == "#a0522d"
+    assert c[3] == "#14532d" and c[2] == "#1e7b3c"  # the greener cluster gets the darker green
+    assert len(set(c)) == 5

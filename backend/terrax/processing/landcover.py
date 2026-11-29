@@ -21,6 +21,31 @@ from .zonal import clip_note
 PALETTE = ["#1b9e77", "#d95f02", "#7570b3", "#e7298a", "#66a61e", "#e6ab02", "#a6761d", "#1f78b4", "#b2df8a", "#fb9a99"]
 
 
+# Colours that read as the cover they stand for; repeated covers get shades, darker for greener (higher NDVI) classes.
+COVER_COLOURS = [
+    (("water", "river", "lake", "pond", "sea", "wetland", "flood"), ["#1f5fa8", "#3d85d1", "#164a85", "#69a7e6"]),
+    (("built", "urban", "settlement", "road", "building", "bare", "soil", "sand", "rock", "mine", "quarry"), ["#a0522d", "#c97d4b", "#7a3d1f", "#d9a27a"]),
+    (("dense", "forest", "tree", "woodland", "plantation", "mangrove"), ["#14532d", "#1e7b3c", "#2f9e4f", "#0b3a1f"]),
+    (("sparse", "crop", "agri", "farm", "grass", "shrub", "scrub", "pasture", "meadow", "fallow"), ["#9bbf3b", "#c4c847", "#7ca832", "#d9d77a"]),
+    (("cloud", "snow", "ice"), ["#e6e9ed", "#c9ced4"]),
+    (("shadow",), ["#4b5563"]),
+]
+
+
+def class_colours(labels: list[str], ndvi: list[float | None] | None = None) -> list[str]:
+    """One colour per class: by meaning when the label names a cover, else from the categorical palette."""
+    out: list[str | None] = [None] * len(labels)
+    for words, shades in COVER_COLOURS:
+        members = [i for i, lab in enumerate(labels) if out[i] is None and any(w in lab.lower() for w in words)]
+        if ndvi:
+            greenness = [-9.0 if v is None else float(v) for v in ndvi]
+            members.sort(key=lambda i: -greenness[i])
+        for rank, i in enumerate(members):
+            out[i] = shades[rank % len(shades)]
+    spare = iter(c for c in PALETTE if c not in out)
+    return [c if c is not None else next(spare, PALETTE[i % len(PALETTE)]) for i, c in enumerate(out)]
+
+
 def _suggest(ndvi: float | None) -> str | None:
     if ndvi is None:
         return None
