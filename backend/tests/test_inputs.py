@@ -135,3 +135,10 @@ def test_canopy_refuses_layers_that_are_not_heights(client, inputs, phrase):
 def test_canopy_warns_when_values_look_like_an_index(client):
     j = _run(client, "canopy", {"chm": sample(client, "forest_ndvi_2016_synthetic.tif")})
     assert j["state"] == "done" and "is 1 or lower" in j["result"]["markdown"]
+
+
+def test_terrain_refuses_an_image_and_warns_on_index_values(client):
+    j = _run(client, "terrain", {"dem": sample(client, "satellite_4band_synthetic.tif")})
+    assert j["state"] == "error" and "looks like an image rather than an elevation model" in j["error"], j
+    j = _run(client, "terrain", {"dem": sample(client, "forest_ndvi_2016_synthetic.tif")})
+    assert j["state"] == "done" and "Every value lies between −1 and 1" in j["result"]["markdown"]
