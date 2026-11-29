@@ -240,9 +240,10 @@ def inventory_markdown(inv: Inventory, records: list[dict[str, Any]], extra_cols
     def coord(v: float | None) -> str:  # 5 decimals ≈ 1 m
         return "—" if v is None else f"{v:.5f}"
     lines = [
-        f"{inv.count:,} water bodies, {fmt(float(inv.area_ha[1:].sum()), 4)} ha in all; the largest is {fmt(float(inv.area_ha[1]), 4)} ha.", "",
+        (f"1 water body of {fmt(float(inv.area_ha[1]), 4)} ha." if inv.count == 1 else
+         f"{inv.count:,} water bodies, {fmt(float(inv.area_ha[1:].sum()), 4)} ha in all; the largest is {fmt(float(inv.area_ha[1]), 4)} ha."), "",
         "| Size | Bodies | Area (ha) |", "|---|---|---|", *[f"| {s['label']} | {s['count']:,} | {fmt(s['ha'], 4)} |" for s in sizes], "",
-        f"Largest {min(top, inv.count)}{' (* = truncated by the image edge, boundary or cloud)' if any(r['truncated'] for r in records[:top]) else ''}:", "",
+        f"{'The water body' if inv.count == 1 else f'Largest {min(top, inv.count)}'}{' (* = truncated by the image edge, boundary or cloud)' if any(r['truncated'] for r in records[:top]) else ''}:", "",
         head, sep,
     ]
     for r in records[:top]:

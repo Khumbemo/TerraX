@@ -108,3 +108,12 @@ def test_weather_table_without_numbers_is_refused(client):
 def test_radar_refuses_files_that_are_not_backscatter(client, name, phrase):
     j = _run(client, "radar", {"before": sample(client, name)})
     assert j["state"] == "error" and phrase in j["error"], j
+
+
+@pytest.mark.parametrize(("name", "mode", "phrase"), [
+    ("terrain_dem_synthetic.tif", "optical", "so it is not a water index"),
+    ("satellite_4band_synthetic.tif", "radar", "does not look like radar backscatter"),
+])
+def test_water_refuses_layers_of_the_wrong_kind(client, name, mode, phrase):
+    j = _run(client, "water", {"a": sample(client, name)}, {"mode": mode, "vv": 0})
+    assert j["state"] == "error" and phrase in j["error"], j

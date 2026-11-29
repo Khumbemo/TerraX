@@ -12,7 +12,7 @@ from ..processing import water as wp
 from ..processing import waterbodies as wb
 from ..processing.indices import guess_band_map
 from ..processing.patches import label_patches, patch_areas, patches_to_geojson
-from ..processing.radar import detect_scale, lee_filter, to_linear
+from ..processing.radar import PLAUSIBLE_MEDIAN_DB, detect_scale, lee_filter, median_db, to_linear
 from ..processing.rio import Raster, apply_qa, ground_geometry, same_grid
 from ..processing.zonal import boundary_mask
 from . import tool
@@ -27,6 +27,12 @@ def _optical(r: Raster, params: dict, notes: list[str]) -> tuple[np.ndarray, str
     """The water index of one image (NaN where cloudy or no data)."""
     if r.meta.bands == 1:
         (g,) = r.read_bands([0])
+        v = g.data[np.isfinite(g.data)]
+        if v.size:
+            lo, hi = (float(x) for x in np.percentile(v, [1, 99]))
+            if lo < -1.05 or hi > 1.05:
+                raise ToolError(f"{r.meta.filename} has one band with values from {lo:.4g} to {hi:.4g}, so it is not a water index (NDWI and MNDWI lie between −1 and 1). "
+                                "Upload the multiband image (with green and NIR or SWIR1 bands), or the index itself (rescaled to −1…1 if it was stored ×10,000).")
         notes.append(f"{r.meta.filename}: one band, read as a water index (NDWI or MNDWI) already computed.")
         return g.data.astype(np.float64), "Water index (band 1)"
     roles = {k: int(v) for k, v in (params.get("bands") or guess_band_map(r.meta.bands)).items() if k in ("green", "nir", "swir1") and v is not None}
@@ -45,6 +51,11 @@ def _optical(r: Raster, params: dict, notes: list[str]) -> tuple[np.ndarray, str
 def _radar_db(r: Raster, band: int, notes: list[str]) -> np.ndarray:
     if not 0 <= band < r.meta.bands:
         raise ToolError(f"{r.meta.filename} has {r.meta.bands} band(s); choose the VV band between 1 and {r.meta.bands}.")
+    med = median_db(r, band, "auto")
+    lo, hi = PLAUSIBLE_MEDIAN_DB
+    if med is not None and not lo <= med <= hi:
+        raise ToolError(f"{r.meta.filename} does not look like radar backscatter: band {band + 1} has a median of {med:.1f} dB, while Sentinel-1 values over land "
+                        "lie roughly between −30 and +5 dB. For an optical image choose the optical (water index) method.")
     (g,) = r.read_bands([band])
     scale = detect_scale(r, band)
     lin = to_linear(g.data.astype(np.float64), scale)
