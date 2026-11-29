@@ -31,7 +31,8 @@ interface Props {
   /** Offers the full-screen view; called to open (true) or close (false) it. */
   onExpand?: (open: boolean) => void;
   /** Open the full-screen view when someone starts typing or picks a suggestion in the docked panel. */
-  expandOnFocus?: boolean;
+  /** Show the title in the header (the guide on the home page has none). */
+  showTitle?: boolean;
 }
 
 const markdownComponents = {
@@ -42,7 +43,7 @@ const markdownComponents = {
   ),
 };
 
-export default function ChatPanel({ id, title, greeting, placeholder, onAsk, variant = 'dataset', starters = [], expanded = false, onExpand, expandOnFocus = false }: Props) {
+export default function ChatPanel({ id, title, greeting, placeholder, onAsk, variant = 'dataset', starters = [], expanded = false, onExpand, showTitle = true }: Props) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState('');
   const [thinking, setThinking] = useState(false);
@@ -69,8 +70,9 @@ export default function ChatPanel({ id, title, greeting, placeholder, onAsk, var
       document.body.style.overflow = overflow;
     };
   }, [expanded, onExpand]);
+  // Pressing anywhere on the chat opens it over the whole screen.
   const openFull = () => {
-    if (!expanded && onExpand && expandOnFocus) onExpand(true);
+    if (!expanded && onExpand) onExpand(true);
   };
 
   const ask = async (text: string) => {
@@ -99,22 +101,22 @@ export default function ChatPanel({ id, title, greeting, placeholder, onAsk, var
   const chips = thinking ? [] : messages.length === 0 ? starters : last?.role === 'model' ? (last.suggestions ?? []) : [];
 
   const panel = (
-    <section className={`chat-panel chat-${variant}${expanded ? ' chat-full' : ''}`} aria-label={title} id={expanded ? `${id}-full` : id}>
-      <div className="chat-header">
-        <span className="pulse-dot" aria-hidden="true" /> {title}
-        {onExpand && (
-          <button
-            type="button"
-            className="chat-expand"
-            id={`${id}-${expanded ? 'close' : 'expand'}`}
-            aria-label={expanded ? `Close the full-screen ${title}` : `Open ${title} full screen`}
-            title={expanded ? 'Close (Esc)' : 'Full screen'}
-            onClick={() => onExpand(!expanded)}
-          >
-            {expanded ? '✕ Close' : '⤢ Full screen'}
-          </button>
-        )}
-      </div>
+    <section
+      className={`chat-panel chat-${variant}${expanded ? ' chat-full' : onExpand ? ' chat-openable' : ''}`}
+      aria-label={title}
+      id={expanded ? `${id}-full` : id}
+      onClick={expanded ? undefined : openFull}
+    >
+      {(showTitle || expanded) && (
+        <div className="chat-header">
+          {showTitle && <span className="chat-title">{title}</span>}
+          {expanded && onExpand && (
+            <button type="button" className="chat-expand" id={`${id}-close`} aria-label={`Close ${title}`} title="Close (Esc)" onClick={() => onExpand(false)}>
+              ✕
+            </button>
+          )}
+        </div>
+      )}
       <div className="chat-history" ref={scrollRef} aria-live="polite">
         <div className="chat-bubble bot-style">
           <span className="sender-label">TerraX</span>

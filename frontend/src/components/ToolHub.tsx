@@ -10,13 +10,11 @@ export default function ToolHub({ onOpen }: Props) {
   const note = t('hub.englishNote');
   return (
     <section className="tool-hub" aria-label="Tools">
-      <div className="tool-hub-head" dir={dir}>
-        <h2>{t('hub.title')}</h2>
-        <p className="muted">
-          {t('hub.intro')}
-          {note && ` ${note}`}
+      {note && (
+        <p className="muted tool-hub-note" dir={dir}>
+          {note}
         </p>
-      </div>
+      )}
       <div className="tool-grid">
         {TOOLS.map(tool => (
           <button key={tool.id} type="button" className={`tool-card tool-${tool.id}`} data-name={tool.name} onClick={() => onOpen(tool.id)}>

@@ -3457,3 +3457,16 @@ html:is([lang='zh'], [lang='ja'], [lang='ko'], [lang='ar'], [lang='ur']) *:not(.
     max-height: 52%;
   }
 }
+
+/* Tools without a map (tables: Carbon & biomass, Weather & climate) use the full width. */
+@media (min-width: 1201px) {
+  .terrax-workspace.focus.no-map .center-column {
+    margin-right: 0;
+  }
+}
+.chat-panel.chat-openable {
+  cursor: pointer;
+}
+.chat-panel.chat-openable input {
+  cursor: text;
+}
