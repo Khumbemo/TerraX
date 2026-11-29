@@ -87,6 +87,9 @@ def _num(v) -> float | None:
     return x if math.isfinite(x) else None
 
 
+MAX_DBH = 1500.0  # cm; wider than any measured tree trunk, so such values are entry or unit errors
+
+
 def parse_inventory(text: str, filename: str) -> dict:
     rows = list(csv.reader(io.StringIO(text.lstrip("﻿"))))
     hi = next((i for i, r in enumerate(rows) if any(re.match(r"^(dbh|gbh|girth|diameter|circumference|cbh)", c.strip(), re.I) for c in r)), -1)
@@ -111,6 +114,8 @@ def parse_inventory(text: str, filename: str) -> dict:
         if r and r[0].strip().startswith("---"):
             break
         dbh_raw, gbh_raw = _num(get(r, "dbh")), _num(get(r, "gbh"))
+        # Text or a negative number where a diameter was typed is an entry error; 0 or blank means not measured (seedlings).
+        entered = any((get(r, k) or "").strip() not in ("", "—", "-") and ((x := _num(get(r, k))) is None or x < 0) for k in ("dbh", "gbh"))
         dbh = dbh_raw if dbh_raw and dbh_raw > 0 else None
         src = "DBH" if dbh else None
         if not dbh and gbh_raw and gbh_raw > 0:
@@ -124,6 +129,7 @@ def parse_inventory(text: str, filename: str) -> dict:
             "species": (get(r, "species") or "").strip() or "Unidentified", "dbh": dbh, "dbhFrom": src,
             "height": h if h and h > 0 else None, "status": (get(r, "status") or "").strip().lower() or "live",
             "count": 1 if is_fc and dbh else (round(count) if count and count > 0 else 1), "measHeight": _num(get(r, "measHt")),
+            "dbhBad": dbh is None and entered,
         })
     if not trees:
         raise ValueError(f"{filename} has a header but no tree rows.")
@@ -167,7 +173,7 @@ def compute_carbon(inv: dict, p: dict) -> dict:
     p = {**DEFAULT_PARAMS, **{k: v for k, v in p.items() if v is not None or k == "stressE"}}
     zone = next((z for z in ROOT_SHOOT if z["id"] == p["rootShoot"]), ROOT_SHOOT[1])
     equations = {"chave2014-h": 0, "chave2014-e": 0, "chave2005": 0}
-    excluded = {"dead": 0, "small": 0, "noDiameter": 0, "large": 0}
+    excluded = {"dead": 0, "small": 0, "noDiameter": 0, "noDiameterRows": 0, "badDiameter": 0, "badDiameterRows": 0, "implausible": 0, "large": 0}
     plots: dict[str, dict] = {}
     species: dict[str, dict] = {}
     classes = [{"lo": lo, "hi": DIAMETER_CLASSES[i + 1], "trees": 0, "agb": 0.0} for i, lo in enumerate(DIAMETER_CLASSES[:-1])]
@@ -185,11 +191,19 @@ def compute_carbon(inv: dict, p: dict) -> dict:
         if not re.match(r"^live|^alive|^$", t["status"]):
             excluded["dead"] += t["count"]
             continue
+        if t["dbh"] is None and t.get("dbhBad"):
+            excluded["badDiameter"] += t["count"]
+            excluded["badDiameterRows"] += 1
+            continue
         if t["dbh"] is None:
             excluded["noDiameter"] += t["count"]
+            excluded["noDiameterRows"] += 1
             continue
         if t["dbh"] < p["minDbh"]:
             excluded["small"] += t["count"]
+            continue
+        if t["dbh"] > MAX_DBH:
+            excluded["implausible"] += t["count"]
             continue
         if t["dbh"] > 212:
             excluded["large"] += t["count"]  # outside the Chave 2014 calibration; still included
@@ -254,7 +268,15 @@ def compute_carbon(inv: dict, p: dict) -> dict:
     if excluded["dead"]:
         warnings.append(f"{excluded['dead']} dead stems or stumps were excluded from live biomass (dead wood needs a separate method).")
     if excluded["noDiameter"]:
-        warnings.append(f"{excluded['noDiameter']} rows without a diameter (seedlings, herbs, counts) were left out.")
+        plants, nrows = excluded["noDiameter"], excluded["noDiameterRows"]
+        where = f" in {nrows} row{'s' if nrows != 1 else ''}" if nrows != plants else ""
+        warnings.append(f"{plants} plant{'s' if plants != 1 else ''}{where} without a diameter (seedlings, herbs, counts) were left out.")
+    if excluded["badDiameterRows"]:
+        nb = excluded["badDiameterRows"]
+        warnings.append(f"{nb} row{'s' if nb != 1 else ''} had a diameter or girth that is not a number or is negative and {'were' if nb != 1 else 'was'} left out. Check these entries.")
+    if excluded["implausible"]:
+        warnings.append(f"{excluded['implausible']} stem{'s' if excluded['implausible'] != 1 else ''} with DBH above {MAX_DBH:g} cm {'were' if excluded['implausible'] != 1 else 'was'} left out: no tree trunk is that wide. "
+                        "Check for typing errors or diameters entered in millimetres.")
     if excluded["small"]:
         warnings.append(f"{excluded['small']} stems below {p['minDbh']:g} cm DBH were left out.")
     if excluded["large"]:

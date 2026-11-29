@@ -13,6 +13,8 @@ def run(ctx: ToolContext, inputs: dict, params: dict) -> dict:
     f = ctx.file(inputs.get("file"))
     if f is None:
         raise ToolError("Choose a tree inventory CSV.")
+    if f.kind in ("raster", "image", "vector", "pointcloud", "archive"):
+        raise ToolError(f"{f.name} is not a table. Choose a tree inventory saved as CSV (one row per tree, with a DBH or girth column).")
     inv = parse_inventory(f.path.read_text(encoding="utf-8-sig", errors="replace"), f.name)
     p = {
         "defaultDensity": number(params, "defaultDensity", DEFAULT_PARAMS["defaultDensity"], 0.1, 1.5, "Wood density must be between 0.1 and 1.5 g/cm³."),
