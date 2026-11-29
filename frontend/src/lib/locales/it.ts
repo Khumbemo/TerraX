@@ -15,7 +15,10 @@ const M: Messages = {
   'session.hint': 'Compare sui rapporti che crei.',
   'session.start': 'Avvia sessione',
   'session.note':
-    'I file che aggiungi vengono caricati sul server TerraX che stai usando e analizzati lì; solo tu puoi vederli. Come ospite vengono eliminati dopo un tempo limitato (72 ore per impostazione predefinita); con un account vengono conservati più a lungo (30 giorni per impostazione predefinita), insieme alla cronologia e ai progetti. Se configuri l’IA, quando chiedi un’interpretazione viene inviato un riepilogo dei risultati all’API Gemini di Google.',
+    'I file che aggiungi vengono caricati sul server TerraX che stai usando e analizzati lì; solo tu puoi vederli. Come ospite vengono eliminati dopo un tempo limitato (72 ore per impostazione predefinita); con un account vengono conservati più a lungo (30 giorni per impostazione predefinita), insieme alla cronologia e ai progetti.',
+  'gate.private': 'I tuoi file vengono analizzati su questo server e solo tu puoi vederli.',
+  'gate.details': 'Dettagli sulla privacy',
+  'gate.ai': 'L’IA è facoltativa. Quando le fai una domanda, la domanda e un riepilogo dei risultati vengono inviati, tramite questo server, al fornitore di IA della chiave in uso: la tua, aggiunta in {settings}, oppure quella del server. Senza chiave risponde un assistente integrato e non viene inviato nulla.',
   'prefs.display': 'Visualizzazione',
   'prefs.theme': 'Tema',
   'prefs.dark': 'Scuro',

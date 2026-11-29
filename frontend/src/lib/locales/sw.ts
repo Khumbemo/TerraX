@@ -15,7 +15,10 @@ const M: Messages = {
   'session.hint': 'Huonyeshwa kwenye ripoti unazotengeneza.',
   'session.start': 'Anza kipindi',
   'session.note':
-    'Faili unazoongeza hupakiwa kwenye seva ya TerraX unayotumia na kuchambuliwa huko; ni wewe tu unayeweza kuziona. Ukiwa mgeni, hufutwa baada ya muda mfupi (saa 72 kwa chaguo-msingi); ukiwa na akaunti, huhifadhiwa kwa muda mrefu zaidi (siku 30 kwa chaguo-msingi), pamoja na historia na miradi yako. Ukiweka AI, muhtasari wa matokeo hutumwa kwa API ya Gemini ya Google unapoomba tafsiri.',
+    'Faili unazoongeza hupakiwa kwenye seva ya TerraX unayotumia na kuchambuliwa huko; ni wewe tu unayeweza kuziona. Ukiwa mgeni, hufutwa baada ya muda mfupi (saa 72 kwa chaguo-msingi); ukiwa na akaunti, huhifadhiwa kwa muda mrefu zaidi (siku 30 kwa chaguo-msingi), pamoja na historia na miradi yako.',
+  'gate.private': 'Faili zako huchanganuliwa kwenye seva hii, na ni wewe pekee unayeweza kuziona.',
+  'gate.details': 'Maelezo ya faragha',
+  'gate.ai': 'AI ni hiari. Unapouliza jambo, swali lako na muhtasari wa matokeo yako hutumwa, kupitia seva hii, kwa mtoa huduma wa AI wa ufunguo unaotumika: ufunguo wako ulioongeza katika {settings}, au ufunguo wa seva yenyewe. Bila ufunguo, msaidizi wa ndani hujibu na hakuna kinachotumwa.',
   'prefs.display': 'Mwonekano',
   'prefs.theme': 'Mandhari',
   'prefs.dark': 'Giza',

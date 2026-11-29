@@ -15,7 +15,10 @@ const M: Messages = {
   'session.hint': 'Aparece nos relatórios que você criar.',
   'session.start': 'Iniciar sessão',
   'session.note':
-    'Os arquivos que você adiciona são enviados ao servidor TerraX que você está usando e analisados lá; só você pode vê-los. Como convidado, eles são apagados após um tempo limitado (72 horas por padrão); com uma conta, são guardados por mais tempo (30 dias por padrão), com seu histórico e seus projetos. Se você configurar a IA, um resumo dos resultados é enviado à API Gemini do Google quando você pede uma interpretação.',
+    'Os arquivos que você adiciona são enviados ao servidor TerraX que você está usando e analisados lá; só você pode vê-los. Como convidado, eles são apagados após um tempo limitado (72 horas por padrão); com uma conta, são guardados por mais tempo (30 dias por padrão), com seu histórico e seus projetos.',
+  'gate.private': 'Seus arquivos são analisados neste servidor, e só você pode vê-los.',
+  'gate.details': 'Detalhes de privacidade',
+  'gate.ai': 'A IA é opcional. Quando você pergunta algo, sua pergunta e um resumo dos seus resultados são enviados, por meio deste servidor, ao provedor de IA da chave em uso: a sua, adicionada em {settings}, ou a do próprio servidor. Sem chave, um assistente integrado responde e nada é enviado.',
   'prefs.display': 'Exibição',
   'prefs.theme': 'Tema',
   'prefs.dark': 'Escuro',

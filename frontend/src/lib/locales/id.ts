@@ -15,7 +15,10 @@ const M: Messages = {
   'session.hint': 'Ditampilkan pada laporan yang Anda buat.',
   'session.start': 'Mulai sesi',
   'session.note':
-    'Berkas yang Anda tambahkan diunggah ke server TerraX yang Anda gunakan dan dianalisis di sana; hanya Anda yang dapat melihatnya. Sebagai tamu, berkas dihapus setelah waktu terbatas (bawaan 72 jam); dengan akun, berkas disimpan lebih lama (bawaan 30 hari) bersama riwayat dan proyek Anda. Jika Anda mengatur AI, ringkasan hasil dikirim ke API Gemini milik Google saat Anda meminta interpretasi.',
+    'Berkas yang Anda tambahkan diunggah ke server TerraX yang Anda gunakan dan dianalisis di sana; hanya Anda yang dapat melihatnya. Sebagai tamu, berkas dihapus setelah waktu terbatas (bawaan 72 jam); dengan akun, berkas disimpan lebih lama (bawaan 30 hari) bersama riwayat dan proyek Anda.',
+  'gate.private': 'Berkas Anda dianalisis di server ini, dan hanya Anda yang dapat melihatnya.',
+  'gate.details': 'Detail privasi',
+  'gate.ai': 'AI bersifat opsional. Saat Anda bertanya, pertanyaan Anda dan ringkasan hasil Anda dikirim, melalui server ini, ke penyedia AI dari kunci yang digunakan: kunci Anda di {settings}, atau kunci milik server. Tanpa kunci, asisten bawaan yang menjawab dan tidak ada yang dikirim.',
   'prefs.display': 'Tampilan',
   'prefs.theme': 'Tema',
   'prefs.dark': 'Gelap',

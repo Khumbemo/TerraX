@@ -15,7 +15,10 @@ const M: Messages = {
   'session.hint': 'Hiển thị trên các báo cáo bạn tạo.',
   'session.start': 'Bắt đầu phiên',
   'session.note':
-    'Các tệp bạn thêm được tải lên máy chủ TerraX bạn đang dùng và được phân tích tại đó; chỉ bạn mới xem được. Với tư cách khách, tệp bị xóa sau một thời gian giới hạn (mặc định 72 giờ); với tài khoản, tệp được giữ lâu hơn (mặc định 30 ngày), cùng lịch sử và dự án của bạn. Nếu bạn thiết lập AI, một bản tóm tắt kết quả sẽ được gửi tới API Gemini của Google khi bạn yêu cầu diễn giải.',
+    'Các tệp bạn thêm được tải lên máy chủ TerraX bạn đang dùng và được phân tích tại đó; chỉ bạn mới xem được. Với tư cách khách, tệp bị xóa sau một thời gian giới hạn (mặc định 72 giờ); với tài khoản, tệp được giữ lâu hơn (mặc định 30 ngày), cùng lịch sử và dự án của bạn.',
+  'gate.private': 'Tệp của bạn được phân tích trên máy chủ này và chỉ bạn mới xem được.',
+  'gate.details': 'Chi tiết quyền riêng tư',
+  'gate.ai': 'AI là tùy chọn. Khi bạn đặt câu hỏi, câu hỏi và bản tóm tắt kết quả của bạn được gửi qua máy chủ này tới nhà cung cấp AI của khóa đang dùng: khóa của bạn trong {settings}, hoặc khóa riêng của máy chủ. Nếu không có khóa, trợ lý tích hợp sẽ trả lời và không có gì được gửi đi.',
   'prefs.display': 'Hiển thị',
   'prefs.theme': 'Giao diện',
   'prefs.dark': 'Tối',

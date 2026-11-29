@@ -15,7 +15,10 @@ const M: Messages = {
   'session.hint': 'Oluşturduğunuz raporlarda gösterilir.',
   'session.start': 'Oturumu başlat',
   'session.note':
-    'Eklediğiniz dosyalar kullandığınız TerraX sunucusuna yüklenir ve orada analiz edilir; onları yalnızca siz görebilirsiniz. Misafir olarak sınırlı bir süre sonra silinir (varsayılan 72 saat); bir hesapla daha uzun süre saklanır (varsayılan 30 gün), geçmişiniz ve projelerinizle birlikte. Yapay zekâyı ayarlarsanız, bir yorum istediğinizde sonuçların özeti Google’ın Gemini API’sine gönderilir.',
+    'Eklediğiniz dosyalar kullandığınız TerraX sunucusuna yüklenir ve orada analiz edilir; onları yalnızca siz görebilirsiniz. Misafir olarak sınırlı bir süre sonra silinir (varsayılan 72 saat); bir hesapla daha uzun süre saklanır (varsayılan 30 gün), geçmişiniz ve projelerinizle birlikte.',
+  'gate.private': 'Dosyalarınız bu sunucuda analiz edilir ve yalnızca siz görebilirsiniz.',
+  'gate.details': 'Gizlilik ayrıntıları',
+  'gate.ai': 'Yapay zekâ isteğe bağlıdır. Bir şey sorduğunuzda sorunuz ve sonuçlarınızın bir özeti, bu sunucu üzerinden kullanılan anahtarın yapay zekâ sağlayıcısına gönderilir: {settings} bölümünde eklediğiniz anahtar ya da sunucunun kendi anahtarı. Anahtar yoksa yerleşik bir asistan yanıt verir ve hiçbir şey gönderilmez.',
   'prefs.display': 'Görünüm',
   'prefs.theme': 'Tema',
   'prefs.dark': 'Koyu',
