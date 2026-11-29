@@ -245,6 +245,9 @@ def test_canopy_from_point_cloud_and_rasters(client, tmp_path):
     res = run(client, "canopy", {"cloud": cloud}, {"cell": 1, "threshold": 2, "minTree": 5})
     c = res["canopy"]
     assert c["trees"]["count"] == 25 and 8 <= c["height"]["max"] <= 30.5 and 0.05 < c["cover"] < 0.6
+    # The generator's crowns cover 11.51 % of the tile (computed on a 0.1 m grid from its own cone formula); first returns
+    # sample that evenly, while the 1 m highest-hit cells spread every crown edge.
+    assert c["cover"] == pytest.approx(0.1151, abs=0.003) and c["coverCells"] > c["cover"]
     assert res["map"]["geojson"]["features"] and "Popescu & Wynne" in res["markdown"]
     # The CHM picture sits where the tree tops are (its bounds once had west/south swapped).
     (s_, w_), (n_, e_) = res["map"]["image"]["bounds"]
@@ -254,11 +257,11 @@ def test_canopy_from_point_cloud_and_rasters(client, tmp_path):
     p.write_bytes(client.get(chm_url).content)
     with rasterio.open(p) as d:
         assert d.crs.to_epsg() == 32646 and d.res == (1.0, 1.0)
-    # The exported CHM as input gives the same answer.
+    # The exported CHM as input gives the same answer (a raster has no points, so cover is the share of cells).
     with p.open("rb") as fh:
         fid = client.post("/api/files", files={"file": ("chm.tif", fh, "image/tiff")}).json()["id"]
     again = run(client, "canopy", {"chm": fid}, {"threshold": 2, "minTree": 5})
-    assert again["canopy"]["trees"]["count"] == 25 and again["canopy"]["cover"] == pytest.approx(c["cover"], abs=1e-9)
+    assert again["canopy"]["trees"]["count"] == 25 and again["canopy"]["cover"] == pytest.approx(c["coverCells"], abs=1e-9)
     assert "point cloud, a canopy height model" in run_err(client, "canopy", {}, {})
 
 

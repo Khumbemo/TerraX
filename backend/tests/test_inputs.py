@@ -117,3 +117,21 @@ def test_radar_refuses_files_that_are_not_backscatter(client, name, phrase):
 def test_water_refuses_layers_of_the_wrong_kind(client, name, mode, phrase):
     j = _run(client, "water", {"a": sample(client, name)}, {"mode": mode, "vv": 0})
     assert j["state"] == "error" and phrase in j["error"], j
+
+
+@pytest.mark.parametrize(("inputs", "phrase"), [
+    ({"chm": "satellite_4band_synthetic.tif"}, "not a canopy height model"),
+    ({"chm": "terrain_dem_synthetic.tif"}, "not a canopy height model"),
+    ({"dsm": "terrain_dem_synthetic.tif", "dtm": "terrain_dem_synthetic.tif"}, "are the same file"),
+])
+def test_canopy_refuses_layers_that_are_not_heights(client, inputs, phrase):
+    ids = {}
+    for k, v in inputs.items():
+        ids[k] = ids.get("dsm") if k == "dtm" and v == inputs.get("dsm") else sample(client, v)
+    j = _run(client, "canopy", ids)
+    assert j["state"] == "error" and phrase in j["error"], j
+
+
+def test_canopy_warns_when_values_look_like_an_index(client):
+    j = _run(client, "canopy", {"chm": sample(client, "forest_ndvi_2016_synthetic.tif")})
+    assert j["state"] == "done" and "is 1 or lower" in j["result"]["markdown"]

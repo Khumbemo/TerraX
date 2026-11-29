@@ -7,7 +7,7 @@ import math
 import numpy as np
 
 from ..config import settings
-from ..processing.canopy import analyze_canopy, calibrate_count, canopy_markdown, chm_from_las
+from ..processing.canopy import analyze_canopy, calibrate_count, canopy_markdown, chm_from_las, first_return_cover
 from ..processing.render import ramp_rgba
 from ..processing.rio import Raster, grid_to_lonlat_arrays, ground_geometry, same_grid
 from . import tool
@@ -131,6 +131,26 @@ def _on_grid(geom, transform, crs, chm: np.ndarray) -> bool:
     return w <= gw and ge <= e and s <= gs and gn <= n
 
 
+# The tallest measured tree (a coast redwood, "Hyperion") is about 116 m; canopy heights well above that are elevations.
+MAX_CANOPY_M = 130.0
+
+
+def _check_heights(chm: np.ndarray, name: str) -> str | None:
+    """Refuse grids that are clearly not heights above ground (elevations, reflectance); a warning when all values are
+    at most 1, as an index such as NDVI would be (but so could a very short canopy, so it is not refused)."""
+    v = chm[np.isfinite(chm)]
+    if not v.size:
+        raise ToolError(f"{name} has no valid height values.")
+    p1, p99 = (float(x) for x in np.percentile(v, [1, 99]))
+    if p99 > MAX_CANOPY_M:
+        raise ToolError(f"{name} has values up to {p99:,.0f} m, far above the tallest trees (about 116 m), so it is not a canopy height model. "
+                        "If it is an elevation model, add it as the surface model (DSM) together with a terrain model (DTM).")
+    if float(v.max()) <= 1.0 and p1 >= -1.0:
+        return (f"Every value in {name} is 1 or lower ({p1:.2g} to {float(v.max()):.2g}). If this is an index such as NDVI rather than heights in metres, "
+                "these results do not apply; upload a canopy height model, a DSM and DTM, or a LiDAR point cloud.")
+    return None
+
+
 @tool("canopy")
 def run(ctx: ToolContext, inputs: dict, params: dict) -> dict:
     threshold = number(params, "threshold", 2.0, 0.1, 50, "Set the canopy height threshold between 0.1 and 50 m.")
@@ -174,6 +194,8 @@ def run(ctx: ToolContext, inputs: dict, params: dict) -> dict:
         assert ref is not None
         if chm_r is None:
             assert dsm_r is not None and dtm_r is not None
+            if inputs.get("dsm") == inputs.get("dtm"):
+                raise ToolError("The surface (DSM) and terrain (DTM) models are the same file. The DSM is the top of the canopy, the DTM the bare ground.")
             if not same_grid(dsm_r.meta, dtm_r.meta):
                 raise ToolError("The DSM and DTM are not on the same grid. Export both with the same extent, cell size and CRS.")
             (dsm,), (dtm,) = dsm_r.read_bands([0]), dtm_r.read_bands([0])
@@ -196,15 +218,25 @@ def run(ctx: ToolContext, inputs: dict, params: dict) -> dict:
         def lonlat(cols: np.ndarray, rows: np.ndarray):
             return ll(cols + 0.5, rows + 0.5) if ll else None
 
+    height_warning = _check_heights(chm, name)
+    if height_warning:
+        notes.insert(0, height_warning)
     ctx.progress(0.6, "Finding tree tops")
     try:
         res = analyze_canopy(chm, cell_area, cell_m, threshold, min_tree)
     except ValueError as e:
         raise ToolError(str(e)) from None
+    if cloud is not None:
+        pc, pf = first_return_cover(g["firstReturnHeights"], threshold), first_return_cover(g["firstReturnHeights"], 5.0)
+        if pc is not None and pf is not None:
+            res.update(coverCells=res["cover"], coverFaoCells=res["coverFao"], cover=pc, coverFao=pf, cellM=cell_m)
+            notes.append("Canopy cover is the share of first returns at least the threshold above the ground model, which samples the area evenly; "
+                         "the share of height-model cells is also given and reads higher, because each cell takes its highest return, so crown edges spread by up to one cell.")
     notes += [
         f"Tree tops: local maxima of the CHM (Gaussian σ 0.67 cells) at least {min_tree:g} m tall and highest within half the crown width expected for their height, "
         "CW = 3.75 − 0.179 H + 0.0124 H² m (Popescu & Wynne 2004). Suppressed trees under taller crowns are missed, so counts in dense stands are a lower bound.",
-        "Canopy cover is the share of cells at or above the height threshold seen from above; FAO’s forest definition uses trees of at least 5 m and more than 10 % cover.",
+        ("" if res.get("coverCells") is not None else "Canopy cover is the share of cells at or above the height threshold seen from above. ")
+        + "FAO’s forest definition uses trees of at least 5 m and more than 10 % cover.",
     ]
     trees = res.pop("trees")
     rows, cols, heights = trees.pop("rows"), trees.pop("cols"), trees.pop("heights")
