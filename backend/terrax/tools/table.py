@@ -21,6 +21,9 @@ def run(ctx: ToolContext, inputs: dict, params: dict) -> dict:
     focus = params.get("focus") or t.default_metric
     ctx.progress(0.4, "Computing statistics and trends")
     cols = t.numeric_columns()
+    if not cols:
+        found = ", ".join(c["name"] for c in t.columns[:8]) or "none"
+        raise ToolError(f"{f.name} has no columns of numbers to analyse (found: {found}). A climate table needs a date column and at least one numeric column, such as rainfall or temperature.")
     analyses = {c: analyze_metric(t, c).public() for c in cols[:12]}
     md = with_quality(table_report(t, focus), t.warnings)
     return clean({"tool": "weather", "name": f.name, "markdown": md, "extraContext": table_ai_context(t, md), "dataset": t.summary(), "focus": focus, "analyses": analyses})

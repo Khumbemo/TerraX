@@ -94,3 +94,8 @@ def test_residential_refuses_mixed_or_coarse_images(client):
     images = [{"file": sample(client, "forest_ndvi_2016_synthetic.tif"), "date": "2016-01-01"}, {"file": sample(client, "forest_ndvi_2024_synthetic.tif"), "date": "2024-01-01"}]
     j = _run(client, "residential", {}, {"mode": "geo", "images": images, "boundary": bnd})
     assert j["state"] == "error" and "too coarse for a property" in j["error"], j
+
+
+def test_weather_table_without_numbers_is_refused(client):
+    j = _run(client, "table", {"file": _upload(client, "stations.csv", b"date,station\n2020-01-01,A\n2020-02-01,B\n")})
+    assert j["state"] == "error" and "has no columns of numbers" in j["error"], j

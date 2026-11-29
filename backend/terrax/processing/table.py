@@ -12,12 +12,17 @@ from pathlib import Path
 from typing import Any, TypedDict
 
 from .dates import date_spacing, detect_day_month_order, parse_date_cell
-from .metrics import is_known_metric, tokenize
+from .metrics import detect_metric, is_known_metric, tokenize
 
 MAX_ROWS = 200_000
 TIME_NAME = re.compile(r"date|time|year|day|period|month|timestamp", re.I)
 NUMERIC = re.compile(r"^[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?$")
 MISSING = re.compile(r"^(nan|na|n/a|null|none)$", re.I)
+# Fill values that station, reanalysis and GIS exports write for missing data. No weather or index value takes them.
+NODATA_CODES = (-9999.0, -9999.9, -999.0, -999.9, -99999.0, -32768.0)
+# Quantities that cannot be negative, and relative humidity, which cannot exceed 100 %.
+VALID_RANGE = {"precip": (0.0, math.inf), "et": (0.0, math.inf), "solar": (0.0, math.inf), "soilMoisture": (0.0, math.inf), "humidity": (0.0, 100.0)}
+DECIMAL_COMMA = re.compile(r"^[-+]?(\d{1,3}(\.\d{3})+|\d+),\d+$")
 
 
 class Column(TypedDict):
@@ -100,6 +105,14 @@ def build_table(filename: str, fmt_name: str, size: int, matrix: list[list[Any]]
         warnings.append(f"Only the first {MAX_ROWS:,} of {len(body):,} rows were loaded.")
         body = body[:MAX_ROWS]
     rows = [{h: normalise_cell(r[i] if i < len(r) else None) for i, h in enumerate(headers)} for r in body]
+    for h in headers:
+        codes = [r[h] for r in rows if isinstance(r[h], float) and r[h] in NODATA_CODES]
+        if codes:
+            for r in rows:
+                if isinstance(r[h], float) and r[h] in NODATA_CODES:
+                    r[h] = None
+            shown = ", ".join(f"{c:g}" for c in sorted(set(codes)))
+            warnings.append(f'{len(codes)} value{"" if len(codes) == 1 else "s"} of {shown} in "{h}" {"is" if len(codes) == 1 else "are"} a no-data code and {"was" if len(codes) == 1 else "were"} excluded.')
 
     columns: list[Column] = []
     for name in headers:
@@ -134,6 +147,11 @@ def build_table(filename: str, fmt_name: str, size: int, matrix: list[list[Any]]
             warnings.append(f'{bad} value{"" if bad == 1 else "s"} in "{time_col}" are not valid calendar dates and were left off the time axis.')
         if ambiguous and any(isinstance(v, str) and re.match(r"^\d{1,2}[-/.]\d{1,2}[-/.]\d{4}$", v.strip()) for v in raw):
             warnings.append(f'Dates in "{time_col}" could be day-first or month-first; they were read as day-month-year.')
+        dated = [t for t in times if t]
+        dup = len(dated) - len(set(dated))
+        if dup:
+            warnings.append(f'{dup} row{" has" if dup == 1 else "s have"} the same date as an earlier row in "{time_col}". Check for repeated records; '
+                            "several stations or variables in one column should be split into separate columns.")
         sp = date_spacing(times)
         interval, min_interval = (sp if sp else (None, None))
         prev = None
@@ -147,6 +165,16 @@ def build_table(filename: str, fmt_name: str, size: int, matrix: list[list[Any]]
         warnings.append("No date or time column was found, so rows are plotted in file order and trend tests are unavailable.")
 
     numeric_cols = [c for c in columns if c["kind"] == "number" and c["name"] != time_col]
+    for c in numeric_cols:
+        relative = {"anomaly", "anom", "change", "diff", "difference", "delta", "departure", "deviation", "trend", "spi", "spei", "z", "zscore"} & set(tokenize(c["name"]))
+        lo, hi = (-math.inf, math.inf) if relative else VALID_RANGE.get(detect_metric(c["name"]), (-math.inf, math.inf))
+        bad_rows = [r for r in rows if isinstance(r[c["name"]], float) and not lo <= r[c["name"]] <= hi]
+        if bad_rows:
+            for r in bad_rows:
+                r[c["name"]] = None
+            c["filled"] -= len(bad_rows)
+            limit = "negative" if hi == math.inf else f"outside {lo:g}–{hi:g}"
+            warnings.append(f'{len(bad_rows)} value{"" if len(bad_rows) == 1 else "s"} in "{c["name"]}" {"is" if len(bad_rows) == 1 else "are"} {limit}, which is impossible for this quantity, and {"was" if len(bad_rows) == 1 else "were"} excluded. Check the data.')
     if not numeric_cols:
         warnings.append("No numeric columns were found to analyse.")
     id_like = lambda n: any(t in ("id", "fid", "index") for t in tokenize(n))
@@ -154,7 +182,7 @@ def build_table(filename: str, fmt_name: str, size: int, matrix: list[list[Any]]
     for c in numeric_cols:
         missing = len(rows) - c["filled"]
         if missing > 0:
-            warnings.append(f'"{c["name"]}" has {missing} empty or non-numeric value{"" if missing == 1 else "s"}; they are excluded from statistics.')
+            warnings.append(f'"{c["name"]}" has {missing} empty, non-numeric or excluded value{"" if missing == 1 else "s"}; they are left out of the statistics.')
     return Table(filename, fmt_name, size, columns, rows, time_col, times, interval, min_interval, default, warnings)
 
 
@@ -180,6 +208,9 @@ def read_table(path: Path, filename: str | None = None) -> Table:
         except csv.Error:
             delimiter = ","
     matrix = list(csv.reader(io.StringIO(text), delimiter=delimiter))
+    if delimiter != ",":
+        # Semicolon- or tab-separated exports from European locales write decimals with a comma (and may group thousands with dots).
+        matrix = [[c.strip().replace(".", "").replace(",", ".") if DECIMAL_COMMA.match(c.strip()) else c for c in r] for r in matrix]
     widths = [len(r) for r in matrix if r]
     t = build_table(filename, "TSV" if delimiter == "\t" else "CSV", size, matrix)
     if widths:

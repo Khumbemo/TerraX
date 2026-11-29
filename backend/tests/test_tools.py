@@ -22,6 +22,14 @@ def test_weather_table(client):
     assert "Seasonal Kendall test on 420 monthly values" in res["markdown"]
     a = res["analyses"]["precipitation_mm"]
     assert len(a["climate"]["spi"]) == 4 and a["trend"]["n"] == 420
+    # Checked against pymannkendall 1.4 and an independent gamma SPI (Thom estimator, McKee et al. 1993).
+    assert a["trend"]["p"] == pytest.approx(0.7045, abs=1e-3) and a["trend"]["senSlope"] == pytest.approx(0.1169, abs=1e-3)
+    assert a["climate"]["seasonalKendall"]["p"] == pytest.approx(0.8859, abs=1e-3)
+    assert "| SPI-3 | 1.04 (Dec 2024, Moderately wet) | 71 | 7 |" in res["markdown"]
+    assert "| SPI-12 | -0.71 (Dec 2024, Near normal) | 78 | 6 |" in res["markdown"]
+    t = res["analyses"]["temperature_c"]
+    assert t["trend"]["p"] == pytest.approx(0.0724, abs=1e-3) and t["trend"]["senSlope"] == pytest.approx(0.02545, abs=1e-4)
+    assert "seasonal Theil–Sen slope 0.02286 °C per year" in res["markdown"]
     assert "## Data sample" in res["extraContext"]
 
 
