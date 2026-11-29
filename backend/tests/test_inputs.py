@@ -142,3 +142,8 @@ def test_terrain_refuses_an_image_and_warns_on_index_values(client):
     assert j["state"] == "error" and "looks like an image rather than an elevation model" in j["error"], j
     j = _run(client, "terrain", {"dem": sample(client, "forest_ndvi_2016_synthetic.tif")})
     assert j["state"] == "done" and "Every value lies between −1 and 1" in j["result"]["markdown"]
+
+
+def test_photo_compared_with_itself_is_refused(client):
+    j = _run(client, "photo", {"photo": sample(client, "aerial_photo_synthetic.png"), "other": sample(client, "aerial_photo_synthetic.png")})
+    assert j["state"] == "error" and "same file" in j["error"], j

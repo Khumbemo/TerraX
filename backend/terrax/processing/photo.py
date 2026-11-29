@@ -154,7 +154,7 @@ def photo_markdown(p: dict, q: dict | None) -> str:
     lines = ["## Dataset", "", f"- File: {p['filename']} ({format_bytes(p['sizeBytes'])}, {p['width']} × {p['height']} px, RGB image without georeferencing)",
              *[x for x in [exif_line(p["exif"])] if x], "", "## Results", "", "| Measure | Value |", "|---|---|",
              f"| Vegetation cover (ExG + Otsu) | {p['vegetationFraction'] * 100:.1f} % of the image |", f"| VARI mean ± SD | {vari(p)} |",
-             f"| Mean brightness (0–255) | {fmt(p['brightness']['mean'])} |",
+             f"| Mean brightness, Rec. 709 luma (0–255) | {fmt(p['brightness']['mean'])} |",
              f"| Mean R / G / B | {fmt(p['channels']['r']['mean'])} / {fmt(p['channels']['g']['mean'])} / {fmt(p['channels']['b']['mean'])} |", ""]
     if q:
         vm = lambda x: fmt(x["vari"]["mean"]) if x["vari"] else "—"
