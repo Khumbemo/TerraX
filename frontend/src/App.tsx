@@ -97,6 +97,24 @@ export default function App() {
   const [pick, setPick] = useState<{ lat: number; lon: number } | null>(null);
   const [focus, setFocus] = useState<{ lat: number; lon: number; zoom?: number; n: number } | null>(null);
   const [toolPlace, setToolPlace] = useState<Target | null>(null);
+  // The map view: the front-page map over the whole workspace with only its own features (search, layers, place card).
+  const [mapView, setMapView] = useState(false);
+  const [mapFull, setMapFull] = useState(false);
+  const mapStage = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const sync = () => setMapFull(document.fullscreenElement != null && document.fullscreenElement === mapStage.current);
+    document.addEventListener('fullscreenchange', sync);
+    return () => document.removeEventListener('fullscreenchange', sync);
+  }, []);
+  const leaveMapView = () => {
+    if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
+    setMapView(false);
+    setPick(null);
+  };
+  const toggleMapFull = () => {
+    if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
+    else void mapStage.current?.requestFullscreen?.().catch(() => notify('This browser did not allow full screen.', 'error'));
+  };
 
   const setBoundary = (b: Boundary | null) => {
     setBoundaryState(b);
@@ -152,6 +170,7 @@ export default function App() {
   };
 
   const openTool = (id: ToolId | null) => {
+    if (id) leaveMapView();
     setTool(id);
     setDrawPts(null);
     setOutput(null);
@@ -312,13 +331,24 @@ export default function App() {
             className={view === 'explore' ? 'active-link' : ''}
             aria-current={view === 'explore' ? 'page' : undefined}
             onClick={() => {
-              if (view === 'explore') openTool(null);
-              else setView('explore');
+              if (view === 'explore') {
+                openTool(null);
+                leaveMapView();
+              } else setView('explore');
             }}
           >
             {t('nav.tools')}
           </button>
-          <button type="button" id="nav-reports" className={view === 'reports' ? 'active-link' : ''} aria-current={view === 'reports' ? 'page' : undefined} onClick={() => setView('reports')}>
+          <button
+            type="button"
+            id="nav-reports"
+            className={view === 'reports' ? 'active-link' : ''}
+            aria-current={view === 'reports' ? 'page' : undefined}
+            onClick={() => {
+              leaveMapView();
+              setView('reports');
+            }}
+          >
             {t('nav.reports')}
             {reports.length ? ` (${reports.length})` : ''}
           </button>
@@ -334,7 +364,9 @@ export default function App() {
           <span className={`ai-pill ai-${aiMode ?? 'off'}`} title={aiMode ? AI_MODE_TEXT[aiMode] : 'Checking AI status'}>
             AI {aiMode === 'off' ? 'off' : aiMode ? 'on' : '…'}
           </span>
-          {session.operator && <span className="operator">{session.operator}</span>}
+          {session.operator && !(account.user && (account.user.name || account.user.email || '').trim().toLowerCase() === session.operator.trim().toLowerCase()) && (
+            <span className="operator">{session.operator}</span>
+          )}
           {account.me && account.me.mode !== 'off' && (
             <button type="button" id="account-button" className="link-btn" onClick={() => account.openDialog(account.user ? 'history' : 'signin')}>
               {account.user ? account.user.name || account.user.email : t('nav.signin')}
@@ -377,14 +409,14 @@ export default function App() {
         </Suspense>
       )}
 
-      <main className={`terrax-workspace${view === 'explore' && tool ? ' focus' : ''}`}>
+      <main className={`terrax-workspace${view === 'explore' && tool ? ' focus' : ''}${view === 'explore' && !tool && mapView ? ' map-view' : ''}`}>
         <aside className="telemetry-panel">
           <ErrorBoundary area="Telemetry" inline>
             <PlanetaryTelemetry target={target} />
           </ErrorBoundary>
         </aside>
 
-        <div className="center-column">
+        <div className={`center-column${mapFull ? ' map-full' : ''}`} ref={mapStage}>
           {site?.maintenance && (
             <div className="site-notice site-maintenance" role="status" id="site-maintenance">
               <strong>Maintenance.</strong> {site.maintenance}
@@ -412,6 +444,20 @@ export default function App() {
             </Suspense>
           ) : (
             <>
+              {mapView && !tool && (
+                <div className="map-view-bar">
+                  <button type="button" id="map-view-back" className="link-btn" onClick={leaveMapView}>
+                    {t('workspace.all')}
+                  </button>
+                  <div>
+                    <div className="eyebrow">Explore</div>
+                    <h2>Map</h2>
+                  </div>
+                  <button type="button" id="map-view-full" className="btn btn-small push-right" aria-pressed={mapFull} onClick={toggleMapFull}>
+                    {mapFull ? 'Exit full screen' : 'Full screen'}
+                  </button>
+                </div>
+              )}
               <ErrorBoundary area="Map" inline>
                 <Suspense fallback={<div className="map-container map-loading" aria-busy="true" />}>
                 <MapPanel
@@ -422,45 +468,60 @@ export default function App() {
                   boundary={boundary}
                   draw={draw}
                   areas={areas}
-                  pick={pick}
+                  pick={tool ? null : pick}
                   focus={focus}
-                  onPick={(lat, lon) => setPick({ lat, lon })}
-                  onArea={id => {
-                    setOpenReportId(id);
-                    setView('reports');
-                  }}
+                  onPick={
+                    tool
+                      ? undefined
+                      : (lat, lon) => {
+                          setPick({ lat, lon });
+                          setMapView(true);
+                        }
+                  }
+                  onArea={
+                    tool
+                      ? undefined
+                      : id => {
+                          leaveMapView();
+                          setOpenReportId(id);
+                          setView('reports');
+                        }
+                  }
                 >
                   {!drawPts && (
                     <PlaceSearch
                       onSelect={h => {
                         flyTo(h.lat, h.lon, h.zoom);
+                        // Inside a tool the search only moves the map; on the front page it opens the map view.
+                        if (tool) return;
                         setPick(h.kind === 'country' ? null : { lat: h.lat, lon: h.lon });
+                        setMapView(true);
+                      }}
+                    />
+                  )}
+                  {pick && !tool && !drawPts && (
+                    <PlaceCard
+                      at={pick}
+                      onClose={() => setPick(null)}
+                      onWeather={(lat, lon, name) => openToolAt('weather', { lat, lon, name })}
+                      onSatellite={(lat, lon, name) => openToolAt('satellite', { lat, lon, name })}
+                      onTarget={(lat, lon, name) => {
+                        updateTarget({ lat, lon, name });
+                        notify(`Telemetry target set to ${name}.`, 'success');
+                      }}
+                      onBoundary={(lat, lon) => {
+                        openTool('survey');
+                        setPick(null);
+                        setDrawPts([[lat, lon]]);
                       }}
                     />
                   )}
                 </MapPanel>
                 </Suspense>
               </ErrorBoundary>
-              {pick && !drawPts && (
-                <PlaceCard
-                  at={pick}
-                  onClose={() => setPick(null)}
-                  onWeather={(lat, lon, name) => openToolAt('weather', { lat, lon, name })}
-                  onSatellite={(lat, lon, name) => openToolAt('satellite', { lat, lon, name })}
-                  onTarget={(lat, lon, name) => {
-                    updateTarget({ lat, lon, name });
-                    notify(`Telemetry target set to ${name}.`, 'success');
-                  }}
-                  onBoundary={(lat, lon) => {
-                    openTool('survey');
-                    setPick(null);
-                    setDrawPts([[lat, lon]]);
-                  }}
-                />
-              )}
 
               {!tool || !info ? (
-                <ToolHub onOpen={openTool} />
+                !mapView && <ToolHub onOpen={openTool} />
               ) : (
                 <ErrorBoundary area={info.name} inline key={tool}>
                   <section className="tool-workspace" aria-label={info.name}>
