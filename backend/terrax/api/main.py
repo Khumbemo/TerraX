@@ -106,6 +106,10 @@ async def observe(request: Request, call_next):
         request_id.reset(token)
         raise
     except Exception as exc:  # anything a route did not handle: recorded, and answered with the request ID
+        if isinstance(exc, RuntimeError) and str(exc) == "No response returned." and await request.is_disconnected():
+            # The browser went away before the answer (a closed tab, a cancelled download): not a server error.
+            request_id.reset(token)
+            return Response(status_code=499)
         p0: Principal | None = getattr(request.state, "principal", None)
         log.exception("unhandled error on %s %s", request.method, request.url.path)
         record_exception("server", exc, path=f"{request.method} {request.url.path}", owner=p0.owner if p0 else "")
