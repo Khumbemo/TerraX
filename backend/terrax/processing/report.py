@@ -7,7 +7,7 @@ when present, is added as a separate, clearly labelled section.
 from __future__ import annotations
 
 from .analysis import MetricAnalysis, analyze_metric
-from .climate import rainfall_markdown, rainfall_summary, spi_class
+from .climate import MIN_ANOMALY_YEARS, rainfall_markdown, rainfall_summary, spi_class
 from .dates import MONTHS, format_date
 from .stats import fmt, fmt_p
 from .table import Table
@@ -76,6 +76,9 @@ def climate_markdown(c: dict, unit: str = "") -> str:
         name = lambda x: f"{MONTHS[x['month']]} {x['year']}"
         out += ["", f"Monthly anomalies against this record’s own {years}-year monthly means: largest positive {name(hi)} ({fmt(hi['anomaly'])}, {fmt(hi['z'], 2)} SD), largest negative {name(lo)} ({fmt(lo['anomaly'])}, {fmt(lo['z'], 2)} SD)."
                 + (" The WMO climate normal period is 30 years; a shorter baseline makes anomalies less stable." if years < 30 else "")]
+    elif c["anomalies"]:
+        years = len({m.year for m in c["monthly"]})
+        out += ["", f"Standardised monthly anomalies are not ranked: they need at least {MIN_ANOMALY_YEARS} years of each calendar month, and this record has {years}."]
     if c["spi"]:
         out += ["", "| SPI scale | Latest value | Months ≤ −1 (moderately dry or worse) | Months ≤ −2 |", "|---|---|---|---|"]
         for r in c["spi"]:
@@ -142,9 +145,17 @@ METHOD_NOTE = "\n".join([
 ])
 
 
-def with_quality(body: str, warnings: list[str]) -> str:
+RASTER_METHOD_NOTE = "\n".join([
+    "## Method and limits", "",
+    "- Statistics are computed by the TerraX processing server from the valid pixels; no-data, masked and non-finite pixels are excluded.",
+    "- Spectral indices are computed per pixel from the bands as assigned; a wrong band assignment gives wrong values, so check the band roles.",
+    "- Value classes are indicative and depend on sensor, season and region; the basis for each is stated with it.",
+])
+
+
+def with_quality(body: str, warnings: list[str], method: str = METHOD_NOTE) -> str:
     q = "\n".join(["## Data quality", "", *[f"- {w}" for w in warnings], ""]) if warnings else ""
-    return "\n".join(x for x in (body, q, METHOD_NOTE) if x)
+    return "\n".join(x for x in (body, q, method) if x)
 
 
 def table_ai_context(ds: Table, report: str, max_rows: int = 150) -> str:

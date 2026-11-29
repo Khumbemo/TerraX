@@ -81,20 +81,28 @@ def seasonal_kendall(monthly: list[MonthValue], alpha: float = 0.05) -> dict | N
             "direction": ("increasing" if S > 0 else "decreasing") if p < alpha else "no trend"}
 
 
+# Standardised anomalies need several years of each month: with n years the largest possible |z| is (n − 1)/√n, so two
+# years always give ±0.71 and three at most ±1.15. Five is a practical minimum (|z| up to 1.79), not a WMO standard.
+MIN_ANOMALY_YEARS = 5
+
+
 def monthly_anomalies(monthly: list[MonthValue]) -> dict:
     clim = []
     means: list[float] = []
     sds: list[float | None] = []
+    counts: list[int] = []
     for m in range(12):
         xs = np.array([v.value for v in monthly if v.month == m], dtype=float)
         means.append(float(xs.mean()) if xs.size else 0.0)
         sds.append(float(xs.std(ddof=1)) if xs.size > 1 else None)
+        counts.append(int(xs.size))
         clim.append({"month": m, "mean": means[m], "sd": sds[m], "years": int(xs.size)})
     rows = []
     for v in monthly:
         a = v.value - means[v.month]
         sd = sds[v.month]
-        rows.append({**asdict(v), "anomaly": a, "z": a / sd if sd else None})
+        enough = counts[v.month] >= MIN_ANOMALY_YEARS
+        rows.append({**asdict(v), "anomaly": a, "z": a / sd if sd and enough else None})
     return {"climatology": clim, "rows": rows}
 
 

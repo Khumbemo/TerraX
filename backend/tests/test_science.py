@@ -148,7 +148,9 @@ def test_monthly_aggregation_and_anomalies():
     assert m[1].coverage == approx(10 / 29)  # 2020 is a leap year
     a = monthly_anomalies(monthly_series(3, lambda y, m: y))
     assert [x["anomaly"] for x in a["rows"] if x["month"] == 0] == [-1, 0, 1]
-    assert a["rows"][0]["z"] == -1
+    assert a["rows"][0]["z"] is None  # three years of each month are too few to standardise
+    a = monthly_anomalies(monthly_series(5, lambda y, m: y))
+    assert a["rows"][0]["anomaly"] == -2 and a["rows"][0]["z"] == approx(-2 / math.sqrt(2.5))
 
 
 def test_spi_of_gamma_rainfall_is_standard_normal():

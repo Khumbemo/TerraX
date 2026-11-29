@@ -38,7 +38,9 @@ def test_satellite_index_and_preview(client):
     res = run(client, "raster", {"file": fid}, {"view": {"mode": "index", "index": "ndvi", "bands": {"red": 2, "nir": 3}}})
     ds = res["dataset"]
     assert ds["view"]["index"] == "ndvi" and -1 <= ds["stats"]["min"] <= ds["stats"]["max"] <= 1
-    assert "Approximate NDVI cover" in res["markdown"]
+    # Exact pixel shares, checked independently with rasterio + numpy: 6.4 % / 5.6 % / 88.0 %.
+    assert "below 0.2 (bare, built or water): 6.4 %, 0.2–0.6 (sparse to moderate vegetation): 5.6 %, 0.6 and above (dense vegetation): 88.0 %" in res["markdown"]
+    assert res["dataset"]["stats"]["mean"] == pytest.approx(0.6562, abs=1e-4) and "Mann–Kendall" not in res["markdown"]
     assert client.get(ds["preview"]["url"]).headers["content-type"] == "image/png"
     png = client.get(f"/api/rasters/{fid}/composite.png", params={"bands": "2,1,0"})
     assert png.status_code == 200 and png.content[:4] == b"\x89PNG"

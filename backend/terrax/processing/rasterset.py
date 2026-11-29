@@ -115,9 +115,12 @@ def dataset(r: Raster, view: dict, boundary=None, sink=None) -> tuple[dict, np.n
     ds = {
         "kind": "raster", "filename": m.filename, "sizeBytes": m.size_bytes, "width": m.width, "height": m.height, "bands": m.bands, "view": view,
         "noData": m.nodata, "stats": s.dict() if s else None, "validPixels": int(vals.size), "totalPixels": int(w * h),
-        "statsResampled": r.resample_factor > 1, "histogram": histogram_large(vals, s.min, s.max, 30) if s else [], "bbox": m.bbox, "epsg": m.epsg,
+        "statsResampled": r.resample_factor > 1, "resampleFactor": r.resample_factor, "histogram": histogram_large(vals, s.min, s.max, 30) if s else [], "bbox": m.bbox, "epsg": m.epsg,
         "latLngBounds": m.latlng_bounds, "pixelSize": m.pixel_size, "hints": hints, "warnings": warnings, "bandNames": m.band_names,
     }
+    if s and view["mode"] == "index" and view["index"] == "ndvi":
+        n = vals.size
+        ds["ndviCover"] = {"below02": float((vals < 0.2).sum() / n), "from02to06": float(((vals >= 0.2) & (vals < 0.6)).sum() / n), "from06": float((vals >= 0.6).sum() / n)}
     return ds, pv
 
 
@@ -141,15 +144,15 @@ def raster_report(ds: dict) -> str:
              f"- CRS: {_crs_text(ds)}",
              f"- Extent (WGS84): {b[0][0]:.4f}° to {b[1][0]:.4f}° N, {b[0][1]:.4f}° to {b[1][1]:.4f}° E" if b else "- Extent: not available in WGS84",
              f"- No-data value: {_num_text(ds['noData']) if ds['noData'] is not None else 'none declared'}; valid pixels {ds['validPixels']:,} of {ds['totalPixels']:,} ({ds['validPixels'] / max(1, ds['totalPixels']) * 100:.1f} %)",
+             *([f"- Statistics use a grid reduced {fmt(ds['resampleFactor'], 3)}× in each direction to stay within the server's pixel limit; pixel counts refer to that grid."] if ds.get("statsResampled") else []),
              "", "## Results", ""]
     if s:
         lines += ["| Statistic | Value |", "|---|---|", f"| Mean ± SD | {fmt(s['mean'])} ± {fmt(s['sd'])} |", f"| Median (IQR) | {fmt(s['median'])} ({fmt(s['q1'])}–{fmt(s['q3'])}) |",
                   f"| Range | {fmt(s['min'])} to {fmt(s['max'])} |", ""]
-        if v["mode"] == "index" and v["index"] == "ndvi":
-            bins = ds["histogram"]
-            share = lambda lo, hi: sum(x["count"] for x in bins if lo <= (x["x0"] + x["x1"]) / 2 < hi)
-            total = max(1, ds["validPixels"])
-            lines += [f"Approximate NDVI cover (from histogram bins; indicative USGS ranges): below 0.2: {share(-np.inf, 0.2) / total * 100:.1f} %, 0.2–0.6: {share(0.2, 0.6) / total * 100:.1f} %, 0.6 and above: {share(0.6, np.inf) / total * 100:.1f} %.", ""]
+        cover = ds.get("ndviCover")
+        if cover:
+            lines += [f"NDVI cover of the valid pixels (indicative USGS ranges): below 0.2 (bare, built or water): {cover['below02'] * 100:.1f} %, "
+                      f"0.2–0.6 (sparse to moderate vegetation): {cover['from02to06'] * 100:.1f} %, 0.6 and above (dense vegetation): {cover['from06'] * 100:.1f} %.", ""]
     else:
         lines += ["No valid pixels.", ""]
     lines += [f"- {h}" for h in ds["hints"]]

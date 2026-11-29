@@ -50,3 +50,14 @@ def test_anomalies_may_be_negative(tmp_path):
 def test_repeated_dates_are_flagged(tmp_path):
     t = _table(tmp_path, "d.csv", "date,rain\n2020-01-01,1\n2020-01-01,2\n2020-01-02,3\n")
     assert any("1 row has the same date as an earlier row" in w for w in t.warnings)
+
+
+def test_anomalies_are_not_ranked_from_two_years():
+    from terrax.processing.climate import MonthValue, monthly_anomalies
+
+    mv = lambda y, m, v: MonthValue(year=y, month=m, value=v, n=1, coverage=1.0)
+    # Two years of each month always give z = ±1/√2, whatever the data: not worth ranking.
+    two = [mv(y, m, float(m + (y - 2014) * 0.3)) for y in (2014, 2015) for m in range(12)]
+    assert all(r["z"] is None for r in monthly_anomalies(two)["rows"])
+    six = [mv(y, m, float(m + y % 3)) for y in range(2010, 2016) for m in range(12)]
+    assert all(r["z"] is not None for r in monthly_anomalies(six)["rows"])
