@@ -116,8 +116,24 @@ def test_residential_geo(client):
     images = [{"file": sample(client, f"plot_{d}_synthetic.tif"), "label": f"Plot {d[:4]}", "date": d} for d in dates]
     res = run(client, "residential", {}, {"mode": "geo", "images": images, "boundary": bnd, "bufferM": 15})
     assert res["comparison"]["from"] == "Plot 2019" and len(res["timeline"]) == 2
-    assert any(p["zone"] == "crossing" for p in res["comparison"]["patches"])
-    assert res["downloads"] and client.get(res["downloads"][0]["url"]).json()["features"]
+    crossing = [p for p in res["comparison"]["patches"] if p["zone"] == "crossing"]
+    assert crossing
+    # The neighbour's grey shed covers the lawn: green cover became a built surface, not just "vegetation loss".
+    assert crossing[0]["kind"] == "vegetation → built or bare"
+    # The generator puts 49.6 m² of the shed inside the plot, reaching 4.9 m in (0.5 m cells, 0.5 m misregistration).
+    assert 45 <= crossing[0]["areaInside"] <= 58 and 4 <= crossing[0]["depthInside"] <= 5.5
+    assert res["comparison"]["propertyArea"] == pytest.approx(1264, rel=0.01)
+    assert "- Image 1: Plot 2019 (2019-02-10)\n" in res["markdown"]
+    # The browser sends labels that already carry the date; it is not repeated.
+    images = [{**im, "label": f"{im['label']} ({im['date']})"} for im in images]
+    res = run(client, "residential", {}, {"mode": "geo", "images": images, "boundary": bnd, "bufferM": 15})
+    assert "- Image 1: Plot 2019 (2019-02-10)\n" in res["markdown"] and "(2019-02-10) (2019-02-10)" not in res["markdown"]
+    # The export holds exactly the report's crossing and edge patches, with the same areas.
+    fc = client.get(res["downloads"][0]["url"]).json()
+    listed = [p for p in res["comparison"]["patches"] if p["zone"] in ("crossing", "edge")]
+    assert len(fc["features"]) == len(listed)
+    first = fc["features"][0]["properties"]
+    assert first["patch"] == "Crossing 1" and first["area_m2"] == pytest.approx(crossing[0]["area"], abs=0.01) and first["type"] == crossing[0]["kind"]
 
 
 def test_terrain_and_raster_with_boundary(client):

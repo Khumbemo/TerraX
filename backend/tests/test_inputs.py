@@ -73,3 +73,24 @@ def test_carbon_leaves_out_unreadable_and_impossible_diameters(client):
 def test_carbon_refuses_an_image(client):
     j = _run(client, "carbon", {"file": sample(client, "forest_ndvi_2016_synthetic.tif")})
     assert j["state"] == "error" and "is not a table" in j["error"], j
+
+
+def test_residential_refuses_the_same_image_twice(client):
+    a = sample(client, "plot_2019-02-10_synthetic.tif")
+    images = [{"file": a, "label": "A", "date": "2019-02-10"}, {"file": sample(client, "plot_2019-02-10_synthetic.tif"), "label": "B", "date": "2024-02-08"}]
+    j = _run(client, "residential", {}, {"mode": "photo", "images": images})
+    assert j["state"] == "error" and "are the same image" in j["error"], j
+    j = _run(client, "residential", {}, {"mode": "photo", "images": [{"file": a}, {"file": ""}]})
+    assert j["state"] == "error" and "One of the images is missing" in j["error"], j
+
+
+def test_residential_refuses_mixed_or_coarse_images(client):
+    from tests.test_tools import run as run_ok
+
+    bnd = run_ok(client, "survey", {"file": sample(client, "plot_boundary_synthetic.geojson")})["boundary"]
+    images = [{"file": sample(client, "plot_2019-02-10_synthetic.tif"), "date": "2019-02-10"}, {"file": sample(client, "forest_ndvi_2016_synthetic.tif"), "date": "2024-01-01"}]
+    j = _run(client, "residential", {}, {"mode": "geo", "images": images, "boundary": bnd})
+    assert j["state"] == "error" and "has a single band but" in j["error"], j
+    images = [{"file": sample(client, "forest_ndvi_2016_synthetic.tif"), "date": "2016-01-01"}, {"file": sample(client, "forest_ndvi_2024_synthetic.tif"), "date": "2024-01-01"}]
+    j = _run(client, "residential", {}, {"mode": "geo", "images": images, "boundary": bnd})
+    assert j["state"] == "error" and "too coarse for a property" in j["error"], j
