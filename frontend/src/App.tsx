@@ -99,6 +99,8 @@ export default function App() {
   const [toolPlace, setToolPlace] = useState<Target | null>(null);
   // The map view: the front-page map over the whole workspace with only its own features (search, layers, place card).
   const [mapView, setMapView] = useState(false);
+  // Tools that work on tables, not places: no map, the tool takes the full width.
+  const noMap = tool === 'carbon' || tool === 'weather';
   const [mapFull, setMapFull] = useState(false);
   const mapStage = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -409,7 +411,7 @@ export default function App() {
         </Suspense>
       )}
 
-      <main className={`terrax-workspace${view === 'explore' && tool ? ' focus' : ''}${view === 'explore' && !tool && mapView ? ' map-view' : ''}`}>
+      <main className={`terrax-workspace${view === 'explore' && tool ? ' focus' : ''}${view === 'explore' && noMap ? ' no-map' : ''}${view === 'explore' && !tool && mapView ? ' map-view' : ''}`}>
         <aside className="telemetry-panel">
           <ErrorBoundary area="Telemetry" inline>
             <PlanetaryTelemetry target={target} />
@@ -458,6 +460,7 @@ export default function App() {
                   </button>
                 </div>
               )}
+              {!noMap && (
               <ErrorBoundary area="Map" inline>
                 <Suspense fallback={<div className="map-container map-loading" aria-busy="true" />}>
                 <MapPanel
@@ -519,6 +522,7 @@ export default function App() {
                 </MapPanel>
                 </Suspense>
               </ErrorBoundary>
+              )}
 
               {!tool || !info ? (
                 !mapView && <ToolHub onOpen={openTool} />
@@ -598,7 +602,7 @@ export default function App() {
             starters={STARTER_SUGGESTIONS}
             expanded={guideOpen}
             onExpand={setGuideOpen}
-            expandOnFocus
+            showTitle={false}
           />
           <LiveTelemetryDock />
         </aside>

@@ -222,3 +222,35 @@ test('planetary telemetry: Earth and Moon, Earth around the Sun and the solar sy
   await expect(page.locator('canvas.globe').first()).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+test('a clean home page: no hub heading, a chat without title or full-screen button that opens when pressed; table tools have no map', async ({ page }) => {
+  const errors = await start(page);
+  await expect(page.locator('.tool-card').first()).toBeVisible();
+  await expect(page.locator('.tool-hub')).not.toContainText('Choose an analysis');
+  await expect(page.locator('.tool-hub h2')).toHaveCount(0);
+  const guide = page.locator('#guide-chat');
+  await expect(guide).toBeVisible();
+  await expect(guide).not.toContainText('OS Guide');
+  await expect(guide).not.toContainText('Full screen');
+  await expect(guide.locator('.pulse-dot')).toHaveCount(0);
+  // Pressing the chat opens it over the screen; the ✕ closes it.
+  await guide.locator('.chat-history').click();
+  await expect(page.locator('#guide-chat-full')).toBeVisible();
+  await page.click('#guide-chat-close');
+  await expect(page.locator('#guide-chat-full')).toHaveCount(0);
+
+  for (const [name, sample] of [['Carbon & biomass', 'Try synthetic inventory'], ['Weather & climate', 'Monthly climate 1990–2024']] as const) {
+    await openTool(page, name);
+    await expect(page.locator('.map-container')).toHaveCount(0);
+    const ws = (await page.locator('.tool-workspace').boundingBox())!;
+    expect(ws.width).toBeGreaterThan(1100);
+    await page.locator('button', { hasText: sample }).first().click();
+    await expect(page.locator('.report-card')).toBeVisible();
+    await expect(page.locator('.map-container')).toHaveCount(0);
+    await backToTools(page);
+  }
+  // Tools that work on places keep their map.
+  await openTool(page, 'Terrain');
+  await expect(page.locator('.map-container')).toHaveCount(1);
+  expect(errors).toEqual([]);
+});
