@@ -21,6 +21,9 @@ interface Props {
   page?: boolean;
 }
 
+/** The forms of a signed-out user, shown in the small sign-in card. */
+const AUTH_TABS: AccountTab[] = ['signin', 'signup', 'forgot', 'reset'];
+
 const TAB_LABEL: Record<AccountTab, string> = {
   signin: 'Sign in',
   signup: 'Create account',
@@ -50,6 +53,55 @@ export default function AccountDialog({ currentProject, applyProject, saveReport
       ];
   const active = tabs.includes(tab) ? tab : tabs[0];
   const close = () => acc.closeDialog(); // the full-page form has no close button, but signing in there clears any dialog asked for meanwhile
+  const [codeStep, setCodeStep] = useState(false);
+
+  if (!signedIn && AUTH_TABS.includes(active)) {
+    const choose = active === 'signin' || active === 'signup';
+    const card = (
+      <div className={`auth-card${page ? ' account-page' : ''}`} role="dialog" aria-modal={!page} aria-labelledby="account-title">
+        {!page && (
+          <button type="button" className="icon-btn auth-close" aria-label="Close" onClick={close}>
+            ×
+          </button>
+        )}
+        <div className="auth-brand">
+          <img src="./logo.svg" alt="" width={44} height={44} />
+          <h2 id="account-title" className="brand-title">
+            Terra<span className="brand-x">X</span>
+          </h2>
+        </div>
+        {page && <p className="auth-lead">This TerraX server needs an account. Sign in{me?.signup === 'open' ? ' or create one' : ''} to continue.</p>}
+        {dialog?.reason && <p className="notice">{dialog.reason}</p>}
+        {choose && !codeStep && me?.signup === 'open' && (
+          <div className="auth-switch" role="tablist" aria-label="Sign in or create an account">
+            {(['signin', 'signup'] as const).map(t => (
+              <button key={t} type="button" role="tab" id={`account-tab-${t}`} aria-selected={active === t} className={active === t ? 'on' : ''} onClick={() => setTab(t)}>
+                {TAB_LABEL[t]}
+              </button>
+            ))}
+          </div>
+        )}
+        {active === 'signin' && <SignInForm onDone={close} onForgot={() => setTab('forgot')} onCodeStep={setCodeStep} />}
+        {active === 'signup' && <SignUpForm onDone={close} />}
+        {active === 'forgot' && <ForgotForm onBack={() => setTab('signin')} />}
+        {active === 'reset' && <ResetForm token={dialog?.token ?? ''} onDone={() => setTab('signin')} />}
+        {choose && !codeStep && !page && (
+          <p className="auth-foot">
+            {active === 'signin' ? 'No account? ' : ''}
+            <button type="button" id="auth-guest" className="auth-link" onClick={close}>
+              Continue as a guest
+            </button>
+          </p>
+        )}
+      </div>
+    );
+    if (page) return <div className="login-wrapper">{card}</div>;
+    return (
+      <div className="modal-backdrop modal-full auth-backdrop" onMouseDown={e => e.target === e.currentTarget && close()}>
+        {card}
+      </div>
+    );
+  }
 
   const body = (
     <div className={page ? 'login-panel account-page' : 'modal account-modal'} role="dialog" aria-modal={!page} aria-labelledby="account-title">
@@ -73,10 +125,6 @@ export default function AccountDialog({ currentProject, applyProject, saveReport
       </div>
       <div className="account-body">
         <Suspense fallback={<div className="loading-block">Loading…</div>}>
-          {active === 'signin' && <SignInForm onDone={close} onForgot={() => setTab('forgot')} />}
-          {active === 'forgot' && <ForgotForm onBack={() => setTab('signin')} />}
-          {active === 'reset' && <ResetForm token={dialog?.token ?? ''} onDone={() => setTab('signin')} />}
-          {active === 'signup' && <SignUpForm onDone={close} />}
           {active === 'history' && <HistoryPanel saveReport={saveReport} guest={!signedIn} />}
           {active === 'projects' && <ProjectsPanel currentProject={currentProject} applyProject={applyProject} />}
           {active === 'account' && <AccountPanel />}
@@ -93,22 +141,31 @@ export default function AccountDialog({ currentProject, applyProject, saveReport
   );
 }
 
-function SignInForm({ onDone, onForgot }: { onDone: () => void; onForgot: () => void }) {
+function SignInForm({ onDone, onForgot, onCodeStep }: { onDone: () => void; onForgot: () => void; onCodeStep: (on: boolean) => void }) {
   const { signIn, me } = useAccount();
   const notify = useToast();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [remember, setRemember] = useState(true);
   const [code, setCode] = useState<string | null>(null); // null until the server asks for the second factor
+  const [recovery, setRecovery] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const toCode = (on: boolean) => {
+    setCode(on ? '' : null);
+    setRecovery(false);
+    setError(null);
+    onCodeStep(on);
+  };
+  useEffect(() => () => onCodeStep(false), [onCodeStep]);
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setBusy(true);
     setError(null);
     try {
-      const r = await signIn(email, password, code ?? undefined);
+      const r = await signIn(email, password, code ?? undefined, remember);
       if ('twoFactor' in r) {
-        setCode('');
+        toCode(true);
         return;
       }
       notify(`Signed in as ${r.user?.email}.${r.claimed ? ` Your ${r.claimed} upload${r.claimed === 1 ? '' : 's'} and analyses from this browser moved to your account.` : ''}`, 'success');
@@ -119,40 +176,137 @@ function SignInForm({ onDone, onForgot }: { onDone: () => void; onForgot: () => 
       setBusy(false);
     }
   };
-  return (
-    <form className="account-form" onSubmit={submit}>
-      <label className="input-group">
-        <span>E-mail</span>
-        <input id="signin-email" type="email" autoComplete="username" required readOnly={code !== null} value={email} onChange={e => setEmail(e.target.value)} />
-      </label>
-      <label className="input-group">
-        <span>Password</span>
-        <input id="signin-password" type="password" autoComplete="current-password" required readOnly={code !== null} value={password} onChange={e => setPassword(e.target.value)} />
-      </label>
-      {code !== null && (
-        <label className="input-group">
-          <span>Code from your authenticator app (or a recovery code)</span>
-          <input id="signin-code" type="text" inputMode="numeric" autoComplete="one-time-code" required autoFocus maxLength={32} value={code} onChange={e => setCode(e.target.value)} />
-        </label>
-      )}
-      {error && <p className="form-error" role="alert">{error}</p>}
-      <button type="submit" id="signin-submit" className="btn btn-primary" disabled={busy}>
-        {busy ? 'Signing in…' : code !== null ? 'Confirm code' : 'Sign in'}
-      </button>
-      {me?.sso && (
-        <a id="signin-sso" className="btn" href={apiUrl('/api/auth/oidc/start')}>
-          Sign in with {me.sso.name}
-        </a>
-      )}
-      {me?.mail ? (
-        <button type="button" id="signin-forgot" className="btn-link" onClick={onForgot}>
-          Forgot your password?
+  if (code !== null)
+    return (
+      <form className="account-form auth-form" onSubmit={submit}>
+        <div className="auth-step">
+          <h3>{recovery ? 'Enter a recovery code' : 'Enter your code'}</h3>
+          <p>{recovery ? 'Type one of the recovery codes you saved when you turned on two-step sign-in. Each works once.' : 'Open your authenticator app and type the 6-digit code for TerraX.'}</p>
+        </div>
+        <div className="auth-who">
+          <span className="auth-avatar" aria-hidden="true">
+            {email.slice(0, 2).toUpperCase()}
+          </span>
+          <span>
+            {email}
+            <small>Signing in</small>
+          </span>
+        </div>
+        <CodeInput value={code} onChange={setCode} recovery={recovery} />
+        {error && (
+          <p className="form-error" role="alert">
+            {error}
+          </p>
+        )}
+        <button type="submit" id="signin-submit" className="btn btn-primary auth-primary" disabled={busy || !code.trim() || (!recovery && /^\d{0,5}$/.test(code))}>
+          {busy ? 'Checking…' : 'Verify'}
         </button>
-      ) : (
-        <p className="field-hint">Forgot your password? An administrator of this server can set a new one.</p>
+        <p className="auth-foot">
+          {recovery ? 'Have your phone? ' : 'Lost your phone? '}
+          <button type="button" id="signin-recovery" className="auth-link" onClick={() => (setRecovery(r => !r), setCode(''))}>
+            {recovery ? 'Use the 6-digit code' : 'Use a recovery code'}
+          </button>
+          {' · '}
+          <button type="button" className="auth-link" onClick={() => toCode(false)}>
+            Back
+          </button>
+        </p>
+      </form>
+    );
+  return (
+    <form className="account-form auth-form" onSubmit={submit}>
+      <div className="input-group">
+        <label htmlFor="signin-email">E-mail</label>
+        <input id="signin-email" type="email" autoComplete="username" required value={email} onChange={e => setEmail(e.target.value)} />
+      </div>
+      <div className="input-group">
+        <label htmlFor="signin-password">Password</label>
+        <PasswordInput id="signin-password" autoComplete="current-password" value={password} onChange={setPassword} />
+      </div>
+      <div className="auth-row">
+        <label className="auth-check">
+          <input id="signin-remember" type="checkbox" checked={remember} onChange={e => setRemember(e.target.checked)} />
+          Keep me signed in
+        </label>
+        {me?.mail && (
+          <button type="button" id="signin-forgot" className="auth-link" onClick={onForgot}>
+            Forgot password?
+          </button>
+        )}
+      </div>
+      {error && (
+        <p className="form-error" role="alert">
+          {error}
+        </p>
+      )}
+      <button type="submit" id="signin-submit" className="btn btn-primary auth-primary" disabled={busy}>
+        {busy ? 'Signing in…' : 'Sign in'}
+      </button>
+      {!me?.mail && <p className="auth-hint">Forgot your password? An administrator of this server can set a new one.</p>}
+      {me?.sso && (
+        <>
+          <div className="auth-or">or</div>
+          <a id="signin-sso" className="btn auth-secondary" href={apiUrl('/api/auth/oidc/start')}>
+            Continue with {me.sso.name}
+          </a>
+        </>
       )}
     </form>
   );
+}
+
+/** A password box with a Show/Hide button. */
+function PasswordInput({ id, value, onChange, autoComplete, minLength, autoFocus }: { id: string; value: string; onChange: (v: string) => void; autoComplete: string; minLength?: number; autoFocus?: boolean }) {
+  const [show, setShow] = useState(false);
+  return (
+    <div className="pw-field">
+      <input id={id} type={show ? 'text' : 'password'} autoComplete={autoComplete} required minLength={minLength} autoFocus={autoFocus} value={value} onChange={e => onChange(e.target.value)} />
+      <button type="button" className="pw-toggle" aria-controls={id} aria-pressed={show} aria-label={show ? 'Hide password' : 'Show password'} onClick={() => setShow(s => !s)}>
+        {show ? 'Hide' : 'Show'}
+      </button>
+    </div>
+  );
+}
+
+/** The second-factor code: six boxes for an authenticator code; a plain box for a recovery code (typed or pasted). */
+function CodeInput({ value, onChange, recovery }: { value: string; onChange: (v: string) => void; recovery: boolean }) {
+  const boxes = !recovery && /^\d{0,6}$/.test(value);
+  if (!boxes)
+    return (
+      <div className="input-group">
+        <label htmlFor="signin-code">Recovery code</label>
+        <input id="signin-code" type="text" autoComplete="one-time-code" spellCheck={false} required autoFocus maxLength={32} value={value} onChange={e => onChange(e.target.value)} />
+      </div>
+    );
+  return (
+    <div className="code-boxes">
+      <input
+        id="signin-code"
+        className="code-input"
+        type="text"
+        inputMode="numeric"
+        autoComplete="one-time-code"
+        aria-label="6-digit code from your authenticator app"
+        required
+        autoFocus
+        maxLength={32}
+        value={value}
+        onChange={e => onChange(e.target.value.replace(/\s/g, ''))}
+      />
+      {Array.from({ length: 6 }, (_, i) => (
+        <span key={i} className={`code-box${i === Math.min(value.length, 5) ? ' active' : ''}`} aria-hidden="true">
+          {value[i] ?? ''}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+/** 0–4 from length and the mix of character kinds: a guide while typing, not a measure of how hard a password is to guess. */
+function passwordScore(p: string): number {
+  if (!p) return 0;
+  const kinds = [/[a-z]/, /[A-Z]/, /\d/, /[^A-Za-z0-9]/].filter(r => r.test(p)).length;
+  return Math.min(4, Number(p.length >= 8) + Number(p.length >= 12) + Number(p.length >= 16) + Number(kinds >= 3));
 }
 
 function ForgotForm({ onBack }: { onBack: () => void }) {
@@ -175,7 +329,7 @@ function ForgotForm({ onBack }: { onBack: () => void }) {
   };
   if (sent)
     return (
-      <div className="account-form" id="forgot-sent">
+      <div className="account-form auth-form" id="forgot-sent">
         <p>If {email} has an account here, a link to choose a new password is on its way. It works once, for one hour.</p>
         <button type="button" className="btn" onClick={onBack}>
           Back to sign-in
@@ -183,19 +337,24 @@ function ForgotForm({ onBack }: { onBack: () => void }) {
       </div>
     );
   return (
-    <form className="account-form" onSubmit={submit}>
-      <p className="field-hint">Enter the address of your account and TerraX e-mails you a link to choose a new password.</p>
+    <form className="account-form auth-form" onSubmit={submit}>
+      <div className="auth-step">
+        <h3>Reset your password</h3>
+        <p>Enter the address of your account and TerraX e-mails you a link to choose a new password.</p>
+      </div>
       <label className="input-group">
         <span>E-mail</span>
         <input id="forgot-email" type="email" autoComplete="username" required value={email} onChange={e => setEmail(e.target.value)} />
       </label>
       {error && <p className="form-error" role="alert">{error}</p>}
-      <button type="submit" id="forgot-submit" className="btn btn-primary" disabled={busy}>
+      <button type="submit" id="forgot-submit" className="btn btn-primary auth-primary" disabled={busy}>
         {busy ? 'Sending…' : 'Send the link'}
       </button>
-      <button type="button" className="btn-link" onClick={onBack}>
-        Back to sign-in
-      </button>
+      <p className="auth-foot">
+        <button type="button" className="auth-link" onClick={onBack}>
+          Back to sign-in
+        </button>
+      </p>
     </form>
   );
 }
@@ -220,13 +379,17 @@ function ResetForm({ token, onDone }: { token: string; onDone: () => void }) {
     }
   };
   return (
-    <form className="account-form" onSubmit={submit}>
-      <label className="input-group">
-        <span>New password (at least 8 characters)</span>
-        <input id="reset-password" type="password" autoComplete="new-password" required minLength={8} autoFocus value={password} onChange={e => setPassword(e.target.value)} />
-      </label>
+    <form className="account-form auth-form" onSubmit={submit}>
+      <div className="auth-step">
+        <h3>Choose a new password</h3>
+        <p>At least 8 characters. Every device is signed out when it is set.</p>
+      </div>
+      <div className="input-group">
+        <label htmlFor="reset-password">New password</label>
+        <PasswordInput id="reset-password" autoComplete="new-password" minLength={8} autoFocus value={password} onChange={setPassword} />
+      </div>
       {error && <p className="form-error" role="alert">{error}</p>}
-      <button type="submit" id="reset-submit" className="btn btn-primary" disabled={busy || !token}>
+      <button type="submit" id="reset-submit" className="btn btn-primary auth-primary" disabled={busy || !token}>
         {busy ? 'Saving…' : 'Set the new password'}
       </button>
     </form>
@@ -280,25 +443,38 @@ function SignUpForm({ onDone }: { onDone: () => void }) {
       setBusy(false);
     }
   };
+  const score = passwordScore(password);
   return (
-    <form className="account-form" onSubmit={submit}>
-      <label className="input-group">
-        <span>Name (optional)</span>
+    <form className="account-form auth-form" onSubmit={submit}>
+      <div className="input-group">
+        <label htmlFor="signup-name">
+          Name <span className="auth-muted">(optional, shown on reports)</span>
+        </label>
         <input id="signup-name" type="text" autoComplete="name" maxLength={120} value={name} onChange={e => setName(e.target.value)} />
-      </label>
-      <label className="input-group">
-        <span>E-mail</span>
+      </div>
+      <div className="input-group">
+        <label htmlFor="signup-email">E-mail</label>
         <input id="signup-email" type="email" autoComplete="username" required value={email} onChange={e => setEmail(e.target.value)} />
-      </label>
-      <label className="input-group">
-        <span>Password (at least 8 characters)</span>
-        <input id="signup-password" type="password" autoComplete="new-password" required minLength={8} value={password} onChange={e => setPassword(e.target.value)} />
-      </label>
-      {error && <p className="form-error" role="alert">{error}</p>}
-      <button type="submit" id="signup-submit" className="btn btn-primary" disabled={busy}>
+      </div>
+      <div className="input-group">
+        <label htmlFor="signup-password">Password</label>
+        <PasswordInput id="signup-password" autoComplete="new-password" minLength={8} value={password} onChange={setPassword} />
+        <div className="pw-meter" role="img" aria-label={`Length and mix of characters: ${score} of 4`}>
+          {[1, 2, 3, 4].map(i => (
+            <i key={i} className={i <= score ? 'on' : ''} />
+          ))}
+        </div>
+        <p className={`auth-rule${password.length >= 8 ? ' ok' : ''}`}>{password.length >= 8 ? '✓' : '•'} At least 8 characters</p>
+      </div>
+      {error && (
+        <p className="form-error" role="alert">
+          {error}
+        </p>
+      )}
+      <button type="submit" id="signup-submit" className="btn btn-primary auth-primary" disabled={busy}>
         {busy ? 'Creating…' : 'Create account'}
       </button>
-      <p className="field-hint">With an account your analyses, uploads and projects are kept on this server and open on any device; as a guest they stay with this browser and expire.</p>
+      <p className="auth-hint">Your analyses, uploads and projects are kept on this server and open on any device. Guest work in this browser moves into the new account.</p>
     </form>
   );
 }

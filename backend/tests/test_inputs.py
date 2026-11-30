@@ -147,3 +147,4 @@ def test_terrain_refuses_an_image_and_warns_on_index_values(client):
 def test_photo_compared_with_itself_is_refused(client):
     j = _run(client, "photo", {"photo": sample(client, "aerial_photo_synthetic.png"), "other": sample(client, "aerial_photo_synthetic.png")})
     assert j["state"] == "error" and "same file" in j["error"], j
+

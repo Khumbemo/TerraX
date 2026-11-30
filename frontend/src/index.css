@@ -3556,3 +3556,277 @@ html:is([lang='zh'], [lang='ja'], [lang='ko'], [lang='ar'], [lang='ur']) *:not(.
   text-underline-offset: 2px;
   cursor: pointer;
 }
+
+/* ── Sign-in card: the account forms of a signed-out user ─────────────────────────────────────────────────────── */
+.auth-backdrop {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px 16px;
+  overflow-y: auto;
+}
+.auth-card {
+  position: relative;
+  width: 100%;
+  max-width: 400px;
+  margin: auto;
+  padding: 30px 30px 26px;
+  background: var(--panel);
+  border: 1px solid var(--line-strong);
+  border-radius: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  font-family: var(--sans);
+}
+.auth-close {
+  position: absolute;
+  top: 10px;
+  right: 12px;
+}
+.auth-brand {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+.auth-brand .brand-title {
+  margin: 4px 0 0;
+  font-size: 22px;
+}
+.auth-lead {
+  margin: -6px 0 0;
+  text-align: center;
+  font-size: 13px;
+  color: var(--muted);
+}
+.auth-switch {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg);
+}
+.auth-switch button {
+  border: none;
+  background: none;
+  border-radius: 8px;
+  padding: 8px 0;
+  font: 500 14px var(--sans);
+  color: var(--muted);
+  cursor: pointer;
+}
+.auth-switch button.on {
+  background: var(--line-strong);
+  color: var(--text);
+}
+.auth-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.auth-form .input-group label {
+  font-size: 13px;
+  color: var(--muted);
+}
+.auth-form input[type='email'],
+.auth-form input[type='text'],
+.auth-form input[type='password'] {
+  height: 42px;
+  border-radius: 9px;
+  font-family: var(--sans);
+  font-size: 14px;
+}
+.auth-muted {
+  opacity: 0.7;
+}
+.pw-field {
+  position: relative;
+}
+.pw-field input {
+  width: 100%;
+  padding-right: 64px;
+}
+.pw-toggle {
+  position: absolute;
+  top: 50%;
+  right: 8px;
+  transform: translateY(-50%);
+  border: none;
+  background: none;
+  padding: 4px 6px;
+  font: 500 12.5px var(--sans);
+  color: var(--muted);
+  cursor: pointer;
+}
+.pw-toggle:hover {
+  color: var(--text);
+}
+.pw-meter {
+  display: flex;
+  gap: 4px;
+  margin-top: 8px;
+}
+.pw-meter i {
+  flex: 1;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--line-strong);
+}
+.pw-meter i.on {
+  background: var(--green);
+}
+.auth-rule {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+.auth-rule.ok {
+  color: var(--green);
+}
+.auth-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-top: -2px;
+  font-size: 13px;
+}
+.auth-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  cursor: pointer;
+}
+.auth-check input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--accent);
+  margin: 0;
+}
+.auth-link {
+  border: none;
+  background: none;
+  padding: 0;
+  font: inherit;
+  color: var(--accent);
+  cursor: pointer;
+}
+.auth-link:hover {
+  text-decoration: underline;
+}
+.auth-primary {
+  height: 44px;
+  border-radius: 9px;
+  font: 600 15px var(--sans);
+  letter-spacing: 0;
+  text-transform: none;
+  justify-content: center;
+}
+.auth-secondary {
+  height: 44px;
+  border-radius: 9px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font: 500 14px var(--sans);
+  text-transform: none;
+  letter-spacing: 0;
+}
+.auth-or {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.auth-or::before,
+.auth-or::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--line);
+}
+.auth-hint,
+.auth-foot {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--muted);
+  text-align: center;
+  line-height: 1.5;
+}
+.auth-step {
+  text-align: center;
+}
+.auth-step h3 {
+  margin: 0 0 4px;
+  font-size: 17px;
+}
+.auth-step p {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.auth-who {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  font-size: 13px;
+  word-break: break-all;
+}
+.auth-who small {
+  display: block;
+  color: var(--muted);
+}
+.auth-avatar {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--line-strong);
+  font-size: 12px;
+  font-weight: 600;
+}
+.code-boxes {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 8px;
+}
+.code-box {
+  height: 52px;
+  border: 1px solid var(--line-strong);
+  border-radius: 9px;
+  background: var(--bg);
+  display: grid;
+  place-items: center;
+  font: 600 22px var(--sans);
+}
+.code-boxes:focus-within .code-box.active {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.18);
+}
+/* The real input lies over the boxes, invisible: typing, pasting and one-time-code autofill all work. */
+.code-boxes .code-input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  border: none;
+  font-size: 16px;
+  cursor: text;
+}
+.modal-backdrop.modal-full.auth-backdrop {
+  padding: 24px 16px;
+}
+.auth-card.account-page {
+  max-width: 400px;
+}

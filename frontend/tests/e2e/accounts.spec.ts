@@ -201,11 +201,11 @@ test('links back from e-mail and single sign-on open the right form and leave th
   await expect(page.locator('#signin-email')).toBeVisible();
 
   await page.goto('/?signin_error=That%20sign-in%20took%20too%20long');
-  await expect(page.locator('.modal .notice')).toContainText('That sign-in took too long');
+  await expect(page.locator('[role=dialog] .notice')).toContainText('That sign-in took too long');
   expect(page.url()).not.toContain('signin_error');
   // A confirmation link that is no longer valid says so.
   await page.goto('/?verify=expired-token');
-  await expect(page.locator('.modal .notice')).toContainText('not valid any more');
+  await expect(page.locator('[role=dialog] .notice')).toContainText('not valid any more');
   expect(errors).toEqual([]);
 });
 
@@ -269,4 +269,42 @@ test('owner controls: site settings reach everyone, About shows the contact; too
   await page.click('#admin-site-save');
   await expect(page.getByText('Site settings saved')).toBeVisible();
   expect(errors).toEqual([]);
+});
+
+test('sign-in card: one switch for sign-in and sign-up, show password, keep me signed in, back to guest', async ({ page }) => {
+  await page.goto('/');
+  await page.click('#gate-signin');
+  const card = page.locator('.auth-card');
+  await expect(card.locator('.brand-title')).toHaveText('TerraX');
+  await expect(page.locator('#account-tab-signin')).toHaveAttribute('aria-selected', 'true');
+  await page.fill('#signin-password', 'secret words');
+  await expect(page.locator('#signin-password')).toHaveAttribute('type', 'password');
+  await card.locator('.pw-toggle').click();
+  await expect(page.locator('#signin-password')).toHaveAttribute('type', 'text');
+  await expect(page.locator('#signin-remember')).toBeChecked();
+  // Create account: the strength guide and the 8-character rule.
+  await page.click('#account-tab-signup');
+  await page.fill('#signup-password', 'short');
+  await expect(card.locator('.auth-rule')).not.toHaveClass(/ok/);
+  await page.fill('#signup-password', 'correct horse battery');
+  await expect(card.locator('.auth-rule')).toHaveClass(/ok/);
+  await expect(card.locator('.pw-meter i.on')).toHaveCount(3);
+  // Not kept signed in: the session cookie ends with the browser.
+  const email = unique('keep');
+  await page.fill('#signup-email', email);
+  await page.click('#signup-submit');
+  await expect(page.locator('.toast', { hasText: 'Account created' })).toBeVisible();
+  await page.click('#operator-name');
+  await page.click('button:has-text("Start session")');
+  await page.click('#account-button');
+  await page.click('#account-tab-account');
+  await page.click('#signout');
+  await page.click('#account-tab-signin');
+  await page.fill('#signin-email', email);
+  await page.fill('#signin-password', 'correct horse battery');
+  await page.uncheck('#signin-remember');
+  await page.click('#signin-submit');
+  await expect(page.locator('.toast', { hasText: `Signed in as ${email}` })).toBeVisible();
+  const session = (await page.context().cookies()).find(c => c.name === 'terrax_session');
+  expect(session?.expires).toBe(-1);
 });

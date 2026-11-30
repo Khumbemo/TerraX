@@ -33,8 +33,9 @@ router = APIRouter(tags=["accounts"])
 PROJECT_MAX_BYTES = 25 * 1024 * 1024
 
 
-def _set_session_cookie(response: Response, request: Request, token: str) -> None:
-    auth.set_cookie(response, request, auth.SESSION_COOKIE, token, settings().session_days * 86400)
+def _set_session_cookie(response: Response, request: Request, token: str, remember: bool = True) -> None:
+    # Not remembered: a browser-session cookie (no expiry), dropped when the browser closes.
+    auth.set_cookie(response, request, auth.SESSION_COOKIE, token, settings().session_days * 86400 if remember else None)
 
 
 def _me(request: Request) -> dict[str, Any]:
@@ -61,11 +62,13 @@ class SignIn(BaseModel):
     password: str = Field(..., max_length=auth.MAX_PASSWORD)
     #: The authenticator app's 6-digit code, or a recovery code, when two-factor sign-in is on.
     code: str | None = Field(None, max_length=32)
+    #: Keep me signed in: a cookie that lasts the session lifetime; otherwise one that ends when the browser closes.
+    remember: bool = True
 
 
-def _signed_in(request: Request, response: Response, user: dict[str, Any], guest_owner: str | None = None) -> dict[str, Any]:
+def _signed_in(request: Request, response: Response, user: dict[str, Any], guest_owner: str | None = None, remember: bool = True) -> dict[str, Any]:
     token = auth.start_session(user["id"], auth.client_ip(request), request.headers.get("user-agent", ""))
-    _set_session_cookie(response, request, token)
+    _set_session_cookie(response, request, token, remember)
     guest = request.cookies.get(auth.GUEST_COOKIE) or ""
     claimed = auth.claim_guest_data(guest, user["id"], guest_owner) if (len(guest) >= 32 or guest_owner) else 0
     request.state.principal = Principal(owner=f"u:{user['id']}", user=user)
@@ -123,7 +126,7 @@ def login(req: SignIn, request: Request, response: Response) -> dict[str, Any]:
             raise HTTPException(401, "The code is not right (or was already used). Use the newest code from your app, or a recovery code.")
     metrics.count("logins")
     audit.record("auth.login", request, actor=user, target=email, detail={"method": "password" + (" + code" if user.get("totp_enabled") else "")})
-    return _signed_in(request, response, user)
+    return _signed_in(request, response, user, remember=req.remember)
 
 
 def _second_factor(user: dict[str, Any], code: str) -> bool:
