@@ -47,7 +47,7 @@ interface AccountContext {
   me: Me | null;
   user: AccountUser | null;
   refresh: () => Promise<void>;
-  signIn: (email: string, password: string, code?: string) => Promise<Me | CodeNeeded>;
+  signIn: (email: string, password: string, code?: string, remember?: boolean) => Promise<Me | CodeNeeded>;
   signUp: (email: string, password: string, name: string) => Promise<Me>;
   signOut: () => Promise<void>;
   dialog: { tab: AccountTab; reason?: string; token?: string } | null;
@@ -100,8 +100,8 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener(SIGNIN_NEEDED, onNeeded);
   }, []);
 
-  const signIn = useCallback(async (email: string, password: string, code?: string) => {
-    const r = await request<Me | CodeNeeded>('/api/auth/login', { method: 'POST', json: { email, password, ...(code ? { code } : {}) } });
+  const signIn = useCallback(async (email: string, password: string, code?: string, remember = true) => {
+    const r = await request<Me | CodeNeeded>('/api/auth/login', { method: 'POST', json: { email, password, remember, ...(code ? { code } : {}) } });
     if (!('twoFactor' in r)) setMe(r);
     return r;
   }, []);

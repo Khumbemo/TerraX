@@ -324,8 +324,9 @@ def secure_cookies(request: Request) -> bool:
     return is_https(request) if v == "auto" else v in ("1", "true", "yes", "on")
 
 
-def set_cookie(response: Response, request: Request, name: str, value: str, max_age: int) -> None:
-    """An HttpOnly cookie for the whole site (max_age 0 clears it, with the same attributes so browsers match it)."""
+def set_cookie(response: Response, request: Request, name: str, value: str, max_age: int | None) -> None:
+    """An HttpOnly cookie for the whole site (max_age 0 clears it, with the same attributes so browsers match it; None
+    makes a browser-session cookie)."""
     embedded = settings().cookie_samesite == "none"
     response.set_cookie(name, value, max_age=max_age, httponly=True, samesite="none" if embedded else "lax", secure=secure_cookies(request), path="/")
     if embedded:

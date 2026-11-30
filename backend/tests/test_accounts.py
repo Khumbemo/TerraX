@@ -489,3 +489,16 @@ def test_rate_limit_counters_are_shared_through_the_database(monkeypatch):
     monkeypatch.setenv("TERRAX_RATE_LIMIT_STORE", "memory")
     ratelimit.check("jobs", key)  # this process alone has seen none of them
     ratelimit.reset()
+
+
+def test_keep_me_signed_in_sets_a_lasting_or_a_browser_session_cookie(app):
+    c = new_client(app)
+    email = uniq("keep")
+    signup(c, email)
+    c.post("/api/auth/logout")
+    cookie = lambda r: next(h for h in r.headers.get_list("set-cookie") if h.startswith("terrax_session="))
+    r = c.post("/api/auth/login", json={"email": email, "password": "correct horse battery"})
+    assert r.status_code == 200 and "Max-Age=" in cookie(r)
+    r = c.post("/api/auth/login", json={"email": email, "password": "correct horse battery", "remember": False})
+    assert r.status_code == 200 and "max-age" not in cookie(r).lower() and "expires" not in cookie(r).lower()
+    assert c.get("/api/auth/me").json()["user"]["email"] == email
