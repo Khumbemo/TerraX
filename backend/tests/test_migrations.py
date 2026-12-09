@@ -75,3 +75,19 @@ def test_manage_migrate(cmd, capsys):
 
     assert manage.main(["migrate", cmd]) == 0
     assert "0004" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("given", ["postgres://u:p@db.example.org:5432/terrax?sslmode=require", "postgresql://u:p@db.example.org:5432/terrax?sslmode=require",
+                                   " postgresql+psycopg://u:p@db.example.org:5432/terrax?sslmode=require\n"])
+def test_database_url_as_hosts_give_it_uses_psycopg_3(monkeypatch, given):
+    from terrax.config import settings
+
+    monkeypatch.setenv("DATABASE_URL", given)
+    assert settings().database_url == "postgresql+psycopg://u:p@db.example.org:5432/terrax?sslmode=require"
+
+
+def test_sqlite_database_url_is_unchanged(monkeypatch, tmp_path):
+    from terrax.config import settings
+
+    monkeypatch.setenv("DATABASE_URL", f"sqlite:///{tmp_path / 'x.db'}")
+    assert settings().database_url == f"sqlite:///{tmp_path / 'x.db'}"

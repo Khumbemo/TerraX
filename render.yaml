@@ -38,8 +38,8 @@ services:
       - key: TERRAX_ADMIN_PASSWORD
         sync: false
       # The free plan's disk is wiped on every deploy and restart, and with it the built-in SQLite database (accounts,
-      # history, projects). For accounts that last, point this at PostgreSQL, e.g. a Render PostgreSQL instance's
-      # internal URL written as postgresql+psycopg://USER:PASSWORD@HOST/DB.
+      # history, projects). For accounts that last, point this at PostgreSQL: paste the connection URL as the host gives it
+      # (postgres://… or postgresql://…, e.g. from Neon or a Render PostgreSQL instance); TerraX reads it with psycopg 3.
       - key: DATABASE_URL
         sync: false
       # Optional, instead of (or as well as) PostgreSQL: an S3-compatible bucket (Cloudflare R2 and Backblaze B2 have free
