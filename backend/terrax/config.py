@@ -14,6 +14,16 @@ def _bool(name: str, default: bool) -> bool:
     return default if v is None else v.strip().lower() in {"1", "true", "yes", "on"}
 
 
+def _database_url() -> str:
+    """DATABASE_URL, with the postgres:// and postgresql:// forms that hosts (Render, Neon, Supabase…) give out pointed at
+    the psycopg 3 driver TerraX installs; SQLAlchemy reads the first as an unknown dialect and the second as psycopg2."""
+    url = os.environ.get("DATABASE_URL", "").strip()
+    for prefix in ("postgres://", "postgresql://"):
+        if url.startswith(prefix):
+            return "postgresql+psycopg://" + url[len(prefix) :]
+    return url
+
+
 @dataclass(frozen=True)
 class Settings:
     #: Where uploads, job folders and results live. Shared by the API and the workers.
@@ -100,7 +110,7 @@ class Settings:
 
     # ── Accounts, access and limits ──
     #: SQLAlchemy URL of the database; empty uses SQLite in the storage folder (storage/terrax.db).
-    database_url: str = field(default_factory=lambda: os.environ.get("DATABASE_URL", ""))
+    database_url: str = field(default_factory=_database_url)
     #: "off" (no accounts: each browser only sees its own uploads and jobs), "optional" (guests as with "off", or sign in
     #: to keep history and projects) or "required" (sign in for everything; use this on a public server).
     auth_mode: str = field(default_factory=lambda: os.environ.get("TERRAX_AUTH", "optional").strip().lower())
