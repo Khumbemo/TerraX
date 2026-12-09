@@ -13,6 +13,7 @@ from dataclasses import dataclass
 import numpy as np
 from sklearn.cluster import KMeans
 
+from .indices import LANDSAT_C2_L2, LANDSAT_NOTE, looks_landsat_c2
 from .rio import QA_KINDS, Raster, qa_masked
 from .stats import fmt
 from .tiles import Strip, StripPlan
@@ -127,15 +128,16 @@ def _strip_reader(raster: Raster, bands: list[int], qa: dict | None, radar: Rada
     return read
 
 
-def _tally(raw: np.ndarray, valid: np.ndarray, X: np.ndarray, st: Strip, k: int, ri: int, ni: int) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
-    """Per-class pixel count, ground area, band sums and NDVI sum and count for one strip (raw: 0-based class per valid cell)."""
+def _tally(raw: np.ndarray, valid: np.ndarray, X: np.ndarray, st: Strip, k: int, ri: int, ni: int, offset: float = 0.0) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """Per-class pixel count, ground area, band sums and NDVI sum and count for one strip (raw: 0-based class per valid cell;
+    `offset`: added to the red and NIR values, in their own units, before NDVI)."""
     w = valid.size // (st.r1 - st.r0)
     d = X.shape[1]
     m2 = np.bincount(raw, weights=st.area[np.flatnonzero(valid) // w], minlength=k) if st.area is not None else np.zeros(k)
     sums = np.stack([np.bincount(raw, weights=X[:, a], minlength=k) for a in range(d)], axis=1)
     nd_s, nd_c = np.zeros(k), np.zeros(k)
     if ri >= 0 and ni >= 0:
-        r, nr = X[:, ri], X[:, ni]
+        r, nr = X[:, ri] + offset, X[:, ni] + offset
         ok = (r + nr) != 0
         nd = np.where(ok, (nr - r) / np.where(ok, nr + r, 1), 0)
         nd_s = np.bincount(raw[ok], weights=nd[ok], minlength=k).astype(float)
@@ -154,10 +156,15 @@ def _sum_tallies(parts, k: int, d: int) -> tuple[np.ndarray, np.ndarray, np.ndar
     return px, m2, sums, nd_s, nd_c
 
 
-def _roles(bands: list[int], roles: dict) -> tuple[int, int]:
+def _roles(raster: Raster, bands: list[int], roles: dict) -> tuple[int, int, float]:
+    """Columns of the red and NIR bands, and the offset in DN that turns Landsat Collection 2 Level-2 values into
+    reflectance ÷ scale (NDVI ignores a common scale, not an offset)."""
     ri = bands.index(roles["red"]) if roles.get("red") is not None and roles["red"] in bands else -1
     ni = bands.index(roles["nir"]) if roles.get("nir") is not None and roles["nir"] in bands else -1
-    return ri, ni
+    offset = 0.0
+    if ri >= 0 and ni >= 0 and looks_landsat_c2(raster.overview([bands[ri], bands[ni]])):
+        offset = LANDSAT_C2_L2[1] / LANDSAT_C2_L2[0]
+    return ri, ni, offset
 
 
 def classify_land_cover(raster: Raster, bands: list[int], k: int, roles: dict, boundary=None, qa: dict | None = None, seed: int = 7, max_training: int = 20_000) -> dict:
@@ -207,7 +214,7 @@ def classify_land_cover(raster: Raster, bands: list[int], k: int, roles: dict, b
     km = KMeans(n_clusters=k, init="k-means++", n_init=1, max_iter=100, random_state=seed, algorithm="lloyd").fit(train)
 
     # Pass 3: classify every strip; class codes are cluster + 1 until they are ranked below.
-    ri, ni = _roles(bands, roles)
+    ri, ni, offset = _roles(raster, bands, roles)
     classes = np.zeros((h, w), dtype=np.uint8)
 
     def predict(st: Strip) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
@@ -216,7 +223,7 @@ def classify_land_cover(raster: Raster, bands: list[int], k: int, roles: dict, b
         c = np.zeros(valid.size, dtype=np.uint8)
         c[valid] = raw + 1
         classes[st.rows] = c.reshape(st.r1 - st.r0, w)
-        return _tally(raw, valid, X, st, k, ri, ni)
+        return _tally(raw, valid, X, st, k, ri, ni, offset)
 
     areas_px, m2, sums, nd_s, nd_c = _sum_tallies(plan.map(predict), k, d)
     ndvi: list[float | None] = [float(nd_s[j] / nd_c[j]) if (ri >= 0 and ni >= 0 and nd_c[j]) else None for j in range(k)]
@@ -247,6 +254,8 @@ def classify_land_cover(raster: Raster, bands: list[int], k: int, roles: dict, b
     ]
     if geo:
         notes.append(geo.note)
+    if offset:
+        notes.append("Class NDVI: " + LANDSAT_NOTE)
     if raster.resample_factor > 1:
         notes.append(f"Classified on a resampled grid (each cell = {fmt(raster.resample_factor, 3)} original pixels).")
     return {"filename": raster.meta.filename, "bands": bands, "k": k, "width": w, "height": h, "classes": classes, "stats": stats,
@@ -358,7 +367,7 @@ def classify_supervised(raster: Raster, bands: list[int], training: dict, roles:
     rf.n_jobs = 1  # strips already run in parallel threads (tree traversal releases the GIL)
 
     # Pass 2: classify every strip.
-    ri, ni = _roles(bands, roles)
+    ri, ni, offset = _roles(raster, bands, roles)
     k = len(labels)
     classes = np.zeros((h, w), dtype=np.uint8)
 
@@ -370,7 +379,7 @@ def classify_supervised(raster: Raster, bands: list[int], training: dict, roles:
         c = np.zeros(valid.size, dtype=np.uint8)
         c[valid] = raw + 1
         classes[st.rows] = c.reshape(st.r1 - st.r0, w)
-        return _tally(raw, valid, Xs, st, k, ri, ni)
+        return _tally(raw, valid, Xs, st, k, ri, ni, offset)
 
     px, m2, sums, nd_s, nd_c = _sum_tallies(plan.map(predict), k, d)
     n = float(px.sum()) or 1.0
@@ -398,6 +407,8 @@ def classify_supervised(raster: Raster, bands: list[int], training: dict, roles:
         notes.append(f"No cross-validation: {', '.join(few)} {'has' if len(few) == 1 else 'have'} only one training shape. Draw at least two per class, apart from each other.")
     if geo:
         notes.append(geo.note)
+    if offset:
+        notes.append("Class NDVI: " + LANDSAT_NOTE)
     if raster.resample_factor > 1:
         notes.append(f"Classified on a resampled grid (each cell = {fmt(raster.resample_factor, 3)} original pixels).")
     return {"filename": raster.meta.filename, "bands": bands, "k": k, "width": w, "height": h, "classes": classes, "stats": stats, "labels": labels,
