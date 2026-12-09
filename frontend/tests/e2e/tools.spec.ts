@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { geotiffU16 } from '../fixtures/geotiff-builder';
 import { backToTools, chat, mapState, openTool, shapefileZip, start } from './helpers';
 
 test('tool hub lists every tool', async ({ page }) => {
@@ -128,6 +129,33 @@ test('satellite: indices and composites', async ({ page }) => {
   await page.selectOption('#raster-index', 'evi');
   await page.click('button:has-text("Compute EVI")');
   await expect(page.locator('.hint-list').last()).toContainText('10,000');
+  expect(errors).toEqual([]);
+});
+
+test('satellite: raw Landsat band files are converted to reflectance and stacked', async ({ page }) => {
+  const errors = await start(page);
+  await openTool(page, 'Satellite imagery');
+  await page.click('summary:has-text("Open a raw Sentinel-2 or Landsat download")');
+  await expect(page.locator('.live-panel').last()).toContainText('Search Sentinel-2 or Landsat scenes');
+  // Landsat 9 Collection 2 Level-2: DN = (reflectance + 0.2) / 0.0000275; the first row is fill (DN 0, QA_PIXEL 1).
+  // Red 0.05 and NIR 0.30 give NDVI 0.25 / 0.35 = 0.7143; on the raw numbers it would be 0.333.
+  const pid = 'LC09_L2SP_137042_20240110_20240111_02_T1';
+  const grid = (v: number, fill = 0) => Array.from({ length: 20 }, (_, r) => Array.from({ length: 20 }, () => (r === 0 ? fill : v)));
+  const dn = (rho: number) => Math.round((rho + 0.2) / 0.0000275);
+  const at = { epsg: 32646, left: 600000, top: 2850000, res: 30 };
+  const files = [
+    ...Object.entries({ B2: 0.03, B3: 0.06, B4: 0.05, B5: 0.3 }).map(([b, rho]) => ({ name: `${pid}_SR_${b}.TIF`, mimeType: 'image/tiff', buffer: geotiffU16(grid(dn(rho)), at) })),
+    { name: `${pid}_QA_PIXEL.TIF`, mimeType: 'image/tiff', buffer: geotiffU16(grid(21824, 1), at) },
+  ];
+  await page.setInputFiles('#raw-product-file', files);
+  await expect(page.locator('.toast')).toContainText(`Loaded ${pid}.tif`);
+  const stats = page.locator('.core-analysis-module');
+  await expect(stats.locator('dt:has-text("Mean ± SD") + dd')).toHaveText('0.7143 ± 0');
+  await expect(stats).toContainText('380 of 400');
+  await expect(stats.locator('.hint-list')).toContainText('USGS Landsat Collection 2 Level-2 scale factor');
+  // Files that are not a product are refused with what to upload.
+  await page.setInputFiles('#raw-product-file', { name: 'notes.tif', mimeType: 'image/tiff', buffer: geotiffU16(grid(5), at) });
+  await expect(page.locator('.toast').last()).toContainText('No Sentinel-2 L2A or Landsat');
   expect(errors).toEqual([]);
 });
 

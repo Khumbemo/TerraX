@@ -6,7 +6,7 @@ import { formatBytes } from '../../lib/report';
 import { useToast } from '../../lib/toast';
 import { useJob } from '../../lib/useJob';
 import type { ToolId, ToolOutput } from '../../lib/tools/registry';
-import type { BandMap, RasterMode } from '../../lib/types';
+import type { BandMap, QaMaskRef, RasterMode } from '../../lib/types';
 import type { Boundary } from '../../lib/zonal';
 import type { MetricAnalysis } from '../CoreAnalysisDashboard';
 import FileDrop from '../FileDrop';
@@ -20,6 +20,7 @@ const RasterPanel = lazyRetry(() => import('../RasterPanel'));
 const StackPanel = lazyRetry(() => import('../StackPanel'));
 const LiveDataPanel = lazyRetry(() => import('../LiveDataPanel'));
 const SentinelSearchPanel = lazyRetry(() => import('../SentinelSearchPanel'));
+const RawProductPanel = lazyRetry(() => import('../RawProductPanel'));
 
 interface Props {
   variant: Extract<ToolId, 'weather' | 'satellite'>;
@@ -133,6 +134,10 @@ export default function DataTool({ variant, onOutput, boundary, target, openFetc
     if (await openRaster(f, { mode: 'index', index: 'ndvi', bands, ...(qa ? { qa } : {}) }, notes)) notify(`Loaded ${f.name}.`, 'success');
   };
 
+  const loadStacked = async (f: StoredFile<RasterMeta>, notes: string[], bands: BandMap, qa: QaMaskRef | null) => {
+    if (await openRaster(f, { mode: 'index', index: 'ndvi', bands, ...(qa ? { qa } : {}) }, notes)) notify(`Loaded ${f.name}.`, 'success');
+  };
+
   const changeView = (mode: RasterMode, clearOnError = false) => {
     if (loaded?.kind === 'raster') openRaster(loaded.file, mode, loaded.notes, clearOnError);
   };
@@ -229,6 +234,7 @@ export default function DataTool({ variant, onOutput, boundary, target, openFetc
       {variant === 'satellite' && (
         <Suspense fallback={<div className="loading-block">Loading…</div>}>
           <SentinelSearchPanel target={target} boundary={boundary} onRaster={loadLiveRaster} defaultOpen={openFetch} />
+          <RawProductPanel onRaster={loadStacked} />
           <StackPanel onOutput={onOutput} boundary={boundary} />
         </Suspense>
       )}
