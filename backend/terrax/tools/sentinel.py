@@ -1,4 +1,5 @@
-"""Sentinel-2 L2A windows from Earth Search, and Sentinel-1 RTC and Landsat Collection 2 Level-2 windows from the Planetary Computer, stored as new GeoTIFF uploads."""
+"""Sentinel-2 L2A windows from Earth Search, Sentinel-1 RTC and Landsat Collection 2 Level-2 windows from the Planetary Computer, and raw
+Sentinel-2 or Landsat downloads stacked, stored as new GeoTIFF uploads."""
 
 from __future__ import annotations
 
@@ -137,3 +138,25 @@ def run_landsat_composite(ctx: ToolContext, inputs: dict, params: dict) -> dict:
         ctx.progress(0.9, "Storing the composite")
         f = storage.save_file(out.name, out, owner=ctx.owner)
     return {"file": f.public(), "notes": info["notes"], "composite": {k: v for k, v in info.items() if k != "notes"}}
+
+
+@tool("bandstack")
+def run_bandstack(ctx: ToolContext, inputs: dict, params: dict) -> dict:
+    """A raw Sentinel-2 L2A or Landsat Collection 2 Level-2 download (archive or band files) stacked as one reflectance GeoTIFF upload."""
+    from ..processing.bandstack import StackError, build, members, plan
+
+    ids = inputs.get("files") or []
+    if not ids:
+        raise ToolError("Add the downloaded product (.zip or .tar) or its band files.")
+    stored = [ctx.file(str(i)) for i in ids]
+    ctx.progress(0.05, "Finding the bands")
+    try:
+        p = plan(members([(f.name, f.path) for f in stored]))
+        with tempfile.TemporaryDirectory(dir=storage.root()) as tmp:
+            out = Path(tmp) / f"{storage.safe_name(p.label)}.tif"
+            info = build(p, out, lambda frac: ctx.progress(0.1 + 0.8 * frac, "Converting to reflectance"))
+            ctx.progress(0.92, "Storing the image")
+            f = storage.save_file(out.name, out, owner=ctx.owner)
+    except StackError as e:
+        raise ToolError(str(e)) from None
+    return {"file": f.public(), "notes": info["notes"], "bands": info["bands"], "qa": info["qa"]}
