@@ -10,7 +10,7 @@ import numpy as np
 
 from ..processing import water as wp
 from ..processing import waterbodies as wb
-from ..processing.indices import LANDSAT_C2_L2, LANDSAT_NOTE, guess_band_map, looks_landsat_c2
+from ..processing.indices import guess_band_map
 from ..processing.patches import label_patches, patch_areas, patches_to_geojson
 from ..processing.radar import PLAUSIBLE_MEDIAN_DB, detect_scale, lee_filter, median_db, to_linear
 from ..processing.rio import Raster, apply_qa, ground_geometry, same_grid
@@ -44,11 +44,7 @@ def _optical(r: Raster, params: dict, notes: list[str]) -> tuple[np.ndarray, str
     if qa and isinstance(qa, dict) and qa.get("kind") in ("scl", "landsat"):
         _, note = apply_qa(r, grids, qa)
         notes.append(f"{r.meta.filename}: {note}")
-    arrays = [g.data for g in grids]
-    if looks_landsat_c2(arrays):
-        arrays = [a * LANDSAT_C2_L2[0] + LANDSAT_C2_L2[1] for a in arrays]
-        notes.append(f"{r.meta.filename}: {LANDSAT_NOTE}")
-    v, name = wp.water_index(dict(zip(use, arrays, strict=True)))
+    v, name = wp.water_index({k: g.data for k, g in zip(use, grids, strict=True)})
     return v, name
 
 
@@ -157,8 +153,6 @@ def _quality(r: Raster, params: dict, water: np.ndarray, notes: list[str]) -> di
         raise ToolError(f"{r.meta.filename} has {r.meta.bands} bands; choose band numbers between 1 and {r.meta.bands}.")
     use = [k for k in ("green", "red", "rededge") if k in roles]
     grids = dict(zip(use, (g.data for g in r.read_bands([roles[k] for k in use])), strict=True))
-    if looks_landsat_c2(list(grids.values())):  # the optical step already said so
-        grids = {k: a * LANDSAT_C2_L2[0] + LANDSAT_C2_L2[1] for k, a in grids.items()}
     core = wb.interior(water)
     out = {"ndti": np.where(core, wb.normalised_difference(grids["red"], grids["green"]), np.nan)}
     if "rededge" in grids:
