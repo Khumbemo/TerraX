@@ -17,6 +17,7 @@ import { ForestMapSettings, NDVI_FOREST, forestMapRequest, type ForestMapInputs 
 import { EmissionSettings, EmissionsResult, NO_EMISSIONS, emissionRequest, type Emissions, type EmissionInputs } from './EmissionsPanel';
 import MapValidation, { type AccuracyResult } from './MapValidation';
 import MonitorPanel from './MonitorPanel';
+import ForestBreakdown, { type ChangeHistogram, type PatchRow } from './ForestBreakdown';
 
 interface Props {
   onOutput: (out: ToolOutput | null) => void;
@@ -51,9 +52,14 @@ interface ForestResult {
   patches: { count: number; largest: AreaUnit; mmuHa: number; removedPatches: number } | null;
   /** How much of the area (the boundary, or the whole image) had data on each date and on both (NDVI change). */
   coverage?: { area: AreaUnit; both: AreaUnit; share: { before: number; after: number; both: number }; warning?: string };
+  lossThreshold?: number;
+  histogram?: ChangeHistogram;
+  /** The largest loss or burned patches (all of them are in the CSV download). */
+  patchTable?: PatchRow[];
   notes: string[];
 }
 
+const perPixelHa = (a?: AreaUnit | null) => (a && a.ha !== null && a.pixels ? a.ha / a.pixels : null);
 const pct = (v: number) => `${(v * 100).toFixed(1)} %`;
 
 function CoverageStat({ c, area }: { c: NonNullable<ForestResult['coverage']>; area: string }) {
@@ -377,6 +383,16 @@ export default function ForestLossTool({ onOutput, boundary }: Props) {
               </ResponsiveContainer>
             </div>
           )}
+
+          <ForestBreakdown
+            mode={result.mode}
+            histogram={result.histogram}
+            lossThreshold={result.lossThreshold}
+            pixelHa={perPixelHa(result.mode === 'burn' ? result.coverage?.both : result.forestBefore)}
+            patches={result.patchTable}
+            patchCount={result.patches?.count}
+            formatHa={ha => areaHa(ha, units)}
+          />
 
           <Notes items={result.notes} />
 

@@ -238,6 +238,33 @@ def test_dnbr_reports_how_much_of_the_area_had_data(tmp_path):
     assert "| With data on the pre-fire / post-fire image | 100.0 % / 75.0 % |" in forest.forest_markdown(r, ["pre", "post"])
 
 
+def test_patch_table_and_change_histogram(tmp_path):
+    before, after = np.full((20, 20), 0.8), np.full((20, 20), 0.8)
+    after[2:10, 2:10] = 0.8 - 0.625  # 64 px, ΔNDVI −0.625 (mid-bin, so float32 rounding cannot move it across an edge)
+    after[15, 15] = after[16, 16] = 0.8 - 0.525  # diagonal pair: one patch, ΔNDVI −0.525
+    rb = tif(tmp_path, "b.tif", [before])
+    r = forest.analyze_ndvi_change(rb, {}, tif(tmp_path, "a.tif", [after]), {}, 0.5, -0.2)
+    h = r["histogram"]
+    assert h["edges"][0] == -1.0 and h["edges"][-1] == 1.0 and len(h["counts"]) == 40 and sum(h["counts"]) == 400  # every starting-forest pixel
+    assert h["counts"][7] == 64 and h["counts"][9] == 2 and h["counts"][20] == 334  # [−0.65, −0.6), [−0.55, −0.5), [0, 0.05)
+    table = forest.patch_table(r, rb)
+    assert [(row["patch"], row["ha"]) for row in table] == [(1, approx(64 * 0.09)), (2, approx(2 * 0.09))]
+    assert table[0]["meanDelta"] == approx(-0.625, abs=1e-6) and table[1]["meanDelta"] == approx(-0.525, abs=1e-6)
+    lon, lat = UTM46.transform(603000 + 6 * 30, 2846000 - 6 * 30)  # the block's centre: 6 pixels in from the corner
+    assert table[0]["lon"] == approx(lon, abs=1e-6) and table[0]["lat"] == approx(lat, abs=1e-6)
+    assert forest.patch_csv(table).splitlines()[0] == "patch,lat,lon,ha,meanDelta"
+    mmu = forest.analyze_ndvi_change(rb, {}, tif(tmp_path, "a2.tif", [after]), {}, 0.5, -0.2, None, 0.5)
+    assert [row["patch"] for row in forest.patch_table(mmu, rb)] == [1]  # the 0.18 ha pair is below the 0.5 ha unit
+    ly = np.zeros((20, 20))
+    ly[2:10, 2:10] = 5
+    ly[2:5, 2:10] = 19  # 24 of the block's 64 cells lost in 2019: 2005 is still the main year
+    hr = forest.analyze_hansen(tif(tmp_path, "ly.tif", [ly]), None, 30)
+    assert [(row["mainYear"], row["ha"]) for row in forest.patch_table(hr, rb)] == [(2005, approx(64 * 0.09))]
+    br = forest.analyze_burn(tif(tmp_path, "pre.tif", [np.full((20, 20), 0.6)]), {}, tif(tmp_path, "post.tif", [np.where(before > 0, 0.6, 0) - np.pad(np.full((4, 4), 0.5), ((1, 15), (1, 15)))]), {})
+    assert br["histogram"]["what"] == "dNBR" and br["histogram"]["counts"][30] == 16  # dNBR 0.5 is in [0.5, 0.55)
+    assert [(row["ha"], row["meanDnbr"]) for row in forest.patch_table(br, rb)] == [(approx(16 * 0.09), approx(0.5, abs=1e-6))]
+
+
 def test_minimum_mapping_unit_and_loss_polygons(tmp_path):
     before, after = np.full((20, 20), 0.8), np.full((20, 20), 0.8)
     after[2:10, 2:10] = 0.2  # 64 px = 5.76 ha
