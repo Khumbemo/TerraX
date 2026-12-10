@@ -49,8 +49,12 @@ interface ForestResult {
   totalLoss: AreaUnit;
   byYear: { year: number; area: AreaUnit }[];
   patches: { count: number; largest: AreaUnit; mmuHa: number; removedPatches: number } | null;
+  /** How much of the area (the boundary, or the whole image) had data on each date and on both (NDVI change). */
+  coverage?: { area: AreaUnit; both: AreaUnit; share: { before: number; after: number; both: number }; warning?: string };
   notes: string[];
 }
+
+const pct = (v: number) => `${(v * 100).toFixed(1)} %`;
 
 interface ForestJob {
   name: string;
@@ -298,6 +302,11 @@ export default function ForestLossTool({ onOutput, boundary }: Props) {
 
       {result && out && (
         <div className="result-block">
+          {result.coverage?.warning && (
+            <p className="notice" id="forest-coverage-warning" role="status">
+              {result.coverage.warning}
+            </p>
+          )}
           <div className="stat-grid">
             {result.mode === 'ndvi' ? (
               <>
@@ -305,6 +314,13 @@ export default function ForestLossTool({ onOutput, boundary }: Props) {
                 <Stat label="Forest loss" value={formatArea(result.loss)} tone="bad" />
                 <Stat label="Share of forest lost" value={result.forestBefore.pixels ? `${((result.loss.pixels / result.forestBefore.pixels) * 100).toFixed(2)} %` : '—'} tone="bad" />
                 <Stat label="Vegetation gain" value={formatArea(result.gain)} tone="good" />
+                {result.coverage && (
+                  <Stat
+                    label="Area with data on both dates"
+                    value={`${pct(result.coverage.share.both)} of ${formatArea(result.coverage.area)}`}
+                    tone={result.coverage.warning ? 'bad' : undefined}
+                  />
+                )}
               </>
             ) : result.mode === 'burn' ? (
               <>

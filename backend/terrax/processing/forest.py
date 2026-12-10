@@ -15,7 +15,7 @@ loss/burn patches are exported as polygons.
 from __future__ import annotations
 
 from datetime import UTC, datetime
-from typing import TypedDict
+from typing import Any, TypedDict
 
 import numpy as np
 
@@ -132,6 +132,43 @@ def _clip_rows(st: Strip, *arrays: np.ndarray | None) -> int:
     return int(st.inside.sum())
 
 
+#: Below this share of the area with clear data on both dates, the result says plainly that it covers only part of the area.
+COVERAGE_WARN = 0.9
+
+
+def _tally(st: Strip, b: np.ndarray, a: np.ndarray) -> np.ndarray:
+    """Cells and m² of the strip's area, and of it with data on the earlier image, the later one and both: a (4, 2) array."""
+    area = np.ones(b.shape, dtype=bool) if st.inside is None else st.inside
+    fb, fa = np.isfinite(b) & area, np.isfinite(a) & area
+    out = np.zeros((4, 2))
+    for i, m in enumerate((area, fb, fa, fb & fa)):
+        out[i, 0] = m.sum()
+        out[i, 1] = (m.sum(axis=1) * st.area).sum() if st.area is not None else np.nan
+    return out
+
+
+def _coverage(tallies: list[np.ndarray], notes: list[str], clipped: bool) -> dict:
+    """The area compared and how much of it had data; a note (first, when the share is low) for the report."""
+    s = np.sum(tallies, axis=0)
+    unit = lambda i: {"pixels": int(s[i, 0]), "ha": None if np.isnan(s[i, 1]) else float(s[i, 1]) / 10_000}
+    cov: dict[str, Any] = {"area": unit(0), "before": unit(1), "after": unit(2), "both": unit(3)}
+    n = s[0, 0]
+    share = {k: (float(s[i, 0] / n) if n else 0.0) for i, k in ((1, "before"), (2, "after"), (3, "both"))}
+    cov["share"] = share
+    where = "inside the boundary" if clipped else "of the image"
+    pct = lambda v: f"{v * 100:.1f} %"
+    text = (f"{pct(share['both'])} {where} had data on both dates (earlier image {pct(share['before'])}, later image {pct(share['after'])}); "
+            "forest, loss and gain are measured only there.")
+    if share["both"] < COVERAGE_WARN:
+        cov["warning"] = (f"Only {text} The rest has no data on one or both images: clouds or cloud shadow masked out, or pixels outside the exported "
+                          "region (for example around a clipped polygon). Use dates with fewer clouds, a longer period for the composite, or a boundary "
+                          "that matches the exported area.")
+        notes.insert(0, cov["warning"])
+    else:
+        notes.insert(1 if clipped else 0, text[0].upper() + text[1:])  # after the boundary note
+    return cov
+
+
 def _finish(plan: StripPlan, notes: list[str], inside: int) -> None:
     plan.check_overlap(inside)
     if plan.boundary:
@@ -160,7 +197,7 @@ def analyze_ndvi_change(before: Raster, before_bands: dict, after: Raster, after
     plan = StripPlan(before, boundary)
     classes = np.zeros((plan.height, plan.width), dtype=np.uint8)
 
-    def work(st: Strip) -> tuple[int, float, int, tuple[int, int], tuple[int, int]]:
+    def work(st: Strip) -> tuple[int, float, int, tuple[int, int], tuple[int, int], np.ndarray]:
         b, a = vb.rows(st.r0, st.r1), va.rows(st.r0, st.r1)
         rb, ra = _out_of_range(b), _out_of_range(a)
         inside = _clip_rows(st, b, a)
@@ -178,7 +215,7 @@ def analyze_ndvi_change(before: Raster, before_bands: dict, after: Raster, after
         c[gain] = 4
         c[valid & ~forest & ~gain] = 3
         classes[st.rows] = c
-        return int(valid.sum()), float(d[valid].sum()), inside, rb, ra
+        return int(valid.sum()), float(d[valid].sum()), inside, rb, ra, _tally(st, b, a)
 
     parts = plan.map(work)
     _range_error([p[3] for p in parts], before.meta.filename, "NDVI", "For multi-band imagery, assign the red and NIR bands.")
@@ -198,9 +235,10 @@ def analyze_ndvi_change(before: Raster, before_bands: dict, after: Raster, after
                  f"Loss is a drop in NDVI of {abs(loss_thr):g} or more (ΔNDVI ≤ {loss_thr:g}) on that forest; gain is a rise of at least {abs(loss_thr):g} on non-forest. "
                  "Seasonal leaf fall, clouds, haze or different sensors can look like loss, so compare images from the same season."]
     _finish(plan, notes, sum(p[2] for p in parts))
+    coverage = _coverage([p[5] for p in parts], notes, boundary is not None)
     patches = _patch_step("ndvi", classes, plan, 1, mmu_ha, notes)
     t = _Totals(plan, classes)
-    return {"mode": "ndvi", "forestThreshold": forest_thr if baseline is None else None, "forestRule": rule, "lossThreshold": loss_thr, "forestBefore": t.unit(1, 2), "loss": t.unit(2),
+    return {"mode": "ndvi", "coverage": coverage, "forestThreshold": forest_thr if baseline is None else None, "forestRule": rule, "lossThreshold": loss_thr, "forestBefore": t.unit(1, 2), "loss": t.unit(2),
             "gain": t.unit(4), "validPixels": n_valid, "meanDelta": sum_d / n_valid if n_valid else None,
             "classes": classes, "width": plan.width, "height": plan.height, "patches": patches, "notes": notes}
 
@@ -333,6 +371,15 @@ def format_area(a: dict | None) -> str:
     return f"{fmt(a['ha'], 4)} ha"
 
 
+def _coverage_rows(r: dict) -> list[str]:
+    c = r.get("coverage")
+    if not c:
+        return []
+    s = c["share"]
+    return [f"| Area compared | {format_area(c['area'])} |", f"| With data on both dates | {s['both'] * 100:.1f} %: {format_area(c['both'])} |",
+            f"| With data on the earlier / later image | {s['before'] * 100:.1f} % / {s['after'] * 100:.1f} % |"]
+
+
 def forest_markdown(r: dict, names: list[str]) -> str:
     lines = ["## Dataset", "", *[f"- {n}" for n in names], "", "## Results", ""]
     fa = format_area
@@ -341,7 +388,7 @@ def forest_markdown(r: dict, names: list[str]) -> str:
         lines += ["| Measure | Value |", "|---|---|", f"| Forest at start ({r['forestRule']}) | {fa(r['forestBefore'])} |",
                   f"| Forest loss (ΔNDVI ≤ {r['lossThreshold']:g}) | {fa(r['loss'])} |",
                   f"| Loss as share of starting forest | {f'{pct:.2f} %' if pct is not None else '—'} |", f"| Vegetation gain on non-forest | {fa(r['gain'])} |",
-                  f"| Mean ΔNDVI (all valid pixels) | {fmt(r['meanDelta'])} |", f"| Valid pixels compared | {r['validPixels']:,} |", ""]
+                  f"| Mean ΔNDVI (all valid pixels) | {fmt(r['meanDelta'])} |", f"| Valid pixels compared | {r['validPixels']:,} |", *_coverage_rows(r), ""]
     elif r["mode"] == "burn":
         v = r["validPixels"]
         lines += ["| Measure | Value |", "|---|---|", f"| Burned area (dNBR ≥ 0.1) | {fa(r['burned'])} |", f"| Mean dNBR (all valid pixels) | {fmt(r['meanDnbr'])} |",

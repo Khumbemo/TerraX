@@ -118,6 +118,24 @@ def test_ndvi_change_known_clearing(tmp_path):
         forest.analyze_ndvi_change(rb, {}, tif(tmp_path, "c.tif", [np.zeros((10, 10))]), {}, 0.5, -0.2)
 
 
+def test_ndvi_change_reports_how_much_of_the_area_had_data(tmp_path):
+    w, h = 50, 40
+    before, after = np.full((h, w), 0.8), np.full((h, w), 0.8)
+    before[:, :10] = np.nan  # earlier image: 400 px cloud-masked (20 %)
+    after[:, 40:] = np.nan  # later image: another 400 px masked
+    after[:, :5] = np.nan  # … 200 of them already empty on the earlier image
+    r = forest.analyze_ndvi_change(tif(tmp_path, "b.tif", [before]), {}, tif(tmp_path, "a.tif", [after]), {}, 0.5, -0.2)
+    c = r["coverage"]
+    assert c["area"]["pixels"] == w * h and c["area"]["ha"] == approx(w * h * 0.09)
+    assert (c["before"]["pixels"], c["after"]["pixels"], c["both"]["pixels"]) == (1600, 1400, 1200)
+    assert c["share"] == {"before": 0.8, "after": 0.7, "both": 0.6} and c["both"]["pixels"] == r["validPixels"]
+    assert r["notes"][0] == c["warning"] and c["warning"].startswith("Only 60.0 % of the image had data on both dates (earlier image 80.0 %, later image 70.0 %)")
+    md = forest.forest_markdown(r, ["a", "b"])
+    assert "| With data on both dates | 60.0 %: 108 ha (1.08 km²) |" in md and "| With data on the earlier / later image | 80.0 % / 70.0 % |" in md
+    clear = forest.analyze_ndvi_change(tif(tmp_path, "c.tif", [np.full((h, w), 0.8)]), {}, tif(tmp_path, "d.tif", [np.full((h, w), 0.8)]), {}, 0.5, -0.2)
+    assert "warning" not in clear["coverage"] and clear["notes"][0].startswith("100.0 % of the image had data on both dates")
+
+
 def test_hansen_loss_by_year(tmp_path):
     ly = np.zeros((10, 20))
     tc = np.full((10, 20), 80.0)
@@ -194,6 +212,8 @@ def test_boundary_clipping_ndvi_hansen_terrain(tmp_path):
     half = utm_boundary("half", 603000, 603300, 2845400, 2845700)
     r2 = forest.analyze_ndvi_change(rb, {}, ra, {}, 0.5, -0.2, half)
     assert r2["loss"]["pixels"] == 50 and r2["forestBefore"]["pixels"] == 100
+    assert r2["coverage"]["area"]["pixels"] == 100 and r2["coverage"]["share"]["both"] == 1.0  # the boundary, not the whole image, is the area
+    assert r2["notes"][1].startswith("100.0 % inside the boundary had data on both dates")  # after the boundary note
     hr = forest.analyze_hansen(tif(tmp_path, "ly.tif", [np.full((10, 20), 10.0)]), None, 30, utm_boundary("p", 603000, 603150, 2845850, 2846000))
     assert hr["totalLoss"]["pixels"] == 25
     x = np.arange(30)[None, :].repeat(20, 0)
