@@ -3,6 +3,7 @@ import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxi
 import { runJob, type Download, type RasterMeta, type ResultImage, type StoredFile } from '../../lib/api';
 import type { LatLngBounds } from '../../lib/geo';
 import { fmt } from '../../lib/stats';
+import { takeForestHandoffs } from '../../lib/forestHandoff';
 import { useToast } from '../../lib/toast';
 import { usePrefs } from '../../lib/prefs';
 import { areaHa } from '../../lib/units';
@@ -175,6 +176,15 @@ export default function ForestLossTool({ onOutput, boundary }: Props) {
     if (f) setEmis(e => ({ ...e, map: f }));
   };
 
+  // Composites handed over from Satellite imagery: take them once, on opening.
+  useEffect(() => {
+    const handed = takeForestHandoffs();
+    if (!handed.length) return;
+    setMode(handed[0].mode);
+    for (const h of handed) (h.slot === 'a' ? setA : setB)({ file: h.file, bands: h.bands });
+    notify(`From Satellite imagery: ${handed.map(h => h.file.name).join(' and ')}.`, 'success');
+  }, []);
+
   const load = async (file: File, which: 'a' | 'b') => {
     const f = await job.run(which, signal => files.upload(file, signal), fail);
     if (!f) return;
@@ -233,7 +243,6 @@ export default function ForestLossTool({ onOutput, boundary }: Props) {
     if (lastBoundary.current === boundary) return;
     lastBoundary.current = boundary;
     if (result) run();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [boundary]);
 
   const ready = mode === 'hansen' ? Boolean(a) : Boolean(a && b);

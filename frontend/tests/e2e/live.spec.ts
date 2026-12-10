@@ -234,3 +234,61 @@ for k, path in enumerate(${JSON.stringify(paths)}):
   await expect(page.locator('.stat', { hasText: 'VH decrease' })).toContainText(/2[3-7]\.\d+ ha/);
   expect(errors).toEqual([]);
 });
+
+test('satellite → forest loss: two composites go straight into Forest loss, and each can be downloaded', async ({ page }) => {
+  const errors = await start(page);
+  // Two composites as the server writes them (blue, green, red, NIR, clear count): the later one has a 20 × 20 px clearing.
+  const dir = mkdtempSync(join(tmpdir(), 'terrax-handoff-'));
+  const names = ['S2_median_2021-01-05_2021-03-01.tif', 'S2_median_2024-01-05_2024-03-01.tif'];
+  execFileSync('python3', ['-c', `
+import numpy as np, rasterio, sys
+from rasterio.transform import from_origin
+w = 100
+for k, path in enumerate(sys.argv[1:]):
+    red, nir = np.full((w, w), 0.04, np.float32), np.full((w, w), 0.34, np.float32)
+    if k == 1:
+        red[40:60, 40:60], nir[40:60, 40:60] = 0.1, 0.15
+    b = [np.full((w, w), 0.03, np.float32), np.full((w, w), 0.06, np.float32), red, nir, np.full((w, w), 3, np.float32)]
+    with rasterio.open(path, 'w', driver='GTiff', width=w, height=w, count=5, dtype='float32', crs='EPSG:32646', transform=from_origin(609000, 2842000, 10, 10), nodata=float('nan')) as d:
+        for i, a in enumerate(b, 1):
+            d.write(a, i)
+`, ...names.map(n => join(dir, n))]);
+  const files: unknown[] = [];
+  for (const n of names) files.push(await upload(page.request, n, readFileSync(join(dir, n)), 'image/tiff'));
+  const items = ['2024-03-01', '2024-01-05'].map(d => ({ id: `S2B_46RFQ_${d.replace(/-/g, '')}_0_L2A`, datetime: `${d}T04:25:00Z`, cloud: 30, epsg: 32646, assets: {}, processingBaseline: '05.10' }));
+  await page.route('**/api/live/sentinel/search', route => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ items }) }));
+  let made = 0;
+  await page.route('**/api/jobs', async route => {
+    const body = JSON.parse(route.request().postData() ?? '{}');
+    if (route.request().method() !== 'POST' || body.tool !== 'sentinel_composite') return route.fallback();
+    const file = files[made++];
+    await route.fulfill({ status: 202, contentType: 'application/json', body: JSON.stringify({ id: '0'.repeat(32), tool: 'sentinel_composite', state: 'done', progress: 1, message: 'Done', result: { file, notes: [] } }) });
+  });
+  await openTool(page, 'Satellite imagery');
+  await page.locator('summary', { hasText: 'Search Sentinel-2 or Landsat scenes' }).click();
+  await page.click('#s2-search');
+  for (const [i, slot] of (['a', 'b'] as const).entries()) {
+    if (i === 1) {
+      await page.click('#s2-search');
+    }
+    await page.check(`input[aria-label="Combine ${items[0].id}"]`);
+    await page.check(`input[aria-label="Combine ${items[1].id}"]`);
+    await page.click('#s2-composite');
+    await expect(page.locator('.dataset-strip')).toContainText(names[i]);
+    // Sentinel-2 composites have no SWIR2, so only Forest loss (NDVI change) is offered, not burn severity.
+    await expect(page.locator('#handoff-burn-a')).toHaveCount(0);
+    await page.click(`#handoff-ndvi-${slot}`);
+  }
+  const href = (await page.locator('#satellite-download').getAttribute('href'))!;
+  const tif = await page.request.get(href);
+  expect(tif.status()).toBe(200);
+  expect((await tif.body()).length).toBe(readFileSync(join(dir, names[1])).length);
+  await page.click('#handoff-open');
+  await expect(page.locator('.tool-title, h2', { hasText: 'Forest loss' }).first()).toBeVisible();
+  await expect(page.locator('#forest-a').locator('..')).toContainText(names[0]);
+  await page.click('button.btn-primary:has-text("Estimate forest loss")');
+  // 400 px of 10 m: 4 ha lost (NDVI 0.79 → 0.2).
+  await expect(page.locator('.result-block .stat', { hasText: 'Forest loss' }).first()).toContainText('4 ha');
+  await expect(page.locator('.report-card')).toContainText('NDVI from band 4 (NIR) and band 3 (red)');
+  expect(errors).toEqual([]);
+});

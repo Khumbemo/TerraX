@@ -559,7 +559,7 @@ export default function App() {
                       {tool === 'carbon' && <CarbonTool onOutput={setOutput} />}
                       {tool === 'residential' && <ResidentialPlotTool onOutput={setOutput} boundary={boundary} onBoundary={setBoundary} />}
                       {tool === 'survey' && <SurveyTool onOutput={setOutput} boundary={boundary} onBoundary={setBoundary} drawPoints={drawPts} onDraw={setDrawPts} />}
-                      {(tool === 'weather' || tool === 'satellite') && <DataTool key={`${tool}:${toolPlace?.lat ?? ''},${toolPlace?.lon ?? ''}`} variant={tool} onOutput={setOutput} boundary={boundary} target={toolPlace ?? target} openFetch={toolPlace != null} />}
+                      {(tool === 'weather' || tool === 'satellite') && <DataTool key={`${tool}:${toolPlace?.lat ?? ''},${toolPlace?.lon ?? ''}`} variant={tool} onOutput={setOutput} boundary={boundary} target={toolPlace ?? target} openFetch={toolPlace != null} onOpenTool={openTool} />}
                       {tool === 'landcover' && <LandCoverTool onOutput={setOutput} boundary={boundary} />}
                       {tool === 'terrain' && <TerrainTool onOutput={setOutput} boundary={boundary} onBoundary={setBoundary} />}
                       {tool === 'photo' && <PhotoTool onOutput={setOutput} />}
