@@ -22,6 +22,8 @@ test('forest: burn severity, minimum mapping unit and polygon export', async ({ 
   await page.click('button:has-text("Try synthetic sample")');
   await expect(page.locator('.stat', { hasText: 'Burned area' })).toContainText('ha');
   await expect(page.locator('.report-card')).toContainText('Key & Benson 2006');
+  await expect(page.locator('.result-block .stat', { hasText: 'Area with data on both dates' })).toContainText(/\d+\.\d % of /);
+  await expect(page.locator('.report-card')).toContainText('With data on the pre-fire / post-fire image');
   await expect(page.locator('.legend-row')).toContainText('High severity');
   expect(errors).toEqual([]);
 });

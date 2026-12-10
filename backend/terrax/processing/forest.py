@@ -147,7 +147,8 @@ def _tally(st: Strip, b: np.ndarray, a: np.ndarray) -> np.ndarray:
     return out
 
 
-def _coverage(tallies: list[np.ndarray], notes: list[str], clipped: bool) -> dict:
+def _coverage(tallies: list[np.ndarray], notes: list[str], clipped: bool, images: tuple[str, str] = ("earlier image", "later image"),
+              measured: str = "forest, loss and gain are") -> dict:
     """The area compared and how much of it had data; a note (first, when the share is low) for the report."""
     s = np.sum(tallies, axis=0)
     unit = lambda i: {"pixels": int(s[i, 0]), "ha": None if np.isnan(s[i, 1]) else float(s[i, 1]) / 10_000}
@@ -157,8 +158,8 @@ def _coverage(tallies: list[np.ndarray], notes: list[str], clipped: bool) -> dic
     cov["share"] = share
     where = "inside the boundary" if clipped else "of the image"
     pct = lambda v: f"{v * 100:.1f} %"
-    text = (f"{pct(share['both'])} {where} had data on both dates (earlier image {pct(share['before'])}, later image {pct(share['after'])}); "
-            "forest, loss and gain are measured only there.")
+    text = (f"{pct(share['both'])} {where} had data on both dates ({images[0]} {pct(share['before'])}, {images[1]} {pct(share['after'])}); "
+            f"{measured} measured only there.")
     if share["both"] < COVERAGE_WARN:
         cov["warning"] = (f"Only {text} The rest has no data on one or both images: clouds or cloud shadow masked out, or pixels outside the exported "
                           "region (for example around a clipped polygon). Use dates with fewer clouds, a longer period for the composite, or a boundary "
@@ -314,7 +315,7 @@ def analyze_burn(pre: Raster, pre_bands: dict, post: Raster, post_bands: dict, b
     plan = StripPlan(pre, boundary)
     classes = np.zeros((plan.height, plan.width), dtype=np.uint8)
 
-    def work(st: Strip) -> tuple[int, float, int, tuple[int, int], tuple[int, int]]:
+    def work(st: Strip) -> tuple[int, float, int, tuple[int, int], tuple[int, int], np.ndarray]:
         b, a = vb.rows(st.r0, st.r1), va.rows(st.r0, st.r1)
         rb, ra = _out_of_range(b), _out_of_range(a)
         inside = _clip_rows(st, b, a)
@@ -327,7 +328,7 @@ def analyze_burn(pre: Raster, pre_bands: dict, post: Raster, post_bands: dict, b
             c[valid & (d >= lower) & (d < k["upTo"])] = k["id"]
             lower = k["upTo"]
         classes[st.rows] = c
-        return int(valid.sum()), float(d[valid].sum()), inside, rb, ra
+        return int(valid.sum()), float(d[valid].sum()), inside, rb, ra, _tally(st, b, a)
 
     parts = plan.map(work)
     hint = "For multi-band imagery, assign the NIR and SWIR2 bands."
@@ -338,9 +339,10 @@ def analyze_burn(pre: Raster, pre_bands: dict, post: Raster, post_bands: dict, b
              "dNBR = NBR(pre-fire) − NBR(post-fire), NBR = (NIR − SWIR2) / (NIR + SWIR2); classes follow the USGS FIREMON ranges (Key & Benson 2006): low severity from 0.10, moderate-low from 0.27, moderate-high from 0.44, high from 0.66.",
              "These thresholds are generic: severity depends on pre-fire vegetation, and field plots (Composite Burn Index) are needed to calibrate them locally. Use cloud- and smoke-free images from the same season, ideally within a year of the fire."]
     _finish(plan, notes, sum(p[2] for p in parts))
+    coverage = _coverage([p[5] for p in parts], notes, boundary is not None, ("pre-fire image", "post-fire image"), "burn severity is")
     patches = _patch_step("burn", classes, plan, 3, mmu_ha, notes)
     t = _Totals(plan, classes)
-    return {"mode": "burn", "classAreas": [t.unit(k["id"]) for k in BURN_CLASSES], "burned": t.unit(4, 5, 6, 7),
+    return {"mode": "burn", "coverage": coverage, "classAreas": [t.unit(k["id"]) for k in BURN_CLASSES], "burned": t.unit(4, 5, 6, 7),
             "meanDnbr": sum(p[1] for p in parts) / n_valid if n_valid else None,
             "validPixels": n_valid, "classes": classes, "width": plan.width, "height": plan.height, "patches": patches, "notes": notes}
 
@@ -377,7 +379,7 @@ def _coverage_rows(r: dict) -> list[str]:
         return []
     s = c["share"]
     return [f"| Area compared | {format_area(c['area'])} |", f"| With data on both dates | {s['both'] * 100:.1f} %: {format_area(c['both'])} |",
-            f"| With data on the earlier / later image | {s['before'] * 100:.1f} % / {s['after'] * 100:.1f} % |"]
+            f"| With data on the {'pre-fire / post-fire' if r['mode'] == 'burn' else 'earlier / later'} image | {s['before'] * 100:.1f} % / {s['after'] * 100:.1f} % |"]
 
 
 def forest_markdown(r: dict, names: list[str]) -> str:
@@ -392,7 +394,7 @@ def forest_markdown(r: dict, names: list[str]) -> str:
     elif r["mode"] == "burn":
         v = r["validPixels"]
         lines += ["| Measure | Value |", "|---|---|", f"| Burned area (dNBR ≥ 0.1) | {fa(r['burned'])} |", f"| Mean dNBR (all valid pixels) | {fmt(r['meanDnbr'])} |",
-                  f"| Valid pixels compared | {v:,} |", "", "### Severity classes", "", "| Class | Area | Share |", "|---|---|---|",
+                  f"| Valid pixels compared | {v:,} |", *_coverage_rows(r), "", "### Severity classes", "", "| Class | Area | Share |", "|---|---|---|",
                   *[f"| {c['label']} | {fa(a)} | {_share(a['pixels'], v)} % |" for c, a in zip(BURN_CLASSES, r["classAreas"], strict=True)], ""]
     else:
         base = r["baseline"]

@@ -56,6 +56,10 @@ interface ForestResult {
 
 const pct = (v: number) => `${(v * 100).toFixed(1)} %`;
 
+function CoverageStat({ c, area }: { c: NonNullable<ForestResult['coverage']>; area: string }) {
+  return <Stat label="Area with data on both dates" value={`${pct(c.share.both)} of ${area}`} tone={c.warning ? 'bad' : undefined} />;
+}
+
 interface ForestJob {
   name: string;
   markdown: string;
@@ -314,13 +318,7 @@ export default function ForestLossTool({ onOutput, boundary }: Props) {
                 <Stat label="Forest loss" value={formatArea(result.loss)} tone="bad" />
                 <Stat label="Share of forest lost" value={result.forestBefore.pixels ? `${((result.loss.pixels / result.forestBefore.pixels) * 100).toFixed(2)} %` : '—'} tone="bad" />
                 <Stat label="Vegetation gain" value={formatArea(result.gain)} tone="good" />
-                {result.coverage && (
-                  <Stat
-                    label="Area with data on both dates"
-                    value={`${pct(result.coverage.share.both)} of ${formatArea(result.coverage.area)}`}
-                    tone={result.coverage.warning ? 'bad' : undefined}
-                  />
-                )}
+                {result.coverage && <CoverageStat c={result.coverage} area={formatArea(result.coverage.area)} />}
               </>
             ) : result.mode === 'burn' ? (
               <>
@@ -328,6 +326,7 @@ export default function ForestLossTool({ onOutput, boundary }: Props) {
                 <Stat label="High severity" value={formatArea(result.classAreas[6])} tone="bad" />
                 <Stat label="Moderate severity" value={formatArea({ ha: result.classAreas[4].ha === null ? null : result.classAreas[4].ha! + result.classAreas[5].ha!, pixels: result.classAreas[4].pixels + result.classAreas[5].pixels })} />
                 <Stat label="Mean dNBR" value={fmt(result.meanDnbr, 3)} />
+                {result.coverage && <CoverageStat c={result.coverage} area={formatArea(result.coverage.area)} />}
               </>
             ) : (
               <>

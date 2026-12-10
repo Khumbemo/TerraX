@@ -229,6 +229,15 @@ def test_dnbr_classes_follow_usgs_ranges(tmp_path):
     assert r["burned"]["pixels"] == 4 and r["burned"]["ha"] == approx(4 * 0.09) and r["meanDnbr"] == approx(d.mean(), abs=1e-6)
 
 
+def test_dnbr_reports_how_much_of_the_area_had_data(tmp_path):
+    pre, post = np.full((10, 20), 0.6), np.full((10, 20), 0.2)
+    post[:, :5] = np.nan  # smoke or cloud masked on the post-fire image: 25 %
+    r = forest.analyze_burn(tif(tmp_path, "pre.tif", [pre]), {}, tif(tmp_path, "post.tif", [post]), {})
+    assert r["coverage"]["share"] == {"before": 1.0, "after": 0.75, "both": 0.75} and r["coverage"]["both"]["pixels"] == r["validPixels"] == 150
+    assert r["notes"][0].startswith("Only 75.0 % of the image had data on both dates (pre-fire image 100.0 %, post-fire image 75.0 %); burn severity is measured")
+    assert "| With data on the pre-fire / post-fire image | 100.0 % / 75.0 % |" in forest.forest_markdown(r, ["pre", "post"])
+
+
 def test_minimum_mapping_unit_and_loss_polygons(tmp_path):
     before, after = np.full((20, 20), 0.8), np.full((20, 20), 0.8)
     after[2:10, 2:10] = 0.2  # 64 px = 5.76 ha
