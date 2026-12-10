@@ -193,12 +193,21 @@ def class_from_color(r: int, g: int, b: int, a: int, classes: list[dict]) -> int
 
 
 @lru_cache(maxsize=2)
-def _class_pixels(file: str) -> np.ndarray:
-    """A class map as an RGBA array (rows × columns × 4)."""
+def _class_pixels(file: str) -> tuple[np.ndarray, np.ndarray]:
+    """A class map's palette indices (rows × columns, one byte each) and the RGBA colour of each of the 256 indices.
+
+    Kept as indices, a 4096² map takes 16 MB rather than the 64 MB of an RGBA copy; the colours are Pillow's own
+    conversion of every index, so each pixel reads the same as in that copy.
+    """
     from PIL import Image
 
     with Image.open(maps_dir() / file) as im:
-        return np.asarray(im.convert("RGBA"))
+        index = Image.new("P", (256, 1))
+        index.putdata(list(range(256)))
+        index.putpalette(im.getpalette() or [])
+        if "transparency" in im.info:
+            index.info["transparency"] = im.info["transparency"]
+        return np.asarray(im), np.asarray(index.convert("RGBA"))[0]
 
 
 def identify(lat: float, lon: float) -> dict[str, Any]:
@@ -206,13 +215,13 @@ def identify(lat: float, lon: float) -> dict[str, Any]:
     out: dict[str, Any] = {"lat": lat, "lon": lon}
     for key, file, classes in (("koppen", "koppen.png", KOPPEN), ("biome", "biomes.png", BIOMES)):
         try:
-            px = _class_pixels(file)
+            pixels, colors = _class_pixels(file)
         except FileNotFoundError:
             out[key] = None
             continue
-        p = mercator_pixel(lat, lon, px.shape[1])
+        p = mercator_pixel(lat, lon, pixels.shape[1])
         if p:
-            r, g, b, alpha = (int(v) for v in px[p[1], p[0]])
+            r, g, b, alpha = (int(v) for v in colors[pixels[p[1], p[0]]])
             c = class_from_color(r, g, b, alpha, classes)
         else:
             c = 0

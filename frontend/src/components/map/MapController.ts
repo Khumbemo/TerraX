@@ -8,6 +8,7 @@ import type { Feature, FeatureCollection, Geometry } from 'geojson';
 import { mapDef, resolveBase, tileTemplates, type MapDef, type MapSettings } from '../../lib/basemaps';
 import { apiUrl, request, type ResultImage } from '../../lib/api';
 import { reportError } from '../../lib/errorReport';
+import { MAP_READY } from '../../lib/mapReady';
 import type { LatLngBounds } from '../../lib/geo';
 import { getLocalPmtiles, loadLocalPmtiles } from '../../lib/pmtiles-store';
 import type { Boundary } from '../../lib/zonal';
@@ -320,7 +321,10 @@ export class MapController {
     };
     window.addEventListener('online', this.onOnline);
     this.map.on('moveend', () => this.onMove());
-    this.map.on('load', () => this.emitView());
+    this.map.on('load', () => {
+      this.emitView();
+      window.dispatchEvent(new Event(MAP_READY)); // decorative downloads wait for this (SpaceBackground)
+    });
     this.map.on('error', e => this.onError(e as unknown as { sourceId?: string; error?: Error }));
     this.map.on('sourcedata', e => {
       const ev = e as unknown as { sourceId?: string; tile?: unknown };
