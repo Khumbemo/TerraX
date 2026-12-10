@@ -202,10 +202,28 @@ jobs:
           done
           echo "API did not become healthy through nginx" >&2
           exit 1
+      - name: Recreate the API alone; nginx still reaches it
+        run: |
+          api() { docker compose ps -q api; }
+          net=$(docker inspect -f '{{range $k, $v := .NetworkSettings.Networks}}{{$k}}{{end}}' "$(api)")
+          before=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$(api)")
+          docker compose stop api
+          # Another container takes the freed address, so the recreated API gets a different one (as on a rebuild).
+          docker run -d --name ip-holder --network "$net" redis:7-alpine >/dev/null
+          docker compose up -d --force-recreate --no-deps api
+          after=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$(api)")
+          echo "API address $before -> $after"
+          test "$before" != "$after"
+          for i in $(seq 1 60); do
+            curl -fsS -o /dev/null http://localhost:8080/api/auth/me && exit 0
+            sleep 2
+          done
+          echo "nginx did not reach the recreated API" >&2
+          exit 1
       - name: Logs on failure
         if: failure()
         run: docker compose logs --tail 100
-      - run: docker compose down -v
+      - run: docker rm -f ip-holder || true; docker compose down -v
         if: always()
 
   onebox:
