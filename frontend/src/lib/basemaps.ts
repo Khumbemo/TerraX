@@ -4,11 +4,11 @@
 // a second URL form that is tried automatically if the first does not load.
 // Terms change; each entry links to the provider's own terms.
 
-type MapKind = 'none' | 'raster' | 'vector' | 'pmtiles' | 'wms' | 'builtin';
+type MapKind = 'raster' | 'vector' | 'pmtiles' | 'wms' | 'builtin';
 export type MapGroup = 'Built in (works offline)' | 'Science layers (built in)' | 'Street maps' | 'Vector maps' | 'Terrain' | 'Satellite' | 'Night lights' | 'Your own';
 export const MAP_GROUPS: MapGroup[] = ['Built in (works offline)', 'Science layers (built in)', 'Street maps', 'Vector maps', 'Terrain', 'Satellite', 'Night lights', 'Your own'];
 /** How a built-in map is drawn (see BuiltinLayers.ts). */
-type BuiltinKind = 'image' | 'classes' | 'ne-detailed' | 'ne-borders' | 'ne-water' | 'ne-places' | 'graticule' | 'plates';
+type BuiltinKind = 'classes' | 'ne-borders' | 'ne-water' | 'ne-places' | 'graticule' | 'plates';
 type KeyName = 'stadia' | 'maptiler';
 
 export interface MapDef {
@@ -40,8 +40,6 @@ export interface MapDef {
   /** Built-in maps: how they are drawn, and their file in backend/data/maps/ (served by the API). */
   builtin?: BuiltinKind;
   file?: string;
-  /** Width in pixels of the full-detail version, stored as 4096 px chunks in a folder named after `file`. */
-  fullSize?: number;
 }
 
 const OSM = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
@@ -119,13 +117,20 @@ const eox = (id: string, name: string, year: number, terms: string): MapDef => (
 const NE = 'Made with <a href="https://www.naturalearthdata.com">Natural Earth</a>';
 const BUILT_IN = 'Built into TerraX; works without internet.';
 
-/** Maps shipped with TerraX in backend/data/maps/ (made by backend/scripts/make_world_maps.py). */
+/** Maps TerraX serves itself: the downloaded offline imagery, and layers from backend/data/maps/ (made by backend/scripts/make_world_maps.py). */
 const BUILTIN_MAPS: MapDef[] = [
-  { id: 'ne-detailed', name: 'Natural Earth detailed (borders, rivers, cities)', group: 'Built in (works offline)', kind: 'builtin', builtin: 'ne-detailed', attribution: NE, terms: `${BUILT_IN} Natural Earth 1:50 million for the world view and 1:10 million from zoom 5 (borders, states and provinces, coastline, rivers, lakes), with 7,300 places; public domain. Borders show the situation on the ground (Natural Earth's default view).`, termsUrl: 'https://www.naturalearthdata.com/about/terms-of-use/' },
-  { id: 'relief', name: 'Shaded relief (natural colour)', group: 'Built in (works offline)', kind: 'builtin', builtin: 'image', file: 'relief.jpg', fullSize: 16384, attribution: 'Shaded relief by Tom Patterson, <a href="https://www.shadedrelief.com">shadedrelief.com</a>', terms: `${BUILT_IN} Public domain. Full source detail (about 3.7 km per pixel), loaded in pieces as you zoom in.`, termsUrl: 'https://www.shadedrelief.com', light: true },
-  { id: 'etopo', name: 'Land and sea-floor relief (NOAA ETOPO1)', group: 'Built in (works offline)', kind: 'builtin', builtin: 'image', file: 'etopo.jpg', fullSize: 8192, attribution: 'Relief: <a href="https://www.ncei.noaa.gov/products/etopo-global-relief-model">NOAA ETOPO1</a> (Amante &amp; Eakins 2009)', terms: `${BUILT_IN} Public domain (NOAA). Colours show height on land and depth at sea; full detail of this rendering (about 7 km per pixel).`, termsUrl: 'https://www.ncei.noaa.gov/products/etopo-global-relief-model', light: true },
-  { id: 'bluemarble', name: 'NASA Blue Marble (true colour, cloud-free)', group: 'Built in (works offline)', kind: 'builtin', builtin: 'image', file: 'bluemarble.jpg', fullSize: 8192, attribution: 'Imagery: <a href="https://visibleearth.nasa.gov">NASA Visible Earth</a>, Blue Marble Next Generation', terms: `${BUILT_IN} Public domain (NASA). A cloud-free mosaic of 2004 MODIS imagery with shaded relief; full detail of this copy (about 7 km per pixel), for overview. For close-up imagery use Esri World Imagery or Sentinel-2 cloudless online.`, termsUrl: 'https://visibleearth.nasa.gov' },
-  { id: 'blackmarble-local', name: 'NASA Black Marble 2016 (night lights, built in)', group: 'Built in (works offline)', kind: 'builtin', builtin: 'image', file: 'blackmarble.jpg', fullSize: 16384, attribution: 'Imagery: NASA Earth Observatory, <a href="https://earthobservatory.nasa.gov/features/NightLights">Black Marble 2016</a> (Suomi NPP VIIRS)', terms: `${BUILT_IN} Public domain (NASA). Real VIIRS night-time light at its full 3 km detail, loaded in pieces as you zoom in.`, termsUrl: 'https://earthobservatory.nasa.gov/features/NightLights' },
+  {
+    id: 'bluemarble-offline',
+    name: 'NASA Blue Marble, full resolution (offline)',
+    group: 'Built in (works offline)',
+    kind: 'raster',
+    // Served by this TerraX from its own copy, downloaded once in Settings → Map (services/offline_maps.py).
+    urls: ['/api/maps/offline/bluemarble/{z}/{x}/{y}'], // on this TerraX's API (MapController adds the API address)
+    maxNativeZoom: 8,
+    attribution: 'Imagery: <a href="https://visibleearth.nasa.gov">NASA Visible Earth</a>, Blue Marble Next Generation, via NASA GIBS',
+    terms: 'Public domain (NASA). The whole world at about 500 m per pixel, cloud-free; download it once in Settings → Map, then it works without internet.',
+    termsUrl: 'https://visibleearth.nasa.gov',
+  },
 
   { id: 'ne-borders', name: 'Borders: countries, states and provinces', group: 'Science layers (built in)', kind: 'builtin', builtin: 'ne-borders', attribution: NE, terms: `${BUILT_IN} Natural Earth 1:50 million, and 1:10 million from zoom 5; public domain.`, termsUrl: 'https://www.naturalearthdata.com/about/terms-of-use/', overlayOnly: true },
   { id: 'ne-water', name: 'Rivers and lakes', group: 'Science layers (built in)', kind: 'builtin', builtin: 'ne-water', attribution: NE, terms: `${BUILT_IN} Natural Earth 1:50 million, and 1:10 million from zoom 5; public domain.`, termsUrl: 'https://www.naturalearthdata.com/about/terms-of-use/', overlayOnly: true },
@@ -137,7 +142,6 @@ const BUILTIN_MAPS: MapDef[] = [
 ];
 
 export const MAPS: MapDef[] = [
-  { id: 'offline', name: 'Plain outlines (Natural Earth)', group: 'Built in (works offline)', kind: 'none', attribution: 'Natural Earth (public domain)', terms: 'Built into TerraX; works without internet.' },
   ...BUILTIN_MAPS,
 
   {
@@ -259,7 +263,7 @@ export function normaliseMapSettings(raw: unknown): MapSettings {
     base: r.base === 'auto' || (typeof r.base === 'string' && known.has(r.base)) ? r.base : 'auto',
     overlays: Array.isArray(r.overlays)
       ? r.overlays
-          .filter(o => o && known.has(o.id) && mapDef(o.id).kind !== 'none')
+          .filter(o => o && known.has(o.id))
           .filter((o, i, all) => all.findIndex(x => x.id === o.id) === i)
           .map(o => ({ id: o.id, opacity: Math.min(1, Math.max(0.05, Number(o.opacity) || 0.7)) }))
       : [],
@@ -311,7 +315,6 @@ export function tileTemplates(def: MapDef, s: MapSettings, now = new Date()): st
 
 /** Why a map cannot be shown yet, or null when it can. */
 export function mapProblem(def: MapDef, s: MapSettings): string | null {
-  if (def.kind === 'none') return null;
   if (def.id === 'custom-xyz' && !tileTemplates(def, s).length) return 'Enter a tile URL containing {z}, {x} and {y} in Settings → Map.';
   if (def.id === 'custom-wms' && (!/^https?:\/\//i.test(s.customWms.url.trim()) || !s.customWms.layers.trim())) return 'Enter the WMS address and layer name in Settings → Map.';
   if (def.needsKey === 'maptiler' && !s.keys.maptiler?.trim()) return 'MapTiler maps need a free MapTiler Cloud API key (Settings → Map).';

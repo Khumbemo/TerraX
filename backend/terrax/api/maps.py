@@ -4,9 +4,12 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import FileResponse, Response
 
+from .. import auth
+from ..config import settings
+from ..services import offline_maps as om
 from ..services import worldmaps as wm
 
 router = APIRouter(prefix="/api/maps", tags=["maps"])
@@ -72,3 +75,28 @@ def place(lat: float = Query(..., ge=-90, le=90), lon: float = Query(..., ge=-54
 @router.get("/identify")
 def identify(lat: float = Query(..., ge=-90, le=90), lon: float = Query(..., ge=-540, le=540)) -> dict[str, Any]:
     return wm.identify(lat, lon)
+
+
+# ── Offline world imagery (services/offline_maps.py) ─────────────────────────
+
+
+@router.get("/offline")
+def offline_status() -> dict[str, Any]:
+    return {"bluemarble": om.status()}
+
+
+@router.post("/offline/bluemarble")
+def offline_download(request: Request) -> dict[str, Any]:
+    """Starts or resumes the download. On a server that requires sign-in only an administrator may, since it fetches
+    several gigabytes; where sign-in is optional (a TerraX on one's own computer) anyone using it may."""
+    if settings().auth_mode == "required":
+        auth.require_admin(request)
+    return om.start()
+
+
+@router.get("/offline/bluemarble/{z}/{x}/{y}")
+def offline_tile(z: int, x: int, y: int) -> Response:
+    found = om.tile(z, x, y)
+    if found is None:
+        raise HTTPException(404, "This part of the offline world imagery is not downloaded yet (Settings → Map).")
+    return Response(found[0], media_type=found[1], headers={"Cache-Control": "public, max-age=86400"})

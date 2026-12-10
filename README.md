@@ -124,14 +124,13 @@ The place card also shows the **elevation** of the clicked point. It comes from 
 The map is MapLibre GL. Under **Settings → Map**, or with **Layers** on the map, you pick one base map and any number of overlays, each with its own opacity.
 
 - **Online maps:** OpenStreetMap, OpenFreeMap vector styles (the automatic default; free, no key), Esri, NASA GIBS, EOX Sentinel-2 cloudless, Stadia, MapTiler, a custom XYZ or WMS service, and Protomaps (a local `.pmtiles` file or a URL).
-- **Built-in maps:** these are served by the TerraX API from `backend/data/maps/`, so they work without internet. Pictures are 512-pixel XYZ tiles cut from the full-detail sources. Vectors are Natural Earth at 1:50m, with 1:10m cells from zoom 5. Clicking the map with the Köppen or biome layer on reads the class at that point (`/api/maps/identify`).
+- **Built-in maps:** these are served by the TerraX API from `backend/data/maps/`, so they work without internet. Vectors are Natural Earth at 1:50m, with 1:10m cells from zoom 5. Clicking the map with the Köppen or biome layer on reads the class at that point (`/api/maps/identify`).
+- **Offline world imagery:** NASA Blue Marble Next Generation, the `BlueMarble_NextGeneration` layer of NASA GIBS (500 m source pixels). It is not bundled: **Settings → Map → Offline world imagery** downloads it once (zoom 0–8, 87,381 tiles) into `<storage>/maps/bluemarble.mbtiles`, and the server then serves it without internet. An interrupted download continues where it stopped. When sign-in is required, only an administrator can start it; everyone can view it.
 
 | Built-in map | Source (licence) |
 |---|---|
 | Natural Earth: borders, states/provinces, rivers, lakes, 7,300 places | Natural Earth 1:50m and 1:10m (public domain) |
-| Shaded relief | Tom Patterson, shadedrelief.com (public domain) |
-| Land and sea-floor relief | NOAA ETOPO1 (public domain) |
-| Blue Marble / Black Marble 2016 | NASA (public domain) |
+| Offline world imagery (downloaded) | NASA Blue Marble Next Generation, via NASA GIBS (public domain) |
 | Köppen–Geiger zones 1980–2016 | Beck et al. 2018, *Sci. Data* 5:180214 (CC BY 4.0) |
 | Biomes | RESOLVE Ecoregions 2017, Dinerstein et al. 2017 (CC BY 4.0) |
 | Tectonic plate boundaries | Bird 2003, *G3* 4(3):1027 (ODC-BY 1.0) |
