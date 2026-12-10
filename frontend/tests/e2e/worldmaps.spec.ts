@@ -19,7 +19,7 @@ test('offline NASA Blue Marble is served by TerraX itself; the low-detail built-
   await page.click('#nav-settings');
   await page.click('[role=tab]:has-text("Map")');
   await expect(page.locator('#offline-imagery-state')).toHaveText('Not downloaded yet.');
-  await expect(page.locator('#offline-imagery-download')).toHaveText('Download (a few GB)');
+  await expect(page.locator('#offline-imagery-download')).toHaveText('Download');
   expect(errors).toEqual([]);
 });
 
