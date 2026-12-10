@@ -62,3 +62,17 @@ def test_place_endpoint(client):
     sea = client.get("/api/maps/place", params={"lat": 0, "lon": -140}).json()
     assert sea["koppen"] is None and sea["nearest"][0]["distanceKm"] > 500
     assert client.get("/api/maps/place", params={"lat": 95, "lon": 0}).status_code == 422
+
+
+def test_class_maps_read_the_same_colours_from_a_quarter_of_the_memory():
+    """Palette indices and a 256-colour table stand for the RGBA copy: every pixel of both maps reads the same."""
+    import numpy as np
+    from PIL import Image
+
+    from terrax.services import worldmaps
+
+    for file in ("koppen.png", "biomes.png"):
+        pixels, colors = worldmaps._class_pixels(file)
+        assert pixels.dtype == np.uint8 and colors.shape == (256, 4)
+        with Image.open(worldmaps.maps_dir() / file) as im:
+            assert np.array_equal(colors[pixels], np.asarray(im.convert("RGBA")))

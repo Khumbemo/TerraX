@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { idbGet } from '../lib/idb';
+import { MAP_READY } from '../lib/mapReady';
 import { usePrefs } from '../lib/prefs';
 import { request } from '../lib/api';
 import { isSpaceImage, spaceImageUrl } from '../lib/backgrounds';
@@ -27,6 +28,18 @@ function loadCities(): Promise<Cities> {
 }
 
 const isEarth = (b: string) => b === 'earth' || b === 'earth-night';
+
+/** Resolves once the map has loaded, or after 6 s (no map on this page, or a slow one): the background's 400 KB of
+ * land and city data then do not compete with the map's own download on a slow connection. */
+let mapReady: Promise<void> | null = null;
+function afterMap(): Promise<void> {
+  if (!mapReady)
+    mapReady = new Promise(resolve => {
+      window.addEventListener(MAP_READY, () => resolve(), { once: true });
+      setTimeout(resolve, 6000);
+    });
+  return mapReady;
+}
 
 /** Full-window decorative background: Earth from orbit, a galaxy, a space picture, or the user's own image. */
 export default function SpaceBackground({ target }: Props) {
@@ -80,7 +93,8 @@ export default function SpaceBackground({ target }: Props) {
     if (!ctx) return;
     if (background === 'galaxy') renderGalaxy(ctx, w, h);
     else
-      Promise.all([loadMask(), loadCities().catch(() => null)])
+      afterMap()
+        .then(() => Promise.all([loadMask(), loadCities().catch(() => null)]))
         .then(async ([mask, cities]) => {
           // The day/night line comes from the server's solar geometry (services/solar.py).
           const sun = await request<{ subsolar: { lat: number; lon: number } }>(`/api/live/solar?lat=${target.lat}&lon=${target.lon}`)
