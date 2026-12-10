@@ -133,3 +133,27 @@ test('a stalled network never blanks the app: tools, telemetry and the offline m
   await expect.poll(() => mapState<boolean>(page, 'm => m.isStyleLoaded()')).toBe(true);
   expect(errors).toEqual([]);
 });
+
+test('a map whose graphics context the browser takes and never returns is made anew', async ({ page }) => {
+  const errors = await start(page);
+  await expect.poll(() => mapState<boolean>(page, 'm => m.isStyleLoaded()')).toBe(true);
+  const loseForGood = () => page.evaluate(() => {
+    const w = window as unknown as { __terraxMap: { getCanvas(): HTMLCanvasElement }; __lost?: unknown };
+    w.__lost = w.__terraxMap;
+    w.__terraxMap.getCanvas().getContext('webgl2')!.getExtension('WEBGL_lose_context')!.loseContext();
+  });
+  const fresh = () => page.evaluate(() => {
+    const w = window as unknown as { __terraxMap: { getCanvas(): HTMLCanvasElement; isStyleLoaded(): boolean }; __lost?: unknown };
+    return w.__terraxMap !== w.__lost && !w.__terraxMap.getCanvas().getContext('webgl2')!.isContextLost() && w.__terraxMap.isStyleLoaded();
+  });
+  // Twice the map is made anew by itself; the third time the user is asked.
+  for (let i = 0; i < 2; i++) {
+    await loseForGood();
+    await expect.poll(fresh, { timeout: 15_000 }).toBe(true);
+  }
+  await loseForGood();
+  await expect(page.locator('#map-reload')).toBeVisible({ timeout: 15_000 });
+  await page.click('#map-reload');
+  await expect.poll(fresh, { timeout: 15_000 }).toBe(true);
+  expect(errors).toEqual([]);
+});

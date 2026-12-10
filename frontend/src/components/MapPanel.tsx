@@ -9,6 +9,7 @@ import { usePrefs } from '../lib/prefs';
 import { fmt } from '../lib/stats';
 import type { Boundary } from '../lib/zonal';
 import { DEFAULT_LIVE, DEPTH_CLASSES, FRP_CLASSES, QUAKE_LEVEL_LABELS, QUAKE_WINDOW_LABELS, fireCollection, viewKey, type EarthStatus, type FireView, type LiveLayers, type QuakeFeed, type WeatherGrid } from '../lib/earth';
+import { reportError } from '../lib/errorReport';
 import MapChooser from './MapChooser';
 import { MapController, PLATE_CLASSES, type DrawState, type LayerStatus, type LayerVis, type LiveData, type MapView } from './map/MapController';
 
@@ -131,6 +132,10 @@ export default function MapPanel({ target, bounds, geojson, image = null, bounda
   const [dismissed, setDismissed] = useState('');
   const [legends, setLegends] = useState<Legends | null>(null);
   const [engineError, setEngineError] = useState<string | null>(null);
+  // Each new value makes the map anew (after the browser took its graphics context); after two, the user decides.
+  const [mapEpoch, setMapEpoch] = useState(0);
+  const rebuilds = useRef(0);
+  const [stalled, setStalled] = useState(false);
   const [pmtilesVersion, setPmtilesVersion] = useState(0);
   const [live, setLive] = useState<LiveLayers>(loadLive);
   const [view, setView] = useState<MapView | null>(null);
@@ -173,25 +178,31 @@ export default function MapPanel({ target, bounds, geojson, image = null, bounda
   useEffect(() => {
     if (!el.current) return;
     try {
-      ctl.current = new MapController(el.current, [target.lat, target.lon], START_ZOOM, setStatus);
+      ctl.current = new MapController(el.current, [target.lat, target.lon], START_ZOOM, setStatus, () => {
+        if (rebuilds.current < 2) {
+          rebuilds.current++;
+          setMapEpoch(e => e + 1);
+        } else setStalled(true);
+      });
     } catch (err) {
       setEngineError(err instanceof Error ? err.message : String(err));
+      reportError(err, 'MapWebGLUnavailable');
     }
     return () => {
       ctl.current?.destroy();
       ctl.current = null;
     };
-    // The map is created once; the target only sets where it starts.
+    // The map is created once (and again only after losing its graphics); the target only sets where it starts.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [mapEpoch]);
 
   useEffect(() => {
     ctl.current?.update({ settings: mapSettings, theme, vis, bounds, geojson, image, boundary, draw, pmtilesVersion, areas, pick, live: liveData });
-  }, [mapSettings, theme, vis, bounds, geojson, image, boundary, draw, pmtilesVersion, areas, pick, liveData]);
+  }, [mapSettings, theme, vis, bounds, geojson, image, boundary, draw, pmtilesVersion, areas, pick, liveData, mapEpoch]);
 
   useEffect(() => {
     if (ctl.current) ctl.current.handlers = { onPick, onArea, onView: setView };
-  }, [onPick, onArea]);
+  }, [onPick, onArea, mapEpoch]);
 
   useEffect(() => {
     if (focus) ctl.current?.flyTo(focus.lat, focus.lon, focus.zoom);
@@ -222,6 +233,23 @@ export default function MapPanel({ target, bounds, geojson, image = null, bounda
   return (
     <div className="map-container">
       <div ref={el} className="map-canvas" data-testid="map" />
+      {stalled && (
+        <div className="map-status" role="alert">
+          <div>The map stopped drawing: the browser took back its graphics (WebGL) and did not return it. Results and reports still work.</div>
+          <button
+            type="button"
+            id="map-reload"
+            className="btn btn-small"
+            onClick={() => {
+              rebuilds.current = 0;
+              setStalled(false);
+              setMapEpoch(e => e + 1);
+            }}
+          >
+            Reload map
+          </button>
+        </div>
+      )}
       {problemKey && problemKey !== dismissed && !draw && (
         <div className="map-status" role="status">
           <div>
