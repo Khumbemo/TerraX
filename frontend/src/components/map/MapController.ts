@@ -115,6 +115,9 @@ function once<T>(key: string, load: () => Promise<T>): Promise<T> {
   return cache.get(key) as Promise<T>;
 }
 
+/** How long a vector base map's style may take before the map falls back to the plain style. */
+const STYLE_TIMEOUT_MS = 6000;
+
 /** Natural Earth 1:50m land and borders (public domain), bundled with the app so the map is readable offline. */
 const countries = () =>
   once('countries', async () => {
@@ -241,6 +244,7 @@ export class MapController {
   handlers: MapHandlers = {};
   private lastBounds: LatLngBounds | null = null;
   private styleReady = false;
+  private styleTimer = 0;
   private pending = false;
   private destroyed = false;
 
@@ -303,6 +307,7 @@ export class MapController {
 
   destroy() {
     this.destroyed = true;
+    clearTimeout(this.styleTimer);
     window.removeEventListener('online', this.onOnline);
     for (const sid of this.tries.keys()) tileReporters.delete(sid);
     for (const s of this.slots.values()) s.dispose?.();
@@ -356,6 +361,11 @@ export class MapController {
     if (key.startsWith('vector:')) {
       this.setStatus(base.id, { state: 'loading' });
       this.map.setStyle(base.style!, { diff: false });
+      // A server that never answers raises no error, and the map would stay blank: give it a few seconds.
+      clearTimeout(this.styleTimer);
+      this.styleTimer = window.setTimeout(() => {
+        if (this.styleKey === key && !this.styleReady && !this.destroyed) this.styleFailed(`${base.name} did not answer within ${STYLE_TIMEOUT_MS / 1000} s.`);
+      }, STYLE_TIMEOUT_MS);
       return;
     }
     if (key.startsWith('pmtiles:')) {
@@ -689,6 +699,16 @@ export class MapController {
     this.setStatus(def.id, { state: 'loading' });
   }
 
+  /** The vector base map failed or is too slow: the plain style, so the offline outlines, overlays and results still show. */
+  private styleFailed(message: string) {
+    clearTimeout(this.styleTimer);
+    const base = resolveBase(this.state!.settings, this.state!.theme);
+    this.setStatus(base.id, { state: 'error', message });
+    this.failedStyle = this.styleKey;
+    this.styleKey = `empty:${this.state!.theme !== 'light'}`;
+    this.map.setStyle(this.emptyStyle(this.state!.theme !== 'light'), { diff: false });
+  }
+
   private tileLoaded(sourceId: string, fromTxr = false) {
     const t = this.tries.get(sourceId);
     if (!t || (t.txr && !fromTxr)) return;
@@ -701,11 +721,7 @@ export class MapController {
     if (!sid) {
       if (this.styleKey.startsWith('vector:') && !this.styleReady) {
         const base = resolveBase(this.state!.settings, this.state!.theme);
-        this.setStatus(base.id, { state: 'error', message: `${base.name} did not load (${e.error?.message ?? 'network error'}).` });
-        // Fall back to the plain style so overlays and results still show.
-        this.failedStyle = this.styleKey;
-        this.styleKey = `empty:${this.state!.theme !== 'light'}`;
-        this.map.setStyle(this.emptyStyle(this.state!.theme !== 'light'), { diff: false });
+        this.styleFailed(`${base.name} did not load (${e.error?.message ?? 'network error'}).`);
       }
       return;
     }

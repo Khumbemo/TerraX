@@ -95,10 +95,15 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   }, [refresh]);
 
   useEffect(() => {
-    const onNeeded = (e: Event) => setDialog({ tab: 'signin', reason: (e as CustomEvent<string>).detail });
+    // The server no longer knows this browser's session (it ended, or the server's database changed): read the account
+    // again, so the dialog offers a sign-in rather than the account of a session that is gone.
+    const onNeeded = (e: Event) => {
+      refresh();
+      setDialog({ tab: 'signin', reason: (e as CustomEvent<string>).detail });
+    };
     window.addEventListener(SIGNIN_NEEDED, onNeeded);
     return () => window.removeEventListener(SIGNIN_NEEDED, onNeeded);
-  }, []);
+  }, [refresh]);
 
   const signIn = useCallback(async (email: string, password: string, code?: string, remember = true) => {
     const r = await request<Me | CodeNeeded>('/api/auth/login', { method: 'POST', json: { email, password, remember, ...(code ? { code } : {}) } });
