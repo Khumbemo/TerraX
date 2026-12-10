@@ -308,3 +308,21 @@ test('sign-in card: one switch for sign-in and sign-up, show password, keep me s
   const session = (await page.context().cookies()).find(c => c.name === 'terrax_session');
   expect(session?.expires).toBe(-1);
 });
+
+test('a session the server no longer knows brings back the sign-in form, not a stale account', async ({ page }) => {
+  const errors = await start(page);
+  await page.click('#account-button');
+  await page.fill('#signin-email', 'admin@terrax.test');
+  await page.fill('#signin-password', 'e2e admin passphrase');
+  await page.click('#signin-submit');
+  await expect(page.locator('#account-button')).not.toHaveText('Sign in');
+  await page.keyboard.press('Escape');
+  // The server forgets the session, as when it moves to another database: it answers as TERRAX_AUTH=required does.
+  await page.route('**/api/auth/me', route => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ mode: 'required', signup: 'open', user: null, guest: false }) }));
+  await page.route('**/api/samples', route => route.fulfill({ status: 401, contentType: 'application/json', body: JSON.stringify({ detail: 'Sign in to use TerraX on this server.' }) }));
+  await openTool(page, 'Terrain');
+  await page.click('button:has-text("Try synthetic DEM")');
+  await expect(page.locator('#signin-email')).toBeVisible();
+  await expect(page.locator('.history-item, #account-tab-history')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
