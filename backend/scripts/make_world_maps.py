@@ -5,14 +5,6 @@ map, so the TerraX API can serve them as XYZ tiles without reprojecting.
 
 Sources (download them to a folder and pass it as the first argument):
 
-  bmng.jpg, shadedrelief.jpg, etopo1.jpg
-      From the basemap-data 2.0.0 wheel on PyPI (mpl_toolkits/basemap_data/).
-      bmng.jpg     NASA Blue Marble Next Generation, visibleearth.nasa.gov (public domain), 5400x2700.
-      shadedrelief.jpg  Tom Patterson, shadedrelief.com (public domain), 10800x5400.
-      etopo1.jpg   NOAA ETOPO1 colour relief, ngdc.noaa.gov (public domain), 5400x2700.
-  earth-night.jpg
-      NASA Black Marble 2016 3 km composite (13500x6750, public domain), as shipped
-      in github.com/krtbgb/dot-globe/assets (file dates April 2017 = the 2016 release).
   Biomes_Inventory_RasterStack.tif
       github.com/azizka/biomes data-raw (CC BY 4.0), 31 harmonised schemes, 10 km Mollweide
       (Fischer, Walentowitz & Beierkuhnlein 2022, Global Ecol. Biogeogr. 31:2172).
@@ -58,43 +50,6 @@ def to_mercator(arr, src_transform, src_crs, resampling, nodata=None):
         reproject(arr[b], out[b], src_transform=src_transform, src_crs=src_crs, src_nodata=nodata,
                   dst_transform=DST_T, dst_crs=DST_CRS, dst_nodata=nodata, resampling=resampling)
     return out
-
-
-CHUNK = 4096
-# Each chunk carries PAD extra pixels from its neighbours on every side, so smooth scaling at a
-# chunk's edge samples real neighbours instead of nothing (which showed as a 1 px seam).
-PAD = 4
-
-
-def image_layer(name, out_name, full=None, quality=82):
-    """A 4096 px overview, plus (if `full`) the picture at `full` px cut into 4096 px chunks in <name>/<col>-<row>.jpg.
-
-    `full` is chosen so the equator gets at least the source's own detail; nothing finer is invented.
-    """
-    im = np.asarray(Image.open(SRC / name).convert('RGB')).transpose(2, 0, 1)
-    h, w = im.shape[1:]
-    t = from_bounds(-180, -90, 180, 90, w, h)
-    # Average when shrinking, Lanczos when enlarging toward the poles (Mercator stretches high latitudes).
-    merc = to_mercator(im, t, 'EPSG:4326', Resampling.average if w > SIZE * 2 else Resampling.lanczos)
-    Image.fromarray(merc.transpose(1, 2, 0)).save(OUT / out_name, quality=quality, optimize=True, progressive=True)
-    total = (OUT / out_name).stat().st_size
-    if full:
-        folder = OUT / out_name.rsplit('.', 1)[0]
-        folder.mkdir(exist_ok=True)
-        n = full // CHUNK
-        step = 2 * M / n
-        for cy in range(n):
-            for cx in range(n):
-                px = step / CHUNK
-                dst_t = from_bounds(-M + cx * step - PAD * px, M - (cy + 1) * step - PAD * px, -M + (cx + 1) * step + PAD * px, M - cy * step + PAD * px, CHUNK + 2 * PAD, CHUNK + 2 * PAD)
-                out = np.zeros((3, CHUNK + 2 * PAD, CHUNK + 2 * PAD), dtype=np.uint8)
-                for b in range(3):
-                    reproject(im[b], out[b], src_transform=t, src_crs='EPSG:4326', dst_transform=dst_t, dst_crs=DST_CRS,
-                              resampling=Resampling.average if w > full * 2 else Resampling.lanczos)
-                f = folder / f'{cx}-{cy}.jpg'
-                Image.fromarray(out.transpose(1, 2, 0)).save(f, quality=quality, optimize=True, progressive=True)
-                total += f.stat().st_size
-    print(out_name, full, total)
 
 
 # Köppen–Geiger colours from Beck et al. (2018) legend.txt; biome colours are TerraX's own.
@@ -245,11 +200,6 @@ def vector_cells(cell=45, tolerance=0.004, digits=3):
 if __name__ == '__main__':
     only = sys.argv[2:]  # optional: names of steps to run
     run = lambda step: not only or step in only
-    if run('images'):
-        image_layer('bmng.jpg', 'bluemarble.jpg', full=8192)
-        image_layer('shadedrelief.jpg', 'relief.jpg', full=16384, quality=78)
-        image_layer('etopo1.jpg', 'etopo.jpg', full=8192, quality=72)
-        image_layer('earth-night.jpg', 'blackmarble.jpg', full=16384, quality=85)
     if run('vectors'):
         vector_cells()
     if run('rest'):

@@ -102,8 +102,8 @@ const EMPTY: FeatureCollection = { type: 'FeatureCollection', features: [] };
 
 const palette = (dark: boolean) =>
   dark
-    ? { sea: '#0b1622', land: '#18242f', border: '#7f97ad', admin1: '#4f6475', water: '#3b82c4', lake: '#0f2236', grid: 'rgba(148,180,210,0.28)', special: '#f5b84b', outlineLand: '#15202b', outlineBorder: '#3a5068' }
-    : { sea: '#cfe3f1', land: '#f6f3ea', border: '#6b7280', admin1: '#a3a3a3', water: '#4a90c8', lake: '#cfe3f1', grid: 'rgba(60,80,110,0.25)', special: '#b45309', outlineLand: '#f2f4f6', outlineBorder: '#9aa9ba' };
+    ? { sea: '#0b1622', border: '#7f97ad', admin1: '#4f6475', water: '#3b82c4', grid: 'rgba(148,180,210,0.28)', special: '#f5b84b', outlineLand: '#15202b', outlineBorder: '#3a5068' }
+    : { sea: '#cfe3f1', border: '#6b7280', admin1: '#a3a3a3', water: '#4a90c8', grid: 'rgba(60,80,110,0.25)', special: '#b45309', outlineLand: '#f2f4f6', outlineBorder: '#9aa9ba' };
 
 // ── Data shared by every map instance ──────────────────────────────────────
 
@@ -203,7 +203,7 @@ const viaTxr = (sid: string, urls: string[]) => urls.map(u => `txr://${encodeURI
 function tileAlternatives(def: MapDef, s: MapSettings): string[][] {
   const retina = (window.devicePixelRatio || 1) > 1 ? '@2x' : '';
   return tileTemplates(def, s).map(t => {
-    const u = t.replace('{r}', retina);
+    const u = t.startsWith('/') ? apiUrl(t) : t.replace('{r}', retina);
     if (!u.includes('{s}')) return [u];
     return [...(def.subdomains ?? 'abc')].map(sd => u.replace('{s}', sd));
   });
@@ -217,10 +217,6 @@ function wmsTiles(s: MapSettings): string[] {
   return [`${base}${sep}${q}`];
 }
 
-/** Deepest zoom a built-in picture has detail for (512-pixel tiles). */
-function pictureMaxZoom(def: MapDef): number {
-  return def.builtin === 'classes' ? 3 : Math.round(Math.log2((def.fullSize ?? 4096) / 512));
-}
 
 const isVectorStyle = (def: MapDef) => def.kind === 'vector';
 
@@ -686,7 +682,7 @@ export class MapController {
 
   /** One catalogue map (base or overlay). */
   private catalogLayer(name: string, def: MapDef | null, opacity: number, dark: boolean, base: boolean) {
-    if (!def || def.kind === 'none') return this.drop(name);
+    if (!def) return this.drop(name);
     const s = this.state!.settings;
     const sid = `${P}${name}`;
     const fade = (key: string) => (this.slots.get(name)?.key === key ? this.setOpacity(name, opacity) : null);
@@ -703,7 +699,7 @@ export class MapController {
       this.addRaster(name, key, sid, def, alts, 0, opacity);
       return;
     }
-    if (def.kind === 'builtin') return this.builtinLayer(name, def, opacity, dark, base);
+    if (def.kind === 'builtin') return this.builtinLayer(name, def, opacity, dark);
     if (def.kind === 'vector') {
       this.drop(name);
       this.setStatus(def.id, { state: 'error', message: `${def.name} is a full vector map: choose it as the base map, not an overlay.` });
@@ -826,15 +822,15 @@ export class MapController {
 
   // ── Built-in world maps ──────────────────────────────────────────────────
 
-  private builtinLayer(name: string, def: MapDef, opacity: number, dark: boolean, base: boolean) {
+  private builtinLayer(name: string, def: MapDef, opacity: number, dark: boolean) {
     const sid = `${P}${name}`;
     const kind = def.builtin!;
     const key = `${def.id}:${dark}`;
     if (this.slots.get(name)?.key === key) return void this.setOpacity(name, opacity);
 
-    if (kind === 'image' || kind === 'classes') {
-      this.put(name, key, { [sid]: { type: 'raster', tiles: [apiUrl(`/api/maps/tiles/${def.id}/{z}/{x}/{y}`)], tileSize: 512, maxzoom: pictureMaxZoom(def), attribution: def.attribution } }, [
-        { id: `${sid}-r`, type: 'raster', source: sid, paint: { 'raster-opacity': opacity, 'raster-resampling': kind === 'classes' ? 'nearest' : 'linear' } },
+    if (kind === 'classes') {
+      this.put(name, key, { [sid]: { type: 'raster', tiles: [apiUrl(`/api/maps/tiles/${def.id}/{z}/{x}/{y}`)], tileSize: 512, maxzoom: 3, attribution: def.attribution } }, [
+        { id: `${sid}-r`, type: 'raster', source: sid, paint: { 'raster-opacity': opacity, 'raster-resampling': 'nearest' } },
       ]);
       this.tries.set(sid, { alts: [[]], i: 0, ok: 0, bad: 0, name, def, opacity, key });
       return;
@@ -905,14 +901,9 @@ export class MapController {
         };
       }
       // Natural Earth: 1:50m for the world view, 1:10m cells from zoom 5.
-      const needs = {
-        land: kind === 'ne-detailed',
-        borders: kind === 'ne-detailed' || kind === 'ne-borders',
-        water: kind === 'ne-detailed' || kind === 'ne-water',
-        places: kind === 'ne-detailed' || kind === 'ne-places',
-      };
+      const needs = { borders: kind === 'ne-borders', water: kind === 'ne-water', places: kind === 'ne-places' };
       const [c, admin1, rivers, lakes] = await Promise.all([
-        needs.land || needs.borders ? countries() : null,
+        needs.borders ? countries() : null,
         needs.borders ? vector<FeatureCollection>('admin1') : null,
         needs.water ? vector<FeatureCollection>('rivers') : null,
         needs.water ? vector<FeatureCollection>('lakes') : null,
@@ -924,21 +915,14 @@ export class MapController {
       const fine = { minzoom: DETAIL_ZOOM };
       const src = (id: string, data: unknown) => (sources[`${sid}-${id}`] = { type: 'geojson', data: data as FeatureCollection, attribution: def.attribution });
       const lineOpacity = opacity;
-      if (needs.land) {
-        layers.push({ id: `${sid}-sea`, type: 'background', paint: { 'background-color': p.sea, 'background-opacity': base ? 1 : opacity } });
-        src('land', c!.land);
-        src('fine-land', EMPTY);
-        layers.push({ id: `${sid}-land`, type: 'fill', source: `${sid}-land`, paint: { 'fill-color': p.land, 'fill-opacity': opacity } });
-        layers.push({ id: `${sid}-fine-land`, type: 'fill', source: `${sid}-fine-land`, ...fine, paint: { 'fill-color': p.land, 'fill-opacity': opacity } });
-      }
       if (needs.water) {
         src('lakes', lakes);
         src('rivers', rivers);
         src('fine-lakes', EMPTY);
         src('fine-rivers', EMPTY);
-        const lakePaint = { 'fill-color': needs.land ? p.lake : p.water, 'fill-opacity': (needs.land ? 1 : 0.35) * opacity, 'fill-outline-color': p.water };
-        layers.push({ id: `${sid}-lakes`, type: 'fill', source: `${sid}-lakes`, ...coarse, paint: lakePaint, metadata: { fill: needs.land ? 1 : 0.35 } });
-        layers.push({ id: `${sid}-fine-lakes`, type: 'fill', source: `${sid}-fine-lakes`, ...fine, paint: lakePaint, metadata: { fill: needs.land ? 1 : 0.35 } });
+        const lakePaint = { 'fill-color': p.water, 'fill-opacity': 0.35 * opacity, 'fill-outline-color': p.water };
+        layers.push({ id: `${sid}-lakes`, type: 'fill', source: `${sid}-lakes`, ...coarse, paint: lakePaint, metadata: { fill: 0.35 } });
+        layers.push({ id: `${sid}-fine-lakes`, type: 'fill', source: `${sid}-fine-lakes`, ...fine, paint: lakePaint, metadata: { fill: 0.35 } });
         layers.push({ id: `${sid}-rivers`, type: 'line', source: `${sid}-rivers`, ...coarse, paint: { 'line-color': p.water, 'line-width': 0.9, 'line-opacity': 0.9 * lineOpacity } });
         layers.push({ id: `${sid}-fine-rivers`, type: 'line', source: `${sid}-fine-rivers`, ...fine, paint: { 'line-color': p.water, 'line-width': 0.9, 'line-opacity': 0.9 * lineOpacity } });
       }
@@ -984,7 +968,7 @@ export class MapController {
     this.emitView();
     this.updatePlaces();
     if (this.map.getZoom() < DETAIL_ZOOM) return;
-    const names = [...this.slots.entries()].filter(([, s]) => s.sources.some(id => id.endsWith('-fine-land') || id.endsWith('-fine-rivers') || id.endsWith('-fine-borders'))).map(([n]) => n);
+    const names = [...this.slots.entries()].filter(([, s]) => s.sources.some(id => id.endsWith('-fine-rivers') || id.endsWith('-fine-borders'))).map(([n]) => n);
     if (!names.length) return;
     const b = this.map.getBounds();
     const dx = (b.getEast() - b.getWest()) * 0.25, dy = (b.getNorth() - b.getSouth()) * 0.25;
@@ -998,7 +982,7 @@ export class MapController {
       .then(d => {
         if (this.detailKey !== want) return; // the view moved on
         for (const nm of names)
-          for (const layer of ['land', 'rivers', 'lakes', 'admin1', 'borders']) {
+          for (const layer of ['rivers', 'lakes', 'admin1', 'borders']) {
             const src = this.map.getSource(`${P}${nm}-fine-${layer}`) as GeoJSONSource | undefined;
             src?.setData(d[layer] ?? EMPTY);
           }
@@ -1011,7 +995,7 @@ export class MapController {
     const names = [...this.slots.entries()].filter(([n]) => {
       const id = n.startsWith('ov:') ? n.slice(3) : n === 'base' ? resolveBase(this.state!.settings, this.state!.theme).id : '';
       const d = mapDef(id);
-      return d.builtin === 'ne-detailed' || d.builtin === 'ne-places';
+      return d.builtin === 'ne-places';
     });
     const dark = this.state?.theme !== 'light';
     for (const [name] of this.placeMarkers) if (!names.some(([n]) => n === name) && !name.startsWith('ov:graticule') && mapDef(name.replace(/^ov:/, '')).builtin !== 'graticule') {

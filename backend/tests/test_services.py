@@ -195,11 +195,11 @@ def test_world_maps_helpers():
 
 def test_maps_api(client):
     cat = client.get("/api/maps/catalog").json()
-    assert cat["pictures"]["relief"]["maxZoom"] == 5 and cat["pictures"]["koppen"]["classes"] and len(cat["koppen"]) == 30
-    t = client.get("/api/maps/tiles/relief/4/11/6")
-    assert t.status_code == 200 and t.headers["content-type"] == "image/jpeg" and "immutable" in t.headers["cache-control"]
-    assert client.get("/api/maps/tiles/koppen/2/2/1").content[:4] == b"\x89PNG"
-    assert client.get("/api/maps/tiles/relief/2/9/0").status_code == 404
+    assert set(cat["pictures"]) == {"koppen", "biomes"} and cat["pictures"]["koppen"]["maxZoom"] == 3 and cat["pictures"]["koppen"]["classes"] and len(cat["koppen"]) == 30
+    t = client.get("/api/maps/tiles/koppen/2/2/1")
+    assert t.status_code == 200 and t.headers["content-type"] == "image/png" and t.content[:4] == b"\x89PNG" and "immutable" in t.headers["cache-control"]
+    assert client.get("/api/maps/tiles/koppen/2/9/0").status_code == 404
+    assert client.get("/api/maps/tiles/relief/0/0/0").status_code == 404
     assert client.get("/api/maps/tiles/nope/0/0/0").status_code == 404
     i = client.get("/api/maps/identify", params={"lat": -23.7, "lon": 133.9}).json()
     assert i["koppen"]["code"] == "BWh" and i["biome"]["name"] == "Deserts & xeric shrublands"

@@ -12,7 +12,7 @@ interface Props {
 export default function MapChooser({ idPrefix, compact }: Props) {
   const { map, updateMap, t } = usePrefs();
   const overlayIds = new Set(map.overlays.map(o => o.id));
-  const overlayChoices = MAPS.filter(m => m.kind !== 'none' && m.id !== map.base && !overlayIds.has(m.id));
+  const overlayChoices = MAPS.filter(m => m.id !== map.base && !overlayIds.has(m.id));
 
   return (
     <div className={`map-chooser ${compact ? 'compact' : ''}`}>

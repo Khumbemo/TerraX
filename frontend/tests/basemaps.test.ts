@@ -12,12 +12,12 @@ test('every map has a unique id, attribution or own-source note, and terms', () 
     if (m.kind === 'raster' && !m.id.startsWith('custom')) {
       assert.ok(m.urls?.length, m.id);
       assert.ok(m.attribution.length > 5, m.id);
-      for (const u of m.urls!) assert.match(u, /^https:\/\/.+\{z\}/, m.id);
+      for (const u of m.urls!) assert.match(u, /^https:\/\/.+\{z\}|^\/api\/maps\/offline\/.+\{z\}/, m.id); // online, or served by this TerraX
     }
     if (m.kind === 'vector') assert.match(m.style!, /^https:\/\/tiles\.openfreemap\.org\/styles\//);
   }
   // Everything recommended is present.
-  for (const id of ['osm', 'opentopomap', 'ofm-positron', 'ofm-liberty', 'protomaps', 'stadia-dark', 'stamen-toner', 'maptiler-streets', 'gibs-modis', 'gibs-blackmarble', 'eox-2016', 'eox-2020', 'esri-imagery', 'custom-wms', 'offline']) assert.ok(MAPS.some(m => m.id === id), id);
+  for (const id of ['osm', 'opentopomap', 'ofm-positron', 'ofm-liberty', 'protomaps', 'stadia-dark', 'stamen-toner', 'maptiler-streets', 'gibs-modis', 'gibs-blackmarble', 'eox-2016', 'eox-2020', 'esri-imagery', 'custom-wms', 'bluemarble-offline']) assert.ok(MAPS.some(m => m.id === id), id);
 });
 
 test('templates: dates, keys and fallbacks', () => {

@@ -4,6 +4,7 @@ import { getLocalPmtiles, loadLocalPmtiles, onLocalPmtilesChange, setLocalPmtile
 import { usePrefs } from '../lib/prefs';
 import { useToast } from '../lib/toast';
 import MapChooser from './MapChooser';
+import OfflineImagery from './OfflineImagery';
 
 const GROUPS = MAP_GROUPS;
 
@@ -89,6 +90,8 @@ export default function MapSettingsTab() {
           (its services and terms change, so TerraX does not hard-code them).
         </p>
       </section>
+
+      <OfflineImagery />
 
       <section>
         <h3>Protomaps (PMTiles)</h3>

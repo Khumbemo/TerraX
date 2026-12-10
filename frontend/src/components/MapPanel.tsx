@@ -10,6 +10,7 @@ import { fmt } from '../lib/stats';
 import type { Boundary } from '../lib/zonal';
 import { DEFAULT_LIVE, DEPTH_CLASSES, FRP_CLASSES, QUAKE_LEVEL_LABELS, QUAKE_WINDOW_LABELS, fireCollection, viewKey, type EarthStatus, type FireView, type LiveLayers, type QuakeFeed, type WeatherGrid } from '../lib/earth';
 import { reportError } from '../lib/errorReport';
+import { OFFLINE_MAP_ID, offlineStatus, type OfflineStatus } from '../lib/offlineMaps';
 import MapChooser from './MapChooser';
 import { MapController, PLATE_CLASSES, type DrawState, type LayerStatus, type LayerVis, type LiveData, type MapView } from './map/MapController';
 
@@ -132,6 +133,7 @@ export default function MapPanel({ target, bounds, geojson, image = null, bounda
   const [dismissed, setDismissed] = useState('');
   const [legends, setLegends] = useState<Legends | null>(null);
   const [engineError, setEngineError] = useState<string | null>(null);
+  const [offline, setOffline] = useState<OfflineStatus | null>(null);
   // Each new value makes the map anew (after the browser took its graphics context); after two, the user decides.
   const [mapEpoch, setMapEpoch] = useState(0);
   const rebuilds = useRef(0);
@@ -172,6 +174,9 @@ export default function MapPanel({ target, bounds, geojson, image = null, bounda
   const setL = (p: Partial<LiveLayers>) => setLive(l => ({ ...l, ...p }));
   useEffect(() => onLocalPmtilesChange(() => setPmtilesVersion(v => v + 1)), []);
   const baseDef = resolveBase(mapSettings, theme);
+  useEffect(() => {
+    if (baseDef.id === OFFLINE_MAP_ID) offlineStatus().then(setOffline, () => setOffline(null));
+  }, [baseDef.id]);
   const classLayers = mapSettings.overlays.map(o => o.id).filter(id => id === 'koppen' || id === 'biomes');
   const showPlates = mapSettings.overlays.some(o => o.id === 'plates');
 
@@ -214,7 +219,11 @@ export default function MapPanel({ target, bounds, geojson, image = null, bounda
     if (classLayers.length && !legends) loadLegends().then(setLegends).catch(() => undefined);
   }, [classLayers.length, legends]);
 
-  const failing = [baseDef.id, ...mapSettings.overlays.map(o => o.id)].filter((id, i) => (i === 0 ? vis.tiles : true) && status[id]?.state === 'error');
+  // The offline imagery before it is downloaded: say so, rather than that its server cannot be reached.
+  const offlineMissing = baseDef.id === OFFLINE_MAP_ID && vis.tiles && offline !== null && offline.state !== 'ready' && offline.state !== 'incomplete';
+  const failing = [baseDef.id, ...mapSettings.overlays.map(o => o.id)].filter(
+    (id, i) => (i === 0 ? vis.tiles && !offlineMissing : true) && status[id]?.state === 'error',
+  );
   // Tile servers that could not be reached report just the map name; other problems carry a full sentence.
   const unreachable = failing.filter(id => status[id].message === mapDef(id).name || status[id].message === 'Custom WMS').map(id => status[id].message!);
   const other = failing.map(id => status[id].message!).filter(m => !unreachable.includes(m));
@@ -233,6 +242,14 @@ export default function MapPanel({ target, bounds, geojson, image = null, bounda
   return (
     <div className="map-container">
       <div ref={el} className="map-canvas" data-testid="map" />
+      {offlineMissing && (
+        <div className="map-status" role="status" id="offline-imagery-missing">
+          <div>
+            NASA Blue Marble (offline) is {offline?.state === 'downloading' ? 'still downloading' : 'not downloaded yet'} on this TerraX: Settings → Map → Offline world
+            imagery.
+          </div>
+        </div>
+      )}
       {stalled && (
         <div className="map-status" role="alert">
           <div>The map stopped drawing: the browser took back its graphics (WebGL) and did not return it. Results and reports still work.</div>
@@ -276,11 +293,9 @@ export default function MapPanel({ target, bounds, geojson, image = null, bounda
         {panelOpen && (
           <div id="map-layers-panel" className="map-layers-panel">
             <MapChooser idPrefix="layers-map" compact />
-            {baseDef.kind !== 'none' && (
-              <label className="check">
-                <input type="checkbox" checked={vis.tiles} onChange={() => toggle('tiles')} /> Show base map ({baseDef.name})
-              </label>
-            )}
+            <label className="check">
+              <input type="checkbox" checked={vis.tiles} onChange={() => toggle('tiles')} /> Show base map ({baseDef.name})
+            </label>
             <label className="check">
               <input type="checkbox" checked={vis.outlines} onChange={() => toggle('outlines')} /> Country outlines (offline)
             </label>

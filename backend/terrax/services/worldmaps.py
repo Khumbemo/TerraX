@@ -1,9 +1,7 @@
 """TerraX's built-in world maps (backend/data/maps, made by scripts/make-world-maps.py).
 
-* Pictures are square Web Mercator images: a 4096² overview plus, for some,
-  full-detail chunks of 4096² (with a 4-pixel overlap on every side) in a
-  folder named after the picture. They are served as 512-pixel XYZ tiles.
-* Class pictures (Köppen–Geiger zones, biomes) are read at a point.
+* Class pictures (Köppen–Geiger zones, biomes) are square 4096² Web Mercator
+  images, served as 512-pixel XYZ tiles and read at a point.
 * Vectors are Natural Earth GeoJSON (1:50m for the world, 1:10m in 45° cells).
 """
 
@@ -25,8 +23,6 @@ import numpy as np
 from ..config import settings
 
 TILE = 512
-CHUNK = 4096
-PAD = 4
 CELL = 45  # degrees, 1:10m cells
 MERCATOR_MAX_LAT = math.degrees(math.atan(math.sinh(math.pi)))
 
@@ -34,26 +30,17 @@ MERCATOR_MAX_LAT = math.degrees(math.atan(math.sinh(math.pi)))
 @dataclass(frozen=True)
 class Picture:
     file: str
-    full: int | None  # width of the full-detail picture, when chunked
-    classes: bool = False  # nearest-neighbour, PNG output
-
-    @property
-    def folder(self) -> str:
-        return self.file.rsplit(".", 1)[0]
+    classes: bool = True  # every built-in picture is a class map (nearest-neighbour, PNG)
 
     @property
     def max_zoom(self) -> int:
         """Deepest zoom with at least one source pixel per tile pixel."""
-        return int(math.log2((self.full or 4096) / TILE))
+        return int(math.log2(4096 / TILE))
 
 
 PICTURES: dict[str, Picture] = {
-    "relief": Picture("relief.jpg", 16384),
-    "etopo": Picture("etopo.jpg", 8192),
-    "bluemarble": Picture("bluemarble.jpg", 8192),
-    "blackmarble-local": Picture("blackmarble.jpg", 16384),
-    "koppen": Picture("koppen.png", None, classes=True),
-    "biomes": Picture("biomes.png", None, classes=True),
+    "koppen": Picture("koppen.png"),
+    "biomes": Picture("biomes.png"),
 }
 
 
@@ -238,7 +225,7 @@ def legends() -> dict[str, Any]:
 
 _lock = threading.Lock()
 _images: OrderedDict[str, Any] = OrderedDict()
-MAX_IMAGES = 4  # decoded 4096² pictures kept in memory (about 50 MB each)
+MAX_IMAGES = 4  # decoded 4096² pictures kept in memory
 
 
 def _image(rel: str):
@@ -271,30 +258,14 @@ def tile(layer: str, z: int, x: int, y: int) -> tuple[bytes, str]:
     n = 2**z
     if not (0 <= z <= 22 and 0 <= x < n and 0 <= y < n):
         raise KeyError(f"{z}/{x}/{y}")
-    resample = Image.Resampling.NEAREST if pic.classes else Image.Resampling.LANCZOS
-    over = _image(pic.file)
-    if pic.full and over.width / n < TILE:
-        fs = pic.full / n  # full-detail pixels per tile (never more than one chunk)
-        fx, fy = x * fs, y * fs
-        cx, cy = int(fx // CHUNK), int(fy // CHUNK)
-        try:
-            src = _image(f"{pic.folder}/{cx}-{cy}.jpg")
-            ox, oy = fx - cx * CHUNK + PAD, fy - cy * CHUNK + PAD
-            box = (ox, oy, ox + fs, oy + fs)
-        except FileNotFoundError:
-            src, s = over, over.width / n
-            box = (x * s, y * s, x * s + s, y * s + s)
-    else:
-        src, s = over, over.width / n
-        box = (x * s, y * s, x * s + s, y * s + s)
+    src = _image(pic.file)
+    s = src.width / n
+    box = (x * s, y * s, x * s + s, y * s + s)
     # Resampling reads past the box edge into real neighbouring pixels, so tiles join without seams.
-    img = src.resize((TILE, TILE), resample, box=box)
+    img = src.resize((TILE, TILE), Image.Resampling.NEAREST, box=box)
     buf = io.BytesIO()
-    if pic.classes:
-        img.save(buf, "PNG", optimize=True)
-        return buf.getvalue(), "image/png"
-    img.convert("RGB").save(buf, "JPEG", quality=88, optimize=True, progressive=True)
-    return buf.getvalue(), "image/jpeg"
+    img.save(buf, "PNG", optimize=True)
+    return buf.getvalue(), "image/png"
 
 
 # ── Vectors ──────────────────────────────────────────────────────────────────
