@@ -1,7 +1,8 @@
 import { Suspense, useEffect, useRef, useState } from 'react';
 import { lazyRetry } from '../../lib/chunks';
-import { runJob, type RasterMeta, type ResultImage, type StoredFile, type TableMeta } from '../../lib/api';
+import { apiUrl, runJob, type RasterMeta, type ResultImage, type StoredFile, type TableMeta } from '../../lib/api';
 import type { LatLngBounds } from '../../lib/geo';
+import { handOffToForest, pendingForest, type ForestMode, type ForestSlot } from '../../lib/forestHandoff';
 import { formatBytes } from '../../lib/report';
 import { useToast } from '../../lib/toast';
 import { useJob } from '../../lib/useJob';
@@ -29,6 +30,8 @@ interface Props {
   target: { lat: number; lon: number; name: string };
   /** Open the fetch/search panel at once (the place card sent a location). */
   openFetch?: boolean;
+  /** Switch to another tool (Forest loss, after handing it an image). */
+  onOpenTool?: (id: ToolId) => void;
 }
 
 const VARIANTS = {
@@ -76,17 +79,32 @@ interface RasterJob {
   map: { bounds: LatLngBounds | null; image: ResultImage | null };
 }
 
-type Loaded = { kind: 'table'; file: StoredFile<TableMeta>; job: TableJob; note?: string } | { kind: 'raster'; file: StoredFile<RasterMeta>; job: RasterJob; notes?: string[] };
+/** Where a fetched raster came from: a single scene or a cloud-free composite, and its band roles. */
+interface Live {
+  kind: 'scene' | 'composite';
+  mission: Mission;
+  bands: BandMap;
+}
+
+type Loaded =
+  | { kind: 'table'; file: StoredFile<TableMeta>; job: TableJob; note?: string }
+  | { kind: 'raster'; file: StoredFile<RasterMeta>; job: RasterJob; notes?: string[]; live?: Live };
+
+const HANDOFF_LABEL: Record<ForestMode, Record<ForestSlot, string>> = {
+  ndvi: { a: 'earlier image', b: 'later image' },
+  burn: { a: 'pre-fire image', b: 'post-fire image' },
+};
 
 const MAX_MB = 500;
 
-export default function DataTool({ variant, onOutput, boundary, target, openFetch = false }: Props) {
+export default function DataTool({ variant, onOutput, boundary, target, openFetch = false, onOpenTool }: Props) {
   const notify = useToast();
   const v = VARIANTS[variant];
   const job = useJob();
   const files = useUpload(['table', 'raster'], 'a table (CSV, TSV, XLSX) or GeoTIFF');
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [metric, setMetric] = useState<string | null>(null);
+  const [handed, setHanded] = useState(() => pendingForest().length);
   const busy = Boolean(job.busy);
   const fail = (m: string) => notify(m, 'error');
 
@@ -131,7 +149,16 @@ export default function DataTool({ variant, onOutput, boundary, target, openFetc
     const landsat = mission === 'landsat';
     const qa = kind === 'scene' ? (landsat ? ({ band: 6, kind: 'landsat' } as const) : ({ band: 4, kind: 'scl' } as const)) : undefined;
     const bands = landsat ? { blue: 0, green: 1, red: 2, nir: 3, swir1: 4, swir2: 5 } : { blue: 0, green: 1, red: 2, nir: 3 };
-    if (await openRaster(f, { mode: 'index', index: 'ndvi', bands, ...(qa ? { qa } : {}) }, notes)) notify(`Loaded ${f.name}.`, 'success');
+    if (await openRaster(f, { mode: 'index', index: 'ndvi', bands, ...(qa ? { qa } : {}) }, notes)) {
+      setLoaded(l => (l?.kind === 'raster' && l.file.id === f.id ? { ...l, live: { kind, mission, bands } } : l));
+      notify(`Loaded ${f.name}.`, 'success');
+    }
+  };
+
+  const handOff = (file: StoredFile<RasterMeta>, live: Live, mode: ForestMode, slot: ForestSlot) => {
+    handOffToForest({ mode, slot, file, bands: live.bands });
+    setHanded(pendingForest().length);
+    notify(`${file.name} is the ${HANDOFF_LABEL[mode][slot]} for ${mode === 'burn' ? 'burn severity' : 'Forest loss'}.`, 'success');
   };
 
   const loadStacked = async (f: StoredFile<RasterMeta>, notes: string[], bands: BandMap, qa: QaMaskRef | null) => {
@@ -211,6 +238,40 @@ export default function DataTool({ variant, onOutput, boundary, target, openFetc
               Close
             </button>
           </div>
+          {loaded.kind === 'raster' && (
+            <div className="chip-row" id="satellite-handoff">
+              <a className="btn btn-small" id="satellite-download" style={{ textDecoration: 'none' }} href={apiUrl(`/api/files/${loaded.file.id}/content`)} download={loaded.file.name}>
+                Download GeoTIFF
+              </a>
+              {loaded.live?.kind === 'composite' &&
+                (loaded.live.mission === 'landsat' ? (['ndvi', 'burn'] as const) : (['ndvi'] as const)).flatMap(mode =>
+                  (['a', 'b'] as const).map(slot => (
+                    <button
+                      key={mode + slot}
+                      type="button"
+                      className="btn btn-small"
+                      id={`handoff-${mode}-${slot}`}
+                      disabled={busy}
+                      onClick={() => handOff(loaded.file, loaded.live!, mode, slot)}
+                    >
+                      Use as {mode === 'burn' ? 'burn ' : 'Forest loss '}
+                      {HANDOFF_LABEL[mode][slot]}
+                    </button>
+                  )),
+                )}
+              {handed > 0 && onOpenTool && (
+                <button type="button" className="btn btn-small btn-primary" id="handoff-open" onClick={() => onOpenTool('forest')}>
+                  Open Forest loss ({handed} image{handed === 1 ? '' : 's'} ready)
+                </button>
+              )}
+              {loaded.live?.kind === 'scene' && (
+                <p className="field-hint">
+                  For Forest loss, tick several scenes and make a cloud-free composite: Forest loss does not apply a single scene’s cloud mask, so clouds would count as
+                  loss.
+                </p>
+              )}
+            </div>
+          )}
           {warnings.length > 0 && (
             <ul className="data-notes" aria-label="Data notes">
               {warnings.map(w => (

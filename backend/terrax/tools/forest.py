@@ -6,9 +6,10 @@ from typing import TypedDict
 
 import numpy as np
 
+from ..config import settings
 from ..processing import emissions as em
 from ..processing import forest as fp
-from ..processing.rio import Raster, ground_geometry
+from ..processing.rio import Raster, ground_geometry, same_grid, warp_to_grid
 from . import tool
 from .common import bands, boundary, class_geotiff, class_overlay, clean, distinct_dates, number, raster, save_npz
 from .context import ToolContext, ToolError
@@ -30,6 +31,9 @@ def run(ctx: ToolContext, inputs: dict, params: dict) -> dict:
     distinct_dates(ctx, inputs, "a", "b")
     a = raster(ctx, inputs, "a", full=True)
     b = raster(ctx, inputs, "b", required=mode != "hansen", full=True)
+    aligned = None
+    if mode != "hansen" and b is not None and not same_grid(a.meta, b.meta):
+        b, aligned = _align(ctx, a, b, SLOT_NAMES[mode])
     ctx.progress(0.15, "Reading rasters")
     if mode == "ndvi":
         f_thr = number(params, "forestThreshold", 0.5, -1, 1, "Set the forest threshold between −1 and 1, and the loss threshold below 0 (for example −0.2).")
@@ -72,6 +76,8 @@ def run(ctx: ToolContext, inputs: dict, params: dict) -> dict:
         fname = f"{base}_{kind}_patches.csv"
         downloads.append(ctx.download(f"Export {kind} patches (CSV)", fname, ctx.text(fname, fp.patch_csv(table)), "text/csv") | {"rows": len(table)})
     r["patchTable"] = table[: fp.TABLE_PATCHES]
+    if aligned:
+        r["notes"].insert(0, aligned)
     md = fp.forest_markdown(r, [f"{slot[i]}: {n}" for i, n in enumerate(names)])
     emissions = _emissions(ctx, inputs, params, mode, r, a, geo)
     if emissions:
@@ -89,6 +95,19 @@ def run(ctx: ToolContext, inputs: dict, params: dict) -> dict:
         "downloads": downloads,
         "emissions": emissions,
     })
+
+
+def _align(ctx: ToolContext, a: Raster, b: Raster, names: tuple[str, str]) -> tuple[Raster, str]:
+    """The second image resampled onto the first one's grid, when both are georeferenced and overlap."""
+    ctx.progress(0.1, f"Lining the {names[1].lower()} up with the {names[0].lower()}")
+    out = ctx.dir / "aligned.tif"
+    if not warp_to_grid(b.path, a.path, out):
+        raise ToolError(f"The two images are on different grids ({a.meta.width}×{a.meta.height} vs {b.meta.width}×{b.meta.height}) and could not be lined up: "
+                        "both need a coordinate reference system, and they must overlap. Export both dates with the same region, scale and CRS.")
+    note = (f"The {names[1].lower()} ({b.meta.filename}, {b.meta.width}×{b.meta.height} pixels) was on a different grid, so it was resampled onto the "
+            f"{names[0].lower()}'s grid ({a.meta.width}×{a.meta.height}) with bilinear interpolation. This smooths it slightly; exporting both dates "
+            "with the same region, scale and CRS avoids it.")
+    return Raster(out, b.meta.filename, max_pixels=settings().max_pixels), note
 
 
 def _baseline(ctx: ToolContext, inputs: dict, params: dict, a):
