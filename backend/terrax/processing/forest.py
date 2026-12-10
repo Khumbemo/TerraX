@@ -132,6 +132,19 @@ def _clip_rows(st: Strip, *arrays: np.ndarray | None) -> int:
     return int(st.inside.sum())
 
 
+#: Change histograms: 0.05-wide bins from −1 to 1; values beyond fall into the end bins.
+HIST_EDGES = np.round(np.arange(-1.0, 1.0001, 0.05), 2)
+
+
+def _histogram(v: np.ndarray) -> np.ndarray:
+    return np.histogram(np.clip(v, -1.0, 1.0), bins=HIST_EDGES)[0]
+
+
+def _change_on_target(st: Strip, width: int, target: np.ndarray, d: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Grid indices and change values of a strip's loss (or burned) cells, kept for the per-patch means."""
+    return np.flatnonzero(target) + st.r0 * width, d[target].astype(np.float32)
+
+
 #: Below this share of the area with clear data on both dates, the result says plainly that it covers only part of the area.
 COVERAGE_WARN = 0.9
 
@@ -198,7 +211,7 @@ def analyze_ndvi_change(before: Raster, before_bands: dict, after: Raster, after
     plan = StripPlan(before, boundary)
     classes = np.zeros((plan.height, plan.width), dtype=np.uint8)
 
-    def work(st: Strip) -> tuple[int, float, int, tuple[int, int], tuple[int, int], np.ndarray]:
+    def work(st: Strip) -> tuple[int, float, int, tuple[int, int], tuple[int, int], np.ndarray, np.ndarray, tuple[np.ndarray, np.ndarray]]:
         b, a = vb.rows(st.r0, st.r1), va.rows(st.r0, st.r1)
         rb, ra = _out_of_range(b), _out_of_range(a)
         inside = _clip_rows(st, b, a)
@@ -216,7 +229,7 @@ def analyze_ndvi_change(before: Raster, before_bands: dict, after: Raster, after
         c[gain] = 4
         c[valid & ~forest & ~gain] = 3
         classes[st.rows] = c
-        return int(valid.sum()), float(d[valid].sum()), inside, rb, ra, _tally(st, b, a)
+        return int(valid.sum()), float(d[valid].sum()), inside, rb, ra, _tally(st, b, a), _histogram(d[forest]), _change_on_target(st, plan.width, c == 2, d)
 
     parts = plan.map(work)
     _range_error([p[3] for p in parts], before.meta.filename, "NDVI", "For multi-band imagery, assign the red and NIR bands.")
@@ -239,7 +252,8 @@ def analyze_ndvi_change(before: Raster, before_bands: dict, after: Raster, after
     coverage = _coverage([p[5] for p in parts], notes, boundary is not None)
     patches = _patch_step("ndvi", classes, plan, 1, mmu_ha, notes)
     t = _Totals(plan, classes)
-    return {"mode": "ndvi", "coverage": coverage, "forestThreshold": forest_thr if baseline is None else None, "forestRule": rule, "lossThreshold": loss_thr, "forestBefore": t.unit(1, 2), "loss": t.unit(2),
+    return {"mode": "ndvi", "coverage": coverage, "histogram": _hist_result([p[6] for p in parts], "ΔNDVI on forest at the start"),
+            "_change": _joined([p[7] for p in parts]), "forestThreshold": forest_thr if baseline is None else None, "forestRule": rule, "lossThreshold": loss_thr, "forestBefore": t.unit(1, 2), "loss": t.unit(2),
             "gain": t.unit(4), "validPixels": n_valid, "meanDelta": sum_d / n_valid if n_valid else None,
             "classes": classes, "width": plan.width, "height": plan.height, "patches": patches, "notes": notes}
 
@@ -290,7 +304,7 @@ def analyze_hansen(loss_year: Raster, tree_cover: Raster | None, canopy_thr: flo
     _finish(plan, notes, inside)
     notes += mmu_notes
     return {"mode": "hansen", "canopyThreshold": canopy_thr if tree_cover is not None else None, "baseline": t.unit(1, 2) if tree_cover is not None else None,
-            "totalLoss": t.unit(2), "byYear": by_year, "classes": classes, "width": plan.width, "height": plan.height, "patches": patches, "notes": notes}
+            "totalLoss": t.unit(2), "byYear": by_year, "classes": classes, "_years": years, "width": plan.width, "height": plan.height, "patches": patches, "notes": notes}
 
 
 def _loss_by_year(plan: StripPlan, classes: np.ndarray, years: np.ndarray) -> list[dict]:
@@ -315,7 +329,7 @@ def analyze_burn(pre: Raster, pre_bands: dict, post: Raster, post_bands: dict, b
     plan = StripPlan(pre, boundary)
     classes = np.zeros((plan.height, plan.width), dtype=np.uint8)
 
-    def work(st: Strip) -> tuple[int, float, int, tuple[int, int], tuple[int, int], np.ndarray]:
+    def work(st: Strip) -> tuple[int, float, int, tuple[int, int], tuple[int, int], np.ndarray, np.ndarray, tuple[np.ndarray, np.ndarray]]:
         b, a = vb.rows(st.r0, st.r1), va.rows(st.r0, st.r1)
         rb, ra = _out_of_range(b), _out_of_range(a)
         inside = _clip_rows(st, b, a)
@@ -328,7 +342,7 @@ def analyze_burn(pre: Raster, pre_bands: dict, post: Raster, post_bands: dict, b
             c[valid & (d >= lower) & (d < k["upTo"])] = k["id"]
             lower = k["upTo"]
         classes[st.rows] = c
-        return int(valid.sum()), float(d[valid].sum()), inside, rb, ra, _tally(st, b, a)
+        return int(valid.sum()), float(d[valid].sum()), inside, rb, ra, _tally(st, b, a), _histogram(d[valid]), _change_on_target(st, plan.width, c >= 4, d)
 
     parts = plan.map(work)
     hint = "For multi-band imagery, assign the NIR and SWIR2 bands."
@@ -342,7 +356,7 @@ def analyze_burn(pre: Raster, pre_bands: dict, post: Raster, post_bands: dict, b
     coverage = _coverage([p[5] for p in parts], notes, boundary is not None, ("pre-fire image", "post-fire image"), "burn severity is")
     patches = _patch_step("burn", classes, plan, 3, mmu_ha, notes)
     t = _Totals(plan, classes)
-    return {"mode": "burn", "coverage": coverage, "classAreas": [t.unit(k["id"]) for k in BURN_CLASSES], "burned": t.unit(4, 5, 6, 7),
+    return {"mode": "burn", "coverage": coverage, "histogram": _hist_result([p[6] for p in parts], "dNBR"), "_change": _joined([p[7] for p in parts]), "classAreas": [t.unit(k["id"]) for k in BURN_CLASSES], "burned": t.unit(4, 5, 6, 7),
             "meanDnbr": sum(p[1] for p in parts) / n_valid if n_valid else None,
             "validPixels": n_valid, "classes": classes, "width": plan.width, "height": plan.height, "patches": patches, "notes": notes}
 
@@ -357,6 +371,71 @@ def loss_polygons(r: dict, raster: Raster) -> dict | None:
     kind = "burned (dNBR ≥ 0.1)" if r["mode"] == "burn" else "forest loss"
     return patches_to_geojson(labels, n, area, raster,
                               lambda i, a: {"patch": i, "kind": kind, **({"area_ha": round(a / 10_000, 4)} if geo else {"pixels": a})})
+
+
+def _hist_result(parts: list[np.ndarray], what: str) -> dict:
+    return {"what": what, "edges": HIST_EDGES.tolist(), "counts": np.sum(parts, axis=0).astype(int).tolist()}
+
+
+def _joined(parts: list[tuple[np.ndarray, np.ndarray]]) -> tuple[np.ndarray, np.ndarray]:
+    return np.concatenate([p[0] for p in parts]), np.concatenate([p[1] for p in parts])
+
+
+#: Patches listed in the result (largest first); the CSV has every patch.
+TABLE_PATCHES = 50
+
+
+def patch_table(r: dict, raster: Raster) -> list[dict]:
+    """Every loss (or burned) patch, largest first: area, centre (WGS84, the mean of its cells, which can fall outside a
+    curved patch), and its mean ΔNDVI or dNBR, or, for Hansen, the year with most of its loss."""
+    geo = ground_geometry(raster.meta, r["width"], r["height"])
+    rows = geo.cell_area if geo else np.ones(r["height"])
+    labels, n = label_patches(is_loss_class(r["mode"], r["classes"]))
+    if not n:
+        return []
+    area = patch_areas(labels, n, rows)
+    h, w = labels.shape
+    cells, sr, sc = np.zeros(n + 1), np.zeros(n + 1), np.zeros(n + 1)
+    step = max(1, 4_000_000 // max(1, w))
+    for r0 in range(0, h, step):
+        block = labels[r0 : r0 + step].ravel()
+        rr, cc = np.divmod(np.arange(block.size), w)
+        cells += np.bincount(block, minlength=n + 1)
+        sr += np.bincount(block, weights=rr + r0 + 0.5, minlength=n + 1)
+        sc += np.bincount(block, weights=cc + 0.5, minlength=n + 1)
+    cells[0] = 1
+    a, b, c, d, e, f = tuple(raster.transform)[:6]
+    pc, pr = sc / cells, sr / cells  # pixel column and row of each patch centre
+    x, y = a * pc + b * pr + c, d * pc + e * pr + f
+    if not raster.meta.geographic and raster.crs is not None:
+        from pyproj import Transformer
+
+        x, y = Transformer.from_crs(raster.crs, "EPSG:4326", always_xy=True).transform(x, y)
+    value_key: str | None = None
+    value = np.zeros(n + 1)
+    if "_change" in r:
+        idx, vals = r["_change"]
+        lab = labels.ravel()[idx]
+        k = np.bincount(lab, minlength=n + 1)
+        k[0] = 1
+        value_key, value = ("meanDnbr" if r["mode"] == "burn" else "meanDelta"), np.bincount(lab, weights=vals.astype(np.float64), minlength=n + 1) / k
+    elif "_years" in r:
+        flat_l, flat_y = labels.ravel(), r["_years"].ravel()
+        on = flat_l > 0
+        counts = np.bincount(flat_l[on].astype(np.int64) * 256 + flat_y[on], minlength=(n + 1) * 256).reshape(n + 1, 256)
+        value_key, value = "mainYear", (2000 + counts.argmax(axis=1)).astype(np.float64)
+    out = []
+    for i in sorted(range(1, n + 1), key=lambda i: -area[i]):
+        row = {"patch": i, "lat": round(float(y[i]), 6), "lon": round(float(x[i]), 6), **({"ha": float(area[i]) / 10_000} if geo else {"pixels": int(area[i])})}
+        if value_key:
+            row[value_key] = int(value[i]) if value_key == "mainYear" else round(float(value[i]), 4)
+        out.append(row)
+    return out
+
+
+def patch_csv(table: list[dict]) -> str:
+    keys = list(table[0])
+    return "\n".join([",".join(keys), *[",".join(str(row[k]) for k in keys) for row in table]]) + "\n"
 
 
 def _share(px: int, total: int) -> str:

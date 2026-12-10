@@ -17,6 +17,15 @@ test('forest: burn severity, minimum mapping unit and polygon export', async ({ 
   const fc = JSON.parse(Buffer.concat(await (await dl.createReadStream()).toArray()).toString('utf8'));
   expect(fc.features.length).toBeGreaterThan(0);
   expect(fc.features.every((f: { properties: { area_ha: number } }) => f.properties.area_ha >= 0.5)).toBe(true);
+  // The detail: the ΔNDVI histogram, the largest patches, and every patch in a CSV.
+  await expect(page.locator('#forest-histogram')).toContainText('Counted as loss (ΔNDVI ≤ -0.2)');
+  const rows = page.locator('#forest-patch-table tbody tr');
+  expect(await rows.count()).toBe(Math.min(50, fc.features.length));
+  await expect(rows.first().locator('td').nth(3)).toHaveText(/^-0\.\d+$/);
+  const [csv] = await Promise.all([page.waitForEvent('download'), page.click('button:has-text("Export loss patches (CSV)")')]);
+  const lines = Buffer.concat(await (await csv.createReadStream()).toArray()).toString('utf8').trim().split('\n');
+  expect(lines[0]).toBe('patch,lat,lon,ha,meanDelta');
+  expect(lines.length - 1).toBe(fc.features.length);
 
   await page.click('button[role=radio]:has-text("Burn severity")');
   await page.click('button:has-text("Try synthetic sample")');
@@ -24,7 +33,9 @@ test('forest: burn severity, minimum mapping unit and polygon export', async ({ 
   await expect(page.locator('.report-card')).toContainText('Key & Benson 2006');
   await expect(page.locator('.result-block .stat', { hasText: 'Area with data on both dates' })).toContainText(/\d+\.\d % of /);
   await expect(page.locator('.report-card')).toContainText('With data on the pre-fire / post-fire image');
-  await expect(page.locator('.legend-row')).toContainText('High severity');
+  await expect(page.locator('#forest-histogram')).toContainText('Burned (dNBR ≥ 0.1)');
+  await expect(page.locator('#forest-patch-table')).toContainText('Mean dNBR');
+  await expect(page.locator('.raster-figure .legend-row')).toContainText('High severity');
   expect(errors).toEqual([]);
 });
 

@@ -66,6 +66,12 @@ def run(ctx: ToolContext, inputs: dict, params: dict) -> dict:
         downloads.append(ctx.download(f"Export {kind} polygons (GeoJSON)", fname, url, "application/geo+json") | {"features": len(polys["fc"]["features"]), "truncated": polys["truncated"]})
     if tif:  # after the polygons, whose button the web app addresses by position
         downloads.append(tif)
+    table = fp.patch_table(r, a)
+    if table:
+        kind = "burned" if mode == "burn" else "loss"
+        fname = f"{base}_{kind}_patches.csv"
+        downloads.append(ctx.download(f"Export {kind} patches (CSV)", fname, ctx.text(fname, fp.patch_csv(table)), "text/csv") | {"rows": len(table)})
+    r["patchTable"] = table[: fp.TABLE_PATCHES]
     md = fp.forest_markdown(r, [f"{slot[i]}: {n}" for i, n in enumerate(names)])
     emissions = _emissions(ctx, inputs, params, mode, r, a, geo)
     if emissions:
