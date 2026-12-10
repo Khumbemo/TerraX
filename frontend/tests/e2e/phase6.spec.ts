@@ -11,7 +11,7 @@ test('PDF report includes figures, and saved reports keep them', async ({ page }
   const [dl] = await Promise.all([page.waitForEvent('download'), page.click('.report-card button:has-text("PDF")')]);
   const pdf = (await bytes(dl)).toString('latin1');
   expect(pdf.startsWith('%PDF')).toBe(true);
-  expect((pdf.match(/\/Subtype \/Image/g) ?? []).length).toBe(1); // the change map (NDVI mode draws no chart)
+  expect((pdf.match(/\/Subtype \/Image/g) ?? []).length).toBe(2); // the change map and the ΔNDVI histogram
   await page.click('.report-card button:has-text("Save to Reports")');
   await page.click('#nav-reports');
   await expect(page.locator('.report-figures img').first()).toBeVisible();
