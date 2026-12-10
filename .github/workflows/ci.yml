@@ -192,7 +192,7 @@ jobs:
               # PostgreSQL, the shared storage volume and Redis all answer.
               curl -fsS http://localhost:8080/api/health/ready | tee /tmp/ready.json | grep -q '"ok":true'
               # A guest's job runs on a worker and its result is only readable with the guest's cookie.
-              curl -fsS -c /tmp/jar -b /tmp/jar -X POST -H 'Content-Type: application/json' -d '{"name":"terrain_dem_synthetic.tif"}' http://localhost:8080/api/samples > /tmp/file.json
+              curl -fsS -c /tmp/jar -b /tmp/jar -X POST -H 'Origin: http://localhost:8080' -H 'Content-Type: application/json' -d '{"name":"terrain_dem_synthetic.tif"}' http://localhost:8080/api/samples > /tmp/file.json
               fid=$(python3 -c "import json; print(json.load(open('/tmp/file.json'))['id'])")
               test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/api/files/$fid)" = 404
               test "$(curl -s -o /dev/null -w '%{http_code}' -b /tmp/jar http://localhost:8080/api/files/$fid)" = 200
