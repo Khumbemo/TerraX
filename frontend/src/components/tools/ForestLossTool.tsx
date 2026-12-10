@@ -49,7 +49,15 @@ interface ForestResult {
   totalLoss: AreaUnit;
   byYear: { year: number; area: AreaUnit }[];
   patches: { count: number; largest: AreaUnit; mmuHa: number; removedPatches: number } | null;
+  /** How much of the area (the boundary, or the whole image) had data on each date and on both (NDVI change). */
+  coverage?: { area: AreaUnit; both: AreaUnit; share: { before: number; after: number; both: number }; warning?: string };
   notes: string[];
+}
+
+const pct = (v: number) => `${(v * 100).toFixed(1)} %`;
+
+function CoverageStat({ c, area }: { c: NonNullable<ForestResult['coverage']>; area: string }) {
+  return <Stat label="Area with data on both dates" value={`${pct(c.share.both)} of ${area}`} tone={c.warning ? 'bad' : undefined} />;
 }
 
 interface ForestJob {
@@ -298,6 +306,11 @@ export default function ForestLossTool({ onOutput, boundary }: Props) {
 
       {result && out && (
         <div className="result-block">
+          {result.coverage?.warning && (
+            <p className="notice" id="forest-coverage-warning" role="status">
+              {result.coverage.warning}
+            </p>
+          )}
           <div className="stat-grid">
             {result.mode === 'ndvi' ? (
               <>
@@ -305,6 +318,7 @@ export default function ForestLossTool({ onOutput, boundary }: Props) {
                 <Stat label="Forest loss" value={formatArea(result.loss)} tone="bad" />
                 <Stat label="Share of forest lost" value={result.forestBefore.pixels ? `${((result.loss.pixels / result.forestBefore.pixels) * 100).toFixed(2)} %` : '—'} tone="bad" />
                 <Stat label="Vegetation gain" value={formatArea(result.gain)} tone="good" />
+                {result.coverage && <CoverageStat c={result.coverage} area={formatArea(result.coverage.area)} />}
               </>
             ) : result.mode === 'burn' ? (
               <>
@@ -312,6 +326,7 @@ export default function ForestLossTool({ onOutput, boundary }: Props) {
                 <Stat label="High severity" value={formatArea(result.classAreas[6])} tone="bad" />
                 <Stat label="Moderate severity" value={formatArea({ ha: result.classAreas[4].ha === null ? null : result.classAreas[4].ha! + result.classAreas[5].ha!, pixels: result.classAreas[4].pixels + result.classAreas[5].pixels })} />
                 <Stat label="Mean dNBR" value={fmt(result.meanDnbr, 3)} />
+                {result.coverage && <CoverageStat c={result.coverage} area={formatArea(result.coverage.area)} />}
               </>
             ) : (
               <>

@@ -83,3 +83,31 @@ with rasterio.open(${JSON.stringify(out)}, 'w', **prof) as d:
   expect(after).toBeLessThan(184.05);
   expect(errors).toEqual([]);
 });
+
+test('forest loss: says how much of the area had data on both dates, and warns when clouds left gaps', async ({ page }) => {
+  // The earlier sample with its western 40 % cloud-masked (NaN), as an Earth Engine export of a cloudy period would be.
+  const dir = mkdtempSync(join(tmpdir(), 'terrax-cloudy-'));
+  const cloudy = join(dir, 'forest_ndvi_2016_cloudy.tif');
+  execFileSync('python3', ['-c', `
+import numpy as np, rasterio
+with rasterio.open('../backend/data/samples/forest_ndvi_2016_synthetic.tif') as s:
+    v = s.read(1).astype('float32'); prof = s.profile
+v[:, : v.shape[1] * 2 // 5] = np.nan
+prof.update(dtype='float32', count=1, nodata=float('nan'))
+with rasterio.open(${JSON.stringify(cloudy)}, 'w', **prof) as d:
+    d.write(v, 1)
+`]);
+  const errors = await start(page);
+  await openTool(page, 'Forest loss');
+  await page.click('button:has-text("Try synthetic sample")');
+  const covered = page.locator('.result-block .stat', { hasText: 'Area with data on both dates' });
+  await expect(covered).toContainText('100.0 % of');
+  await expect(page.locator('#forest-coverage-warning')).toHaveCount(0);
+  await page.setInputFiles('#forest-a', cloudy);
+  await page.setInputFiles('#forest-b', '../backend/data/samples/forest_ndvi_2024_synthetic.tif');
+  await page.click('button.btn-primary:has-text("Estimate forest loss")');
+  await expect(covered).toContainText('60.0 % of');
+  await expect(page.locator('#forest-coverage-warning')).toContainText('Only 60.0 % of the image had data on both dates (earlier image 60.0 %, later image 100.0 %)');
+  await expect(page.locator('.report-card')).toContainText('With data on both dates');
+  expect(errors).toEqual([]);
+});
