@@ -119,3 +119,17 @@ test('vector maps (OpenFreeMap), custom WMS and a local Protomaps file', async (
   await expect(page.locator('.map-status')).toContainText('bad.pmtiles is not a readable PMTiles file');
   expect(errors).toEqual([]);
 });
+
+test('a stalled network never blanks the app: tools, telemetry and the offline map still show', async ({ page }) => {
+  // Every outside server (fonts, map styles and tiles) and the server's NOAA Kp request hang without answering, as on a
+  // slow connection. The page must not wait for any of them.
+  const app = new URL(test.info().project.use.baseURL!).origin;
+  await page.route(u => u.origin !== app || u.pathname === '/api/live/kp', () => undefined);
+  const errors = await start(page);
+  await expect(page.locator('.telemetry-row', { hasText: 'UTC' }).first()).toBeVisible();
+  await expect(page.locator('.telemetry-row', { hasText: 'Kp' })).toContainText('Loading…');
+  // The base map gives up after 6 s and the bundled outlines are drawn instead.
+  await expect(page.locator('.map-status')).toContainText('did not answer within 6 s', { timeout: 15_000 });
+  await expect.poll(() => mapState<boolean>(page, 'm => m.isStyleLoaded()')).toBe(true);
+  expect(errors).toEqual([]);
+});

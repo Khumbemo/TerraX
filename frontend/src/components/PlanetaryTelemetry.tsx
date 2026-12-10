@@ -27,7 +27,8 @@ interface Telemetry {
     sunset: string | null;
     subsolar: { lat: number; lon: number };
   };
-  kp: { reading: { kp: number; time: string; label: string } | null; error: string | null };
+  /** Absent until NOAA's reading arrives. */
+  kp?: { reading: { kp: number; time: string; label: string } | null; error: string | null };
 }
 
 /** Formats hours-of-day (any real number) as HH:MM:SS, wrapping at 24 h. */
@@ -37,20 +38,27 @@ function formatClock(hours: number): string {
   return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}`;
 }
 
-/** Fetches telemetry once a minute; clocks and the subsolar longitude advance locally in between. */
+/** Fetches telemetry once a minute; clocks and the subsolar longitude advance locally in between. The sun (computed on
+ * the server at once) and Kp (fetched from NOAA, up to 15 s) are asked for separately, so a slow NOAA never holds back
+ * the globe and the clocks. */
 function useTelemetry(target: { lat: number; lon: number }) {
   const [data, setData] = useState<{ t: Telemetry; at: number } | null>(null);
+  const [kp, setKp] = useState<Telemetry['kp'] | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     let cancelled = false;
-    const load = () =>
-      request<Telemetry>(`/api/live/telemetry?lat=${target.lat}&lon=${target.lon}`)
-        .then(t => {
+    const load = () => {
+      request<Telemetry['solar']>(`/api/live/solar?lat=${target.lat}&lon=${target.lon}`)
+        .then(solar => {
           if (cancelled) return;
-          setData({ t, at: Date.parse(t.solar.at) });
+          setData({ t: { solar }, at: Date.parse(solar.at) });
           setError(null);
         })
         .catch(err => !cancelled && setError(err instanceof Error ? err.message : 'Telemetry unavailable'));
+      request<Telemetry['kp']>('/api/live/kp')
+        .then(k => !cancelled && setKp(k))
+        .catch(() => !cancelled && setKp({ reading: null, error: 'Unavailable (server not reachable)' }));
+    };
     load();
     const id = setInterval(load, 60_000);
     return () => {
@@ -58,7 +66,7 @@ function useTelemetry(target: { lat: number; lon: number }) {
       clearInterval(id);
     };
   }, [target.lat, target.lon]);
-  return { data, error };
+  return { data: data ? { ...data, t: { ...data.t, kp } } : null, error };
 }
 
 function advance(t: Telemetry['solar'], fetchedAt: number, now: number) {

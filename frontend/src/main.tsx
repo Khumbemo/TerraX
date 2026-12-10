@@ -8,6 +8,13 @@ import { installErrorReporting } from './lib/errorReport';
 import { installChunkRecovery } from './lib/chunks';
 import { PrefsProvider } from './lib/prefs';
 import { ToastProvider } from './lib/toast';
+// The fonts are served with the app rather than from Google Fonts: a stylesheet imported from another site holds back
+// the whole page until it arrives, so a slow connection to it left TerraX blank.
+import '@fontsource/inter/400.css';
+import '@fontsource/inter/500.css';
+import '@fontsource/inter/600.css';
+import '@fontsource/space-mono/400.css';
+import '@fontsource/space-mono/700.css';
 import './index.css';
 
 installErrorReporting();

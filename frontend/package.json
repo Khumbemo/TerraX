@@ -14,6 +14,8 @@
     "test:e2e": "playwright test"
   },
   "dependencies": {
+    "@fontsource/inter": "5.3.1",
+    "@fontsource/space-mono": "5.3.1",
     "@protomaps/basemaps": "^5.7.2",
     "d3-geo": "^3.1.2",
     "jspdf": "^4.2.1",
