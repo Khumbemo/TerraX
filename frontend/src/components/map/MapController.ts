@@ -7,6 +7,7 @@ import * as maplibregl from '../../lib/maplibre';
 import type { Feature, FeatureCollection, Geometry } from 'geojson';
 import { mapDef, resolveBase, tileTemplates, type MapDef, type MapSettings } from '../../lib/basemaps';
 import { apiUrl, request, type ResultImage } from '../../lib/api';
+import { reportError } from '../../lib/errorReport';
 import type { LatLngBounds } from '../../lib/geo';
 import { getLocalPmtiles, loadLocalPmtiles } from '../../lib/pmtiles-store';
 import type { Boundary } from '../../lib/zonal';
@@ -117,6 +118,25 @@ function once<T>(key: string, load: () => Promise<T>): Promise<T> {
 
 /** How long a vector base map's style may take before the map falls back to the plain style. */
 const STYLE_TIMEOUT_MS = 6000;
+/** When the map should have drawn: then a map that drew nothing is reported to the admin's Errors page. */
+const DRAW_CHECK_MS = 10_000;
+/** How long the browser may take to give back a lost graphics context before the map is made anew. */
+const RESTORE_WAIT_MS = 3000;
+
+/** What the browser says about the map's drawing: for an admin to tell a blocked graphics card from a layout problem. */
+function mapDiagnostics(map: MlMap, frames: number, styleKey: string): string {
+  const c = map.getCanvas();
+  const box = map.getContainer().getBoundingClientRect();
+  let gpu = 'unknown';
+  try {
+    const gl = c.getContext('webgl2');
+    const ext = gl?.getExtension('WEBGL_debug_renderer_info');
+    gpu = gl ? String(gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER)) : 'no WebGL2 context';
+  } catch (err) {
+    gpu = `error reading it (${err instanceof Error ? err.message : String(err)})`;
+  }
+  return `Frames drawn: ${frames}; style ${styleKey || 'none'}, loaded: ${map.isStyleLoaded()}; canvas ${c.width}×${c.height}; container ${Math.round(box.width)}×${Math.round(box.height)}; graphics: ${gpu}; browser: ${navigator.userAgent}`;
+}
 
 /** Natural Earth 1:50m land and borders (public domain), bundled with the app so the map is readable offline. */
 const countries = () =>
@@ -245,6 +265,9 @@ export class MapController {
   private lastBounds: LatLngBounds | null = null;
   private styleReady = false;
   private styleTimer = 0;
+  private frames = 0;
+  private drawTimer = 0;
+  private lostTimer = 0;
   private pending = false;
   private destroyed = false;
 
@@ -253,6 +276,8 @@ export class MapController {
     center: [number, number],
     zoom: number,
     private readonly onStatus: (s: Record<string, LayerStatus>) => void,
+    /** The browser took the map's graphics (WebGL) context and did not give it back: the map must be made anew. */
+    private readonly onLost: () => void = () => undefined,
   ) {
     this.map = new maplibregl.Map({
       container,
@@ -301,6 +326,32 @@ export class MapController {
       const ev = e as unknown as { sourceId?: string; tile?: unknown };
       if (ev.tile && ev.sourceId) this.tileLoaded(ev.sourceId);
     });
+    // A map that draws nothing raises no error, so the Errors page would stay empty: check that it drew, and report
+    // what the browser says if not.
+    this.map.on('render', () => this.frames++);
+    // A lost context leaves the map blank until the browser restores it, which some (a busy or blocked graphics card)
+    // never do: then the map is made anew with a fresh context.
+    const canvas = this.map.getCanvas();
+    canvas.addEventListener('webglcontextlost', () => {
+      reportError(new Error(`The map lost its graphics (WebGL) context. ${mapDiagnostics(this.map, this.frames, this.styleKey)}`), 'MapContextLost');
+      clearTimeout(this.lostTimer);
+      this.lostTimer = window.setTimeout(() => !this.destroyed && this.onLost(), RESTORE_WAIT_MS);
+    });
+    canvas.addEventListener('webglcontextrestored', () => clearTimeout(this.lostTimer));
+    this.drawTimer = window.setTimeout(() => this.checkDrawn(), DRAW_CHECK_MS);
+  }
+
+  private checkDrawn() {
+    if (this.destroyed) return;
+    const box = this.map.getContainer().getBoundingClientRect();
+    // A hidden tab draws nothing by design, and a map hidden by the layout has no size: check again later.
+    if (document.visibilityState !== 'visible' || !box.width || !box.height) {
+      this.drawTimer = window.setTimeout(() => this.checkDrawn(), DRAW_CHECK_MS);
+      return;
+    }
+    const c = this.map.getCanvas();
+    if (this.frames === 0 || !c.width || !c.height || !this.map.isStyleLoaded())
+      reportError(new Error(`The map has not drawn after ${DRAW_CHECK_MS / 1000} s. ${mapDiagnostics(this.map, this.frames, this.styleKey)}`), 'MapNotDrawn');
   }
 
   private onOnline: () => void;
@@ -308,6 +359,8 @@ export class MapController {
   destroy() {
     this.destroyed = true;
     clearTimeout(this.styleTimer);
+    clearTimeout(this.drawTimer);
+    clearTimeout(this.lostTimer);
     window.removeEventListener('online', this.onOnline);
     for (const sid of this.tries.keys()) tileReporters.delete(sid);
     for (const s of this.slots.values()) s.dispose?.();
@@ -445,10 +498,14 @@ export class MapController {
     this.pending = true;
     requestAnimationFrame(() => {
       this.pending = false;
+      // A new style may have started loading since this frame was asked for (a base-map change, or the map rebuilt
+      // after the browser lost its graphics context): its own style.load renders again.
+      if (!this.styleReady || this.destroyed) return;
       try {
         this.renderNow();
       } catch (err) {
         console.warn('TerraX map:', err);
+        reportError(err, 'MapRender');
       }
     });
   }
@@ -483,7 +540,7 @@ export class MapController {
     for (const name of order) for (const id of this.slots.get(name)?.ids ?? []) if (this.map.getLayer(id)) this.map.moveLayer(id);
     // Under a vector style the offline outlines go beneath the style's own layers.
     if (styleBase) {
-      const first = this.map.getStyle().layers.find(l => !l.id.startsWith(P))?.id;
+      const first = this.map.getStyle()?.layers.find(l => !l.id.startsWith(P))?.id; // no style while one is (re)loading
       if (first) for (const id of this.slots.get('outlines')?.ids ?? []) this.map.moveLayer(id, first);
     }
     for (const [id, s] of Object.entries(this.status)) if (s.state === 'error' && !order.some(n => n === `ov:${id}`) && id !== base.id) delete this.status[id];
