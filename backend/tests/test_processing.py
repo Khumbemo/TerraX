@@ -136,6 +136,22 @@ def test_ndvi_change_reports_how_much_of_the_area_had_data(tmp_path):
     assert "warning" not in clear["coverage"] and clear["notes"][0].startswith("100.0 % of the image had data on both dates")
 
 
+def test_ndvi_change_warns_when_loss_depends_on_the_forest_threshold(tmp_path):
+    before, after = np.full((20, 20), 0.8), np.full((20, 20), 0.8)
+    before[10:, :] = 0.55  # 200 px of green pasture: "forest" at NDVI ≥ 0.5 but not at 0.6 …
+    after[10:, :] = 0.25  # … that dries out (ΔNDVI −0.3)
+    r = forest.analyze_ndvi_change(tif(tmp_path, "b.tif", [before]), {}, tif(tmp_path, "a.tif", [after]), {}, 0.5, -0.2)
+    s = r["sensitivity"]
+    assert [(row["forestThreshold"], row["pixels"]) for row in s["rows"]] == [(0.4, 200), (0.5, 200), (0.6, 0)] and s["rows"][1]["ha"] == approx(200 * 0.09)
+    assert s["swing"] == 1.0 and r["notes"][0] == s["warning"]
+    assert s["warning"].startswith("The loss depends strongly on the forest threshold: moving it by 0.1 changes the loss by up to 100 % (forest NDVI ≥ 0.4: 18.0 ha;")
+    real = before.copy()
+    real[10:, :] = 0.8  # real forest at 0.8 cleared to 0.25: the same loss at 0.4, 0.5 and 0.6
+    stable = forest.analyze_ndvi_change(tif(tmp_path, "c.tif", [real]), {}, tif(tmp_path, "d.tif", [after]), {}, 0.5, -0.2)
+    assert stable["sensitivity"]["swing"] == 0 and "warning" not in stable["sensitivity"]
+    assert any(n.startswith("Loss at nearby forest thresholds (before the minimum mapping unit): forest NDVI ≥ 0.4: 18.0 ha;") for n in stable["notes"])
+
+
 def test_hansen_loss_by_year(tmp_path):
     ly = np.zeros((10, 20))
     tc = np.full((10, 20), 80.0)

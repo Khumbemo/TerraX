@@ -111,3 +111,30 @@ with rasterio.open(${JSON.stringify(cloudy)}, 'w', **prof) as d:
   await expect(page.locator('.report-card')).toContainText('With data on both dates');
   expect(errors).toEqual([]);
 });
+
+test('forest loss: warns when the loss depends on the forest threshold (pasture counted as forest)', async ({ page }) => {
+  // The sample pair, with its southern half turned into green pasture (NDVI 0.55) that dries out (0.25) by the later date.
+  const dir = mkdtempSync(join(tmpdir(), 'terrax-pasture-'));
+  const [a, b] = ['forest_ndvi_2016_pasture.tif', 'forest_ndvi_2024_pasture.tif'].map(n => join(dir, n));
+  execFileSync('python3', ['-c', `
+import numpy as np, rasterio, sys
+for src, dst, v in (('forest_ndvi_2016_synthetic.tif', sys.argv[1], 0.55), ('forest_ndvi_2024_synthetic.tif', sys.argv[2], 0.25)):
+    with rasterio.open('../backend/data/samples/' + src) as s:
+        x = s.read(1).astype('float32'); prof = s.profile
+    x[x.shape[0] // 2 :, :] = v
+    prof.update(dtype='float32', count=1, nodata=float('nan'))
+    with rasterio.open(dst, 'w', **prof) as d:
+        d.write(x, 1)
+`, a, b]);
+  const errors = await start(page);
+  await openTool(page, 'Forest loss');
+  await page.click('button:has-text("Try synthetic sample")');
+  await expect(page.locator('.report-card')).toContainText('Loss at nearby forest thresholds');
+  await expect(page.locator('#forest-sensitivity-warning')).toHaveCount(0);
+  await page.setInputFiles('#forest-a', a);
+  await page.setInputFiles('#forest-b', b);
+  await page.click('button.btn-primary:has-text("Estimate forest loss")');
+  await expect(page.locator('#forest-sensitivity-warning')).toContainText('The loss depends strongly on the forest threshold');
+  await expect(page.locator('#forest-sensitivity-warning')).toContainText('forest NDVI ≥ 0.6');
+  expect(errors).toEqual([]);
+});

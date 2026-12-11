@@ -145,6 +145,39 @@ def _change_on_target(st: Strip, width: int, target: np.ndarray, d: np.ndarray) 
     return np.flatnonzero(target) + st.r0 * width, d[target].astype(np.float32)
 
 
+#: The forest threshold is moved this far either way to see how much the loss depends on it.
+SENSITIVITY_STEP = 0.1
+#: Warn when the loss at a nearby threshold differs from the chosen one by more than this share.
+SENSITIVITY_WARN = 0.25
+
+
+def _nearby_thresholds(thr: float) -> list[float]:
+    return [round(max(-1.0, thr - SENSITIVITY_STEP), 4), thr, round(min(1.0, thr + SENSITIVITY_STEP), 4)]
+
+
+def _cells(st: Strip, m: np.ndarray) -> tuple[float, float]:
+    """(cells, m²) of a strip mask."""
+    return float(m.sum()), float((m.sum(axis=1) * st.area).sum()) if st.area is not None else np.nan
+
+
+def _sensitivity(thresholds: list[float], sums: np.ndarray, thr: float, notes: list[str], coverage: dict) -> dict:
+    """Loss (before the minimum mapping unit) at the forest threshold and 0.1 either side, and a warning when it swings."""
+    rows: list[dict[str, Any]] = [{"forestThreshold": ft, "pixels": int(s[0]), "ha": None if np.isnan(s[1]) else float(s[1]) / 10_000} for ft, s in zip(thresholds, sums, strict=True)]
+    base = rows[1]["pixels"]
+    swing = max(abs(r["pixels"] - base) for r in (rows[0], rows[2])) / base if base else 0.0
+    out: dict = {"rows": rows, "swing": swing}
+    area = lambda r: f"{r['ha']:,.1f} ha" if r["ha"] is not None else f"{r['pixels']:,} px"
+    text = "; ".join(f"forest NDVI ≥ {r['forestThreshold']:g}: {area(r)}" for r in rows)
+    if swing > SENSITIVITY_WARN:
+        out["warning"] = (f"The loss depends strongly on the forest threshold: moving it by {SENSITIVITY_STEP:g} changes the loss by up to {swing * 100:.0f} % ({text}; "
+                          "before the minimum mapping unit). Green crops or pasture are probably being counted as forest at some thresholds. Use a forest map for the "
+                          "start (Forest at the start: tree cover or ESA WorldCover) and check a sample of points before reporting this area.")
+        notes.insert(0 if "warning" not in coverage else 1, out["warning"])
+    else:
+        notes.append(f"Loss at nearby forest thresholds (before the minimum mapping unit): {text}.")
+    return out
+
+
 #: Below this share of the area with clear data on both dates, the result says plainly that it covers only part of the area.
 COVERAGE_WARN = 0.9
 
@@ -211,7 +244,9 @@ def analyze_ndvi_change(before: Raster, before_bands: dict, after: Raster, after
     plan = StripPlan(before, boundary)
     classes = np.zeros((plan.height, plan.width), dtype=np.uint8)
 
-    def work(st: Strip) -> tuple[int, float, int, tuple[int, int], tuple[int, int], np.ndarray, np.ndarray, tuple[np.ndarray, np.ndarray]]:
+    thresholds = _nearby_thresholds(forest_thr) if baseline is None else []
+
+    def work(st: Strip) -> tuple[int, float, int, tuple[int, int], tuple[int, int], np.ndarray, np.ndarray, tuple[np.ndarray, np.ndarray], np.ndarray]:
         b, a = vb.rows(st.r0, st.r1), va.rows(st.r0, st.r1)
         rb, ra = _out_of_range(b), _out_of_range(a)
         inside = _clip_rows(st, b, a)
@@ -229,7 +264,8 @@ def analyze_ndvi_change(before: Raster, before_bands: dict, after: Raster, after
         c[gain] = 4
         c[valid & ~forest & ~gain] = 3
         classes[st.rows] = c
-        return int(valid.sum()), float(d[valid].sum()), inside, rb, ra, _tally(st, b, a), _histogram(d[forest]), _change_on_target(st, plan.width, c == 2, d)
+        nearby = np.array([_cells(st, valid & (v0 >= ft) & (d <= loss_thr)) for ft in thresholds]).reshape(len(thresholds), 2)
+        return int(valid.sum()), float(d[valid].sum()), inside, rb, ra, _tally(st, b, a), _histogram(d[forest]), _change_on_target(st, plan.width, c == 2, d), nearby
 
     parts = plan.map(work)
     _range_error([p[3] for p in parts], before.meta.filename, "NDVI", "For multi-band imagery, assign the red and NIR bands.")
@@ -250,9 +286,10 @@ def analyze_ndvi_change(before: Raster, before_bands: dict, after: Raster, after
                  "Seasonal leaf fall, clouds, haze or different sensors can look like loss, so compare images from the same season."]
     _finish(plan, notes, sum(p[2] for p in parts))
     coverage = _coverage([p[5] for p in parts], notes, boundary is not None)
+    sensitivity = _sensitivity(thresholds, np.sum([p[8] for p in parts], axis=0), forest_thr, notes, coverage) if thresholds else None
     patches = _patch_step("ndvi", classes, plan, 1, mmu_ha, notes)
     t = _Totals(plan, classes)
-    return {"mode": "ndvi", "coverage": coverage, "histogram": _hist_result([p[6] for p in parts], "ΔNDVI on forest at the start"),
+    return {"mode": "ndvi", "coverage": coverage, "sensitivity": sensitivity, "histogram": _hist_result([p[6] for p in parts], "ΔNDVI on forest at the start"),
             "_change": _joined([p[7] for p in parts]), "forestThreshold": forest_thr if baseline is None else None, "forestRule": rule, "lossThreshold": loss_thr, "forestBefore": t.unit(1, 2), "loss": t.unit(2),
             "gain": t.unit(4), "validPixels": n_valid, "meanDelta": sum_d / n_valid if n_valid else None,
             "classes": classes, "width": plan.width, "height": plan.height, "patches": patches, "notes": notes}

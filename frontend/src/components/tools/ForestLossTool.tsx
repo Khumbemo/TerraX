@@ -54,6 +54,8 @@ interface ForestResult {
   /** How much of the area (the boundary, or the whole image) had data on each date and on both (NDVI change). */
   coverage?: { area: AreaUnit; both: AreaUnit; share: { before: number; after: number; both: number }; warning?: string };
   lossThreshold?: number;
+  /** Loss at the forest threshold and 0.1 either side (NDVI change without a forest map). */
+  sensitivity?: { rows: { forestThreshold: number; pixels: number; ha: number | null }[]; swing: number; warning?: string } | null;
   histogram?: ChangeHistogram;
   /** The largest loss or burned patches (all of them are in the CSV download). */
   patchTable?: PatchRow[];
@@ -324,6 +326,11 @@ export default function ForestLossTool({ onOutput, boundary }: Props) {
           {result.coverage?.warning && (
             <p className="notice" id="forest-coverage-warning" role="status">
               {result.coverage.warning}
+            </p>
+          )}
+          {result.sensitivity?.warning && (
+            <p className="notice" id="forest-sensitivity-warning" role="status">
+              {result.sensitivity.warning}
             </p>
           )}
           <div className="stat-grid">
