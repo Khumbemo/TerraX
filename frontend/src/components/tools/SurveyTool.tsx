@@ -40,6 +40,8 @@ interface SurveyResult {
   geojson: FeatureCollection;
   bounds: LatLngBounds | null;
   warnings: string[];
+  /** A bearing–distance traverse: its closure, before the Bowditch adjustment. */
+  traverse?: { legs: number; length: number; closed: boolean; misclosure?: number; misclosureBearing?: number; precision?: number | null };
 }
 interface SurveyJob {
   name: string;
@@ -68,6 +70,8 @@ export default function SurveyTool({ onOutput, boundary, onBoundary, drawPoints,
   const files = useUpload(['vector', 'table', 'archive', 'other'], 'a GeoJSON, KML, GPX, CSV or zipped shapefile');
   const [closeRing, setCloseRing] = useState(true);
   const [crs, setCrs] = useState<string>(() => getJSON<string>('survey-crs', ''));
+  const [start, setStart] = useState<string>(() => getJSON<string>('survey-start', ''));
+  const [magnetic, setMagnetic] = useState(false);
   const [out, setOut] = useState<SurveyJob | null>(null);
   const result = out?.survey ?? null;
   const [source, setSource] = useState<{ file: StoredFile } | { geojson: FeatureCollection; name: string } | null>(null);
@@ -76,9 +80,12 @@ export default function SurveyTool({ onOutput, boundary, onBoundary, drawPoints,
   const declination = declText.trim() !== '' && Number.isFinite(declNum) && Math.abs(declNum) <= 90 ? declNum : null;
   const fail = (m: string) => notify(m, 'error');
 
-  const measure = async (src: NonNullable<typeof source>, close = closeRing, decl = declination, cs = crs) => {
+  const measure = async (src: NonNullable<typeof source>, close = closeRing, decl = declination, cs = crs, st = start, mag = magnetic) => {
     const inputs = 'file' in src ? { file: src.file.id } : {};
-    const params = 'file' in src ? { closeRing: close, declination: decl, crs: cs.trim() || null } : { geojson: src.geojson, name: src.name, declination: decl };
+    const params =
+      'file' in src
+        ? { closeRing: close, declination: decl, crs: cs.trim() || null, start: st.trim() || null, magneticBearings: mag }
+        : { geojson: src.geojson, name: src.name, declination: decl };
     const r = await job.run('run', (signal, onProgress) => runJob<SurveyJob>('survey', inputs, params, { signal, onProgress }), fail);
     if (!r) return;
     setSource(src);
@@ -183,6 +190,32 @@ export default function SurveyTool({ onOutput, boundary, onBoundary, drawPoints,
             }}
           />
         </label>
+        <label className="param" title="For a bearing–distance traverse CSV (Bearing and Distance columns): the first point, as latitude, longitude.">
+          <span>Traverse start point (lat, lon)</span>
+          <input
+            id="survey-start"
+            type="text"
+            placeholder="e.g. 25.6712, 94.1065"
+            value={start}
+            onChange={e => setStart(e.target.value)}
+            onBlur={() => {
+              setJSON('survey-start', start);
+              if (source && 'file' in source) measure(source);
+            }}
+          />
+        </label>
+        <label className="check" title="Compass bearings: turned to true north with the declination entered.">
+          <input
+            id="survey-magnetic"
+            type="checkbox"
+            checked={magnetic}
+            onChange={e => {
+              setMagnetic(e.target.checked);
+              if (source && 'file' in source) measure(source, closeRing, declination, crs, start, e.target.checked);
+            }}
+          />
+          Traverse bearings are magnetic
+        </label>
         <label className="param" title="Local magnetic declination, east positive. Take it from a current geomagnetic model such as the NOAA WMM calculator.">
           <span>Declination (° E)</span>
           <input id="survey-declination" type="number" step="0.1" min="-90" max="90" placeholder="none" value={declText} onChange={e => setDeclText(e.target.value)} />
@@ -227,6 +260,26 @@ export default function SurveyTool({ onOutput, boundary, onBoundary, drawPoints,
               GPX
             </button>
           </div>
+          {result.traverse && (
+            <section className="feature-card" id="survey-traverse">
+              <div className="feature-head">
+                <h3>Traverse closure</h3>
+                <span className="muted">{result.traverse.legs} legs</span>
+              </div>
+              <div className="stat-grid">
+                <Stat label="Surveyed length" value={units === 'imperial' ? lengthM(result.traverse.length, units) : formatLength(result.traverse.length)} />
+                {result.traverse.closed && result.traverse.misclosure !== undefined && (
+                  <>
+                    <Stat label="Misclosure" value={result.traverse.precision ? `${fmt(result.traverse.misclosure, 4)} m towards ${result.traverse.misclosureBearing!.toFixed(1)}°` : 'none'} />
+                    <Stat label="Precision" value={result.traverse.precision ? `1 : ${fmt(result.traverse.precision, 4)}` : 'closes exactly'} />
+                  </>
+                )}
+              </div>
+              {result.traverse.closed && result.traverse.precision ? (
+                <p className="field-hint">Adjusted by the Bowditch (compass) rule; the boundary below is the adjusted one. The precision a survey needs depends on its purpose and local rules.</p>
+              ) : null}
+            </section>
+          )}
           {result.warnings.length > 0 && (
             <ul className="data-notes">
               {result.warnings.map(w => (

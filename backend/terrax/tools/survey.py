@@ -22,9 +22,16 @@ def run(ctx: ToolContext, inputs: dict, params: dict) -> dict:
         f = ctx.file(inputs.get("file"))
         if f is None:
             raise ToolError("Choose a GeoJSON, KML, GPX, CSV or zipped shapefile, or draw a boundary on the map.")
-        fc, fmt_name, warnings = parse_survey_file(f.path, f.name, bool(params.get("closeRing", True)), str(params.get("crs") or "") or None)
+        traverse: dict = {}
+        bearings_magnetic = bool(params.get("magneticBearings"))
+        if bearings_magnetic and decl is None:
+            raise ToolError("Magnetic bearings need the declination: enter it, or untick “Bearings are magnetic”.")
+        fc, fmt_name, warnings = parse_survey_file(f.path, f.name, bool(params.get("closeRing", True)), str(params.get("crs") or "") or None,
+                                                   str(params.get("start") or "") or None, decl if bearings_magnetic else None, traverse)
         name = f.name
     r = measure_survey(name, fmt_name, fc, warnings)
+    if params.get("geojson") is None and traverse:
+        r["traverse"] = traverse
     add_nearest_place(r)
     for feat in r["features"]:
         feat["profile"] = elevation_profile(feat)
