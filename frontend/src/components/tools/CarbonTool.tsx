@@ -27,11 +27,13 @@ interface Estimate {
   mean: number;
   sd: number | null;
   ci95: [number, number] | null;
+  /** Including the allometric (equation) error, Monte Carlo. */
+  ci95Total?: [number, number];
 }
 interface CarbonResult {
   filename: string;
   live: { trees: number; basalArea: number; agb: number };
-  species: { species: string; density: number; densityDefault: boolean; trees: number; basalArea: number; agb: number; meanDbh: number }[];
+  species: { species: string; density: number; densityDefault: boolean; densityFrom?: 'entered' | 'species' | 'genus' | 'default'; trees: number; basalArea: number; agb: number; meanDbh: number }[];
   perHa: { plots: number; areaHa: number; agb: Estimate; bgb: Estimate; carbon: Estimate; co2e: Estimate; basalArea: Estimate; stems: Estimate; rootShoot: number } | null;
   measured: { agb: number; bgb: number; carbon: number; co2e: number; rootShoot: number };
   equations: Record<'chave2014-h' | 'chave2014-hd' | 'chave2014-e' | 'chave2005', number>;
@@ -96,14 +98,16 @@ export default function CarbonTool({ onOutput }: Props) {
   const busy = Boolean(job.busy);
   const files = useUpload(['table', 'other'], 'a CSV tree inventory');
   const [file, setFile] = useState<StoredFile | null>(null);
+  const [densityFile, setDensityFile] = useState<StoredFile | null>(null);
   const [params, setParams] = useState<CarbonParams>(DEFAULT_PARAMS);
   const [out, setOut] = useState<CarbonJob | null>(null);
   const result = out?.carbon ?? null;
   const set = <K extends keyof CarbonParams>(k: K, v: CarbonParams[K]) => setParams(p => ({ ...p, [k]: v }));
   const fail = (m: string) => notify(m, 'error');
 
-  const compute = async (f: StoredFile, p: CarbonParams) => {
-    const r = await job.run('run', (signal, onProgress) => runJob<CarbonJob>('carbon', { file: f.id }, { ...p }, { signal, onProgress }), msg => {
+  const compute = async (f: StoredFile, p: CarbonParams, table: StoredFile | null = densityFile) => {
+    const inputs = table ? { file: f.id, densityTable: table.id } : { file: f.id };
+    const r = await job.run('run', (signal, onProgress) => runJob<CarbonJob>('carbon', inputs, { ...p }, { signal, onProgress }), msg => {
       fail(msg);
       setOut(null);
       onOutput(null);
@@ -119,6 +123,14 @@ export default function CarbonTool({ onOutput }: Props) {
     if (!f) return;
     setFile(f);
     await compute(f, params);
+  };
+
+  const loadDensities = async (picked: File) => {
+    if (!/\.(csv|txt|tsv)$/i.test(picked.name)) return fail('Upload the wood density table as CSV.');
+    const f = await job.run('density', signal => files.upload(picked, signal), fail);
+    if (!f) return;
+    setDensityFile(f);
+    if (file) await compute(file, params, f);
   };
 
   // Settings changes re-run the estimate after a short pause.
@@ -194,9 +206,18 @@ export default function CarbonTool({ onOutput }: Props) {
             {params.stressE !== null && <NumberField id="carbon-e" label="Environmental stress E" value={params.stressE} step="0.01" min={-1} max={1.5} onChange={v => v !== null && set('stressE', v)} />}
           </div>
           <p className="field-hint">
-            E is read from the gridded layer published with Chave et al. (2014) for the plot’s coordinates; TerraX does not bundle it. Wood density per species can be
-            taken from the Global Wood Density Database.
+            E is read from the gridded layer published with Chave et al. (2014) for the plot’s coordinates; TerraX does not bundle it.
           </p>
+          <FileDrop
+            id="carbon-density-file"
+            compact
+            label="Wood density table (optional)"
+            accept=".csv,.tsv,.txt"
+            hint="CSV with species (or binomial) and wood density (g/cm³), e.g. from the Global Wood Density Database; unlisted species use their genus mean"
+            busy={job.busy === 'density'}
+            loaded={densityFile?.name}
+            onFile={loadDensities}
+          />
           {speciesNames.length > 0 && (
             <details>
               <summary>Wood density by species · {speciesNames.length}</summary>
@@ -248,7 +269,15 @@ export default function CarbonTool({ onOutput }: Props) {
           )}
           {result.perHa && (
             <p className="field-hint">
-              {[['AGB', result.perHa.agb], ['Carbon', result.perHa.carbon]].map(([l, e]) => `${l}: ${ciText(e as Estimate) ?? 'one plot, no interval'}`).join(' · ')}. The interval reflects variation between plots only.
+              {[['AGB', result.perHa.agb], ['Carbon', result.perHa.carbon]].map(([l, e]) => `${l}: ${ciText(e as Estimate) ?? 'one plot, no interval'}`).join(' · ')}: variation between plots.
+              {result.perHa.agb.ci95Total && (
+                <span id="carbon-total-ci">
+                  {' '}
+                  With the biomass equation’s own error as well (95 %): AGB {perHa(Math.max(0, result.perHa.agb.ci95Total[0]), 't', units)} to{' '}
+                  {perHa(result.perHa.agb.ci95Total[1], 't', units)}, carbon {perHa(Math.max(0, result.perHa.carbon.ci95Total![0]), 't', units, ' C')} to{' '}
+                  {perHa(result.perHa.carbon.ci95Total![1], 't', units, ' C')}.
+                </span>
+              )}
             </p>
           )}
 
@@ -293,7 +322,7 @@ export default function CarbonTool({ onOutput }: Props) {
                     <td className="num">{fmt(s.meanDbh, 3)} cm</td>
                     <td className="num">
                       {fmt(s.density, 3)}
-                      {s.densityDefault ? '*' : ''}
+                      {s.densityDefault ? '*' : s.densityFrom === 'genus' ? '†' : ''}
                     </td>
                     <td className="num">{fmt(s.agb / 1000, 4)}</td>
                     <td className="num">{((s.agb / (result.live.agb || 1)) * 100).toFixed(1)} %</td>
@@ -301,7 +330,7 @@ export default function CarbonTool({ onOutput }: Props) {
                 ))}
               </tbody>
             </table>
-            <p className="field-hint">* default wood density. Equations used: {result.equations['chave2014-h']} trees with height (Chave 2014)
+            <p className="field-hint">* default wood density · † genus mean from the wood density table. Equations used: {result.equations['chave2014-h']} trees with height (Chave 2014)
               {result.equations['chave2014-hd'] ? `, ${result.equations['chave2014-hd']} with height from the local height–diameter model` : ''},{' '}
               {result.equations.chave2005 + result.equations['chave2014-e']} diameter-only.</p>
           </div>

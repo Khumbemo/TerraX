@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from ..processing.carbon import CHAVE2005, DEFAULT_PARAMS, ROOT_SHOOT, carbon_markdown, compute_carbon, parse_inventory
+from ..processing.carbon import CHAVE2005, DEFAULT_PARAMS, ROOT_SHOOT, carbon_markdown, compute_carbon, parse_density_table, parse_inventory
 from . import tool
 from .common import clean, number
 from .context import ToolContext, ToolError
@@ -26,11 +26,17 @@ def run(ctx: ToolContext, inputs: dict, params: dict) -> dict:
         "minDbh": number(params, "minDbh", 5, 0, 100, "The minimum DBH must be between 0 and 100 cm."),
         "plotAreaM2": number(params, "plotAreaM2", 0, 0, 1e7, "The plot size must be a positive number of square metres."),
     }
+    if inputs.get("densityTable"):
+        dt = ctx.file(inputs["densityTable"])
+        try:
+            p["densityTable"] = parse_density_table(dt.path.read_text(encoding="utf-8-sig", errors="replace"), dt.name)
+        except ValueError as e:
+            raise ToolError(str(e)) from None
     for sp, rho in p["densities"].items():
         if not 0.1 <= rho <= 1.5:
             raise ToolError(f"Wood density for {sp} must be between 0.1 and 1.5 g/cm³.")
     r = compute_carbon(inv, p)
-    return clean({"tool": "carbon", "name": f.name, "markdown": carbon_markdown(r), "carbon": r, "params": p,
+    return clean({"tool": "carbon", "name": f.name, "markdown": carbon_markdown(r), "carbon": r, "params": {k: v for k, v in p.items() if k != "densityTable"},
                   "speciesList": sorted({t["species"] for t in inv["trees"] if t.get("dbh") is not None}),
                   "needsArea": any(not t["plotAreaM2"] > 0 for t in inv["trees"]),
                   "forestTypes": [{"id": k, "label": v["label"]} for k, v in CHAVE2005.items()], "zones": [{"id": z["id"], "label": z["label"], "rule": z["rule"]} for z in ROOT_SHOOT]})

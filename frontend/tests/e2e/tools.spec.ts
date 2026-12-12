@@ -73,6 +73,14 @@ test('carbon: inventory sample, settings and a generic CSV', async ({ page }) =>
   await expect(agb).not.toHaveText(before);
   const n = (s: string) => Number(s.replace(/,/g, '').match(/[\d.]+/)![0]);
   expect(n(await agb.innerText())).toBeGreaterThan(n(before));
+  // The interval with the biomass equation's own error, and a wood density table: species, then genus mean.
+  await expect(page.locator('#carbon-total-ci')).toContainText('With the biomass equation’s own error as well');
+  const table = 'Binomial,Wood density (g/cm^3)\nMacaranga denticulata,0.3\nQuercus griffithii,0.8\n';
+  await page.setInputFiles('#carbon-density-file', { name: 'densities.csv', mimeType: 'text/csv', buffer: Buffer.from(table) });
+  const row = (sp: string) => page.locator('tr', { hasText: sp }).first();
+  await expect(row('Macaranga denticulata')).toContainText('0.3');
+  await expect(row('Quercus serrata')).toContainText('0.8†');
+  await expect(page.locator('.report-card')).toContainText('Wood density from densities.csv (2 species)');
   // An invalid value is flagged and ignored.
   await page.fill('#carbon-density', '9');
   await expect(page.locator('#carbon-density')).toHaveAttribute('aria-invalid', 'true');
