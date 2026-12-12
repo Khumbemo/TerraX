@@ -65,10 +65,30 @@ def test_diameters_in_millimetres_and_impossible_heights_are_flagged():
     cm = carbon.compute_carbon(carbon.parse_inventory("Plot,Size,DBH,Height\nA,1000,30,20\nA,1000,25,18\nA,1000,120,30\n", "t.csv"), carbon.DEFAULT_PARAMS)
     assert not any("millimetres" in w for w in cm["warnings"])  # one big tree among normal ones is not a unit error
     tall = carbon.compute_carbon(carbon.parse_inventory("Plot,Size,DBH,Height\nA,1000,30,300\nA,1000,30,20\n", "t.csv"), carbon.DEFAULT_PARAMS)
-    assert tall["excluded"]["badHeight"] == 1 and tall["equations"] == {"chave2014-h": 1, "chave2014-e": 0, "chave2005": 1}  # the 300 m tree uses the no-height equation
+    assert tall["excluded"]["badHeight"] == 1 and tall["equations"] == {"chave2014-h": 1, "chave2014-hd": 0, "chave2014-e": 0, "chave2005": 1}  # the 300 m tree uses the no-height equation
     assert any(w.startswith("1 tree had a height above 120 m") for w in tall["warnings"])
     feet = carbon.compute_carbon(carbon.parse_inventory("Plot,Size,DBH,Height\nA,1000,30,66\nA,1000,40,82\nA,1000,20,52\n", "t.csv"), carbon.DEFAULT_PARAMS)
     assert feet["warnings"][0].startswith("The median tree height is 66 m") and "feet" in feet["warnings"][0]
+
+
+def test_missing_heights_come_from_a_local_height_diameter_model():
+    curve = lambda d: math.exp(0.9 + 0.75 * math.log(d) - 0.03 * math.log(d) ** 2)  # concave in ln D, as real H–D curves are
+    ds = [8 + 2.5 * i for i in range(30)]  # 30 measured trees, 8–80.5 cm
+    rows = [f"A,10000,X,{d},{curve(d)!r}" for d in ds] + [f"A,10000,X,{d}," for d in (15, 33.3, 61)]
+    r = carbon.compute_carbon(carbon.parse_inventory("Plot,Size,Species,DBH,Height\n" + "\n".join(rows) + "\n", "t.csv"), {**carbon.DEFAULT_PARAMS, "defaultDensity": 0.6})
+    assert r["equations"] == {"chave2014-h": 30, "chave2014-hd": 3, "chave2014-e": 0, "chave2005": 0}
+    # The curve fits exactly (residual SE 0), so the hidden heights, and the biomass, are the curve's.
+    truth = sum(0.0673 * (0.6 * d * d * curve(d)) ** 0.976 for d in [*ds, 15, 33.3, 61])
+    assert r["live"]["agb"] == approx(truth, rel=1e-9)
+    assert any(n.startswith("Trees without height (3): height predicted from a height–diameter model fitted to the 30 measured trees, ln H = 0.900 + 0.750 ln D − 0.0300") for n in r["notes"])
+    # A tree wider than any measured one gets no taller than the tallest measured tree.
+    big = carbon.compute_carbon(carbon.parse_inventory("Plot,Size,Species,DBH,Height\n" + "\n".join([*rows[:30], "A,10000,X,400,"]) + "\n", "t.csv"), {**carbon.DEFAULT_PARAMS, "defaultDensity": 0.6})
+    tallest = max(curve(d) for d in ds)
+    assert big["live"]["agb"] == approx(sum(0.0673 * (0.6 * d * d * curve(d)) ** 0.976 for d in ds) + 0.0673 * (0.6 * 400**2 * tallest) ** 0.976, rel=1e-9)
+    # With fewer than 20 measured heights the diameter-only equation is kept, and the warning says why.
+    few = carbon.compute_carbon(carbon.parse_inventory("Plot,Size,Species,DBH,Height\n" + "\n".join([*rows[:10], "A,10000,X,15,"]) + "\n", "t.csv"), carbon.DEFAULT_PARAMS)
+    assert few["equations"]["chave2005"] == 1 and few["equations"]["chave2014-hd"] == 0
+    assert any("fewer than 20 measured heights, too few for a height–diameter model" in w for w in few["warnings"])
 
 
 def test_forest_capture_export():
@@ -79,7 +99,7 @@ def test_forest_capture_export():
     r = carbon.compute_carbon(inv, carbon.DEFAULT_PARAMS)
     assert len(r["plots"]) == 5 and all(p["areaM2"] == 400 for p in r["plots"])
     assert r["excluded"]["noDiameter"] == 60 and r["excluded"]["dead"] > 0  # 12 seedlings × 5 quadrats
-    assert r["equations"]["chave2005"] > 0 and r["equations"]["chave2014-h"] > 0
+    assert r["equations"]["chave2014-hd"] == 8 and r["equations"]["chave2014-h"] == 49 and r["equations"]["chave2005"] == 0  # 49 heights: enough for a height model
     assert 20 < r["perHa"]["agb"]["mean"] < 600
 
 

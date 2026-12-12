@@ -34,7 +34,7 @@ interface CarbonResult {
   species: { species: string; density: number; densityDefault: boolean; trees: number; basalArea: number; agb: number; meanDbh: number }[];
   perHa: { plots: number; areaHa: number; agb: Estimate; bgb: Estimate; carbon: Estimate; co2e: Estimate; basalArea: Estimate; stems: Estimate; rootShoot: number } | null;
   measured: { agb: number; bgb: number; carbon: number; co2e: number; rootShoot: number };
-  equations: Record<'chave2014-h' | 'chave2014-e' | 'chave2005', number>;
+  equations: Record<'chave2014-h' | 'chave2014-hd' | 'chave2014-e' | 'chave2005', number>;
   diameterClasses: { label: string; trees: number; agb: number }[];
   notes: string[];
   warnings: string[];
@@ -301,7 +301,9 @@ export default function CarbonTool({ onOutput }: Props) {
                 ))}
               </tbody>
             </table>
-            <p className="field-hint">* default wood density. Equations used: {result.equations['chave2014-h']} trees with height (Chave 2014), {result.equations.chave2005 + result.equations['chave2014-e']} diameter-only.</p>
+            <p className="field-hint">* default wood density. Equations used: {result.equations['chave2014-h']} trees with height (Chave 2014)
+              {result.equations['chave2014-hd'] ? `, ${result.equations['chave2014-hd']} with height from the local height–diameter model` : ''},{' '}
+              {result.equations.chave2005 + result.equations['chave2014-e']} diameter-only.</p>
           </div>
 
           <Notes items={result.notes} />
