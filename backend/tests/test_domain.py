@@ -45,6 +45,32 @@ def test_per_hectare_biomass_root_shoot_and_carbon():
     assert "Above-ground biomass | 27.12 t/ha (95 % CI" in carbon.carbon_markdown(r)
 
 
+def test_plots_of_different_sizes_count_by_their_area():
+    # The same tree in a 0.1 ha plot and in a 1 ha plot: 2 trees in 1.1 ha, not the mean of 5.82 and 0.58 t/ha.
+    csv = "Plot,Size,Species,DBH,Height\nA,1000,X,30,20\nB,10000,X,30,20\n"
+    r = carbon.compute_carbon(carbon.parse_inventory(csv, "t.csv"), {**carbon.DEFAULT_PARAMS, "defaultDensity": 0.6})
+    tree = 0.0673 * (0.6 * 30**2 * 20) ** 0.976 / 1000  # t
+    ph = r["perHa"]
+    assert ph["agb"]["mean"] == approx(2 * tree / 1.1) and ph["stems"]["mean"] == approx(2 / 1.1) and ph["equalSizes"] is False
+    # Ratio-estimator standard error: residuals yᵢ − R aᵢ, n = 2, mean area 0.55 ha.
+    rr = 2 * tree / 1.1
+    se = math.sqrt(((tree - rr * 0.1) ** 2 + (tree - rr * 1.0) ** 2) / (2 * 1 * 0.55**2))
+    assert ph["agb"]["ci95"][1] == approx(rr + student_t.ppf(0.975, 1) * se)
+    assert any(n.startswith("Per hectare = total over all plots ÷ total plot area") for n in r["notes"])
+
+
+def test_diameters_in_millimetres_and_impossible_heights_are_flagged():
+    mm = carbon.compute_carbon(carbon.parse_inventory("Plot,Size,DBH,Height\nA,1000,300,20\nA,1000,250,18\nA,1000,120,12\n", "t.csv"), carbon.DEFAULT_PARAMS)
+    assert mm["warnings"][0].startswith("The median trunk diameter is 250 cm") and "millimetres" in mm["warnings"][0]
+    cm = carbon.compute_carbon(carbon.parse_inventory("Plot,Size,DBH,Height\nA,1000,30,20\nA,1000,25,18\nA,1000,120,30\n", "t.csv"), carbon.DEFAULT_PARAMS)
+    assert not any("millimetres" in w for w in cm["warnings"])  # one big tree among normal ones is not a unit error
+    tall = carbon.compute_carbon(carbon.parse_inventory("Plot,Size,DBH,Height\nA,1000,30,300\nA,1000,30,20\n", "t.csv"), carbon.DEFAULT_PARAMS)
+    assert tall["excluded"]["badHeight"] == 1 and tall["equations"] == {"chave2014-h": 1, "chave2014-e": 0, "chave2005": 1}  # the 300 m tree uses the no-height equation
+    assert any(w.startswith("1 tree had a height above 120 m") for w in tall["warnings"])
+    feet = carbon.compute_carbon(carbon.parse_inventory("Plot,Size,DBH,Height\nA,1000,30,66\nA,1000,40,82\nA,1000,20,52\n", "t.csv"), carbon.DEFAULT_PARAMS)
+    assert feet["warnings"][0].startswith("The median tree height is 66 m") and "feet" in feet["warnings"][0]
+
+
 def test_forest_capture_export():
     inv = carbon.parse_inventory((SAMPLES / "forest_capture_inventory_synthetic.csv").read_text(encoding="utf-8"), "fc.csv")
     assert inv["format"] == "Forest-Capture"

@@ -88,6 +88,9 @@ def _num(v) -> float | None:
 
 
 MAX_DBH = 1500.0  # cm; wider than any measured tree trunk, so such values are entry or unit errors
+MM_LIKELY_MEDIAN = 100.0  # cm; a median trunk diameter this large means the column is almost certainly in millimetres
+MAX_HEIGHT = 120.0  # m; the tallest measured tree (a coast redwood) is about 116 m, so taller values are entry or unit errors
+FEET_LIKELY_MEDIAN = 50.0  # m; a median tree height this large suggests heights in feet
 
 
 def parse_inventory(text: str, filename: str) -> dict:
@@ -151,6 +154,19 @@ def tree_agb(d: float, h: float | None, rho: float, p: dict) -> tuple[float, str
     return rho * math.exp(c["a"] + c["b"] * ln + 0.207 * ln * ln - 0.0281 * ln**3), "chave2005"
 
 
+def _weighted_median(values: list[tuple[float, int]]) -> float | None:
+    """Median of values with stem counts."""
+    total = sum(n for _, n in values)
+    if not total:
+        return None
+    seen = 0
+    for v, n in sorted(values):
+        seen += n
+        if seen * 2 >= total:
+            return v
+    return None
+
+
 def basal_area_m2(d_cm: float) -> float:
     return math.pi / 4 * (d_cm / 100) ** 2
 
@@ -165,6 +181,21 @@ def _estimate(values: list[float]) -> dict:
     return {"mean": mean, "sd": sd, "ci95": [mean - half, mean + half]}
 
 
+def _ratio_estimate(totals: list[float], areas: list[float]) -> dict:
+    """Per-area value of plots of any sizes: total ÷ total area (the ratio estimator, Cochran 1977, Sampling Techniques ch. 6),
+    with a Student t interval from its standard error √(Σ(yᵢ − R aᵢ)² / (n (n − 1) ā²)). With equal plot sizes this is the
+    mean of the plots' per-area values and its usual interval; with unequal sizes a small plot no longer counts as much as a
+    large one. `sd` is the standard error × √n (the plots' standard deviation when the sizes are equal)."""
+    n = len(totals)
+    r = sum(totals) / sum(areas)
+    if n < 2:
+        return {"mean": r, "sd": None, "ci95": None}
+    abar = sum(areas) / n
+    se = math.sqrt(sum((y - r * a) ** 2 for y, a in zip(totals, areas, strict=True)) / (n * (n - 1) * abar**2))
+    half = float(student_t.ppf(0.975, n - 1)) * se
+    return {"mean": r, "sd": se * math.sqrt(n), "ci95": [r - half, r + half]}
+
+
 def _scale(e: dict, k: float) -> dict:
     return {"mean": e["mean"] * k, "sd": None if e["sd"] is None else e["sd"] * k, "ci95": [e["ci95"][0] * k, e["ci95"][1] * k] if e["ci95"] else None}
 
@@ -173,7 +204,9 @@ def compute_carbon(inv: dict, p: dict) -> dict:
     p = {**DEFAULT_PARAMS, **{k: v for k, v in p.items() if v is not None or k == "stressE"}}
     zone = next((z for z in ROOT_SHOOT if z["id"] == p["rootShoot"]), ROOT_SHOOT[1])
     equations = {"chave2014-h": 0, "chave2014-e": 0, "chave2005": 0}
-    excluded = {"dead": 0, "small": 0, "noDiameter": 0, "noDiameterRows": 0, "badDiameter": 0, "badDiameterRows": 0, "implausible": 0, "large": 0}
+    excluded = {"dead": 0, "small": 0, "noDiameter": 0, "noDiameterRows": 0, "badDiameter": 0, "badDiameterRows": 0, "implausible": 0, "large": 0, "badHeight": 0}
+    dbhs: list[tuple[float, int]] = []  # (DBH, stems) of the trees used, for the unit check
+    heights: list[tuple[float, int]] = []
     plots: dict[str, dict] = {}
     species: dict[str, dict] = {}
     classes = [{"lo": lo, "hi": DIAMETER_CLASSES[i + 1], "trees": 0, "agb": 0.0} for i, lo in enumerate(DIAMETER_CLASSES[:-1])]
@@ -209,9 +242,16 @@ def compute_carbon(inv: dict, p: dict) -> dict:
             excluded["large"] += t["count"]  # outside the Chave 2014 calibration; still included
         if t["measHeight"] is not None and abs(t["measHeight"] - 1.3) > 0.05:
             buttress += t["count"]
-        rho = p["densities"].get(t["species"], p["defaultDensity"])
-        agb, eq = tree_agb(t["dbh"], t["height"], rho, p)
         n = t["count"]
+        h = t["height"]
+        if h is not None and h > MAX_HEIGHT:
+            excluded["badHeight"] += n
+            h = None  # treated as not measured
+        if h is not None:
+            heights.append((h, n))
+        dbhs.append((t["dbh"], n))
+        rho = p["densities"].get(t["species"], p["defaultDensity"])
+        agb, eq = tree_agb(t["dbh"], h, rho, p)
         equations[eq] += n
         ba = basal_area_m2(t["dbh"])
         live["trees"] += n
@@ -243,11 +283,13 @@ def compute_carbon(inv: dict, p: dict) -> dict:
         warnings.append(f"Plots with rows giving different sizes (the first size was used): {', '.join(conflicts[:5])}.")
     per_ha = None
     if with_area and len(with_area) == len(plot_list):
-        agb_ha = _estimate([x["agbHa"] for x in with_area])
+        areas = [x["areaM2"] / 10_000 for x in with_area]
+        agb_ha = _ratio_estimate([x["agb"] / 1000 for x in with_area], areas)
         rs = zone["ratio"](agb_ha["mean"])
         carbon = _scale(agb_ha, (1 + rs) * p["carbonFraction"])
-        per_ha = {"plots": len(with_area), "areaHa": sum(x["areaM2"] for x in with_area) / 10_000, "agb": agb_ha, "bgb": _scale(agb_ha, rs), "carbon": carbon,
-                  "co2e": _scale(carbon, 44 / 12), "basalArea": _estimate([x["baHa"] for x in with_area]), "stems": _estimate([x["stemsHa"] for x in with_area]), "rootShoot": rs}
+        per_ha = {"plots": len(with_area), "areaHa": sum(areas), "agb": agb_ha, "bgb": _scale(agb_ha, rs), "carbon": carbon, "co2e": _scale(carbon, 44 / 12),
+                  "basalArea": _ratio_estimate([x["basalArea"] for x in with_area], areas), "stems": _ratio_estimate([float(x["trees"]) for x in with_area], areas),
+                  "rootShoot": rs, "equalSizes": len({x["areaM2"] for x in with_area}) == 1}
     elif with_area:
         warnings.append(f"{len(plot_list) - len(with_area)} of {len(plot_list)} plots have no size, so per-hectare values are not given. Enter a plot size to use for all plots.")
     agb_t = live["agb"] / 1000
@@ -263,6 +305,7 @@ def compute_carbon(inv: dict, p: dict) -> dict:
         f"Below-ground biomass: IPCC (2006) root-to-shoot ratio for {zone['label'].lower()} ({zone['rule']}); {fmt(rs_m, 2)} applied.",
         f"Carbon = {cf:g} × total biomass (IPCC 2006 default 0.47); CO₂e = C × 44/12.",
         f"Only live stems with DBH ≥ {p['minDbh']:g} cm are included; the Chave 2014 equation was calibrated on trees of 5–212 cm DBH.",
+        "Per hectare = total over all plots ÷ total plot area (ratio estimator, Cochran 1977), so plots count by their size.",
         "The 95 % interval covers sampling variation between plots only (Student t); allometric-model error (residual SE 0.357 in log units for Chave 2014 eq. 4) and measurement error are not propagated.",
     ]
     if excluded["dead"]:
@@ -277,6 +320,17 @@ def compute_carbon(inv: dict, p: dict) -> dict:
     if excluded["implausible"]:
         warnings.append(f"{excluded['implausible']} stem{'s' if excluded['implausible'] != 1 else ''} with DBH above {MAX_DBH:g} cm {'were' if excluded['implausible'] != 1 else 'was'} left out: no tree trunk is that wide. "
                         "Check for typing errors or diameters entered in millimetres.")
+    med_d = _weighted_median(dbhs)
+    if med_d is not None and med_d > MM_LIKELY_MEDIAN:
+        warnings.insert(0, f"The median trunk diameter is {fmt(med_d, 4)} cm, larger than almost any real tree: the diameters (or girths) were probably entered in "
+                           "millimetres. Divide them by 10 or rename the column, then run again; every biomass figure below is far too high otherwise.")
+    med_h = _weighted_median(heights)
+    if med_h is not None and med_h > FEET_LIKELY_MEDIAN:
+        warnings.insert(0, f"The median tree height is {fmt(med_h, 3)} m, unusually tall for a forest plot: heights may be in feet (1 ft = 0.3048 m). Check the height column.")
+    if excluded["badHeight"]:
+        nb = excluded["badHeight"]
+        warnings.append(f"{nb} tree{'s' if nb != 1 else ''} had a height above {MAX_HEIGHT:g} m (taller than any measured tree) and {'were' if nb != 1 else 'was'} treated as "
+                        "having no height. Check these entries.")
     if excluded["small"]:
         warnings.append(f"{excluded['small']} stems below {p['minDbh']:g} cm DBH were left out.")
     if excluded["large"]:
