@@ -267,12 +267,12 @@ for k, path in enumerate(sys.argv[1:]):
   await openTool(page, 'Satellite imagery');
   await page.locator('summary', { hasText: 'Search Sentinel-2 or Landsat scenes' }).click();
   await page.click('#s2-search');
+  // One search: the list and its ticks stay after a composite. (Searching again clears the ticks when its answer arrives, which
+  // could untick a box this test had just ticked.)
   for (const [i, slot] of (['a', 'b'] as const).entries()) {
-    if (i === 1) {
-      await page.click('#s2-search');
-    }
     await page.check(`input[aria-label="Combine ${items[0].id}"]`);
     await page.check(`input[aria-label="Combine ${items[1].id}"]`);
+    await expect(page.locator('#s2-composite')).toBeEnabled();
     await page.click('#s2-composite');
     await expect(page.locator('.dataset-strip')).toContainText(names[i]);
     // Sentinel-2 composites have no SWIR2, so only Forest loss (NDVI change) is offered, not burn severity.
