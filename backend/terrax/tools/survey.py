@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from ..processing.survey import boundary_from_survey, elevation_profile, measure_survey, parse_survey_file, survey_markdown
+from ..processing.survey import add_nearest_place, boundary_from_survey, elevation_profile, measure_survey, parse_survey_file, survey_markdown
 from . import tool
 from .common import clean
 from .context import ToolContext, ToolError
@@ -22,9 +22,10 @@ def run(ctx: ToolContext, inputs: dict, params: dict) -> dict:
         f = ctx.file(inputs.get("file"))
         if f is None:
             raise ToolError("Choose a GeoJSON, KML, GPX, CSV or zipped shapefile, or draw a boundary on the map.")
-        fc, fmt_name, warnings = parse_survey_file(f.path, f.name, bool(params.get("closeRing", True)))
+        fc, fmt_name, warnings = parse_survey_file(f.path, f.name, bool(params.get("closeRing", True)), str(params.get("crs") or "") or None)
         name = f.name
     r = measure_survey(name, fmt_name, fc, warnings)
+    add_nearest_place(r)
     for feat in r["features"]:
         feat["profile"] = elevation_profile(feat)
     url = ctx.json(f"{name.rsplit('.', 1)[0]}_measured.geojson", fc)

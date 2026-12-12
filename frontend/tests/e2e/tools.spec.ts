@@ -109,6 +109,15 @@ test('land survey: sample, KML, GPX, shapefile and a broken zip', async ({ page 
   await expect(page.locator('.feature-card').first()).toContainText('111.22 ha');
   await page.setInputFiles('#survey-file', { name: 'broken.zip', mimeType: 'application/zip', buffer: Buffer.from('PK not a zip') });
   await expect(page.locator('.toast-error')).toContainText('not a valid zip');
+  // Eastings/northings need their coordinate system; with it, the boundary is measured and its location named.
+  const en = 'Easting;Northing\n410000,0;2840000,0\n410100,0;2840000,0\n410100,0;2840100,0\n410000,0;2840100,0\n';
+  await page.setInputFiles('#survey-file', { name: 'total-station.csv', mimeType: 'text/csv', buffer: Buffer.from(en) });
+  await expect(page.locator('.toast-error').last()).toContainText('UTM zone such as 46N');
+  await page.fill('#survey-crs', '46N');
+  await page.setInputFiles('#survey-file', { name: 'total-station.csv', mimeType: 'text/csv', buffer: Buffer.from(en) });
+  await expect(page.locator('.feature-card h3').first()).toHaveText('total-station');
+  await expect(page.locator('.feature-card').first()).toContainText('1.0006 ha');
+  await expect(page.locator('.feature-near').first()).toContainText('Location:');
   expect(errors).toEqual([]);
 });
 

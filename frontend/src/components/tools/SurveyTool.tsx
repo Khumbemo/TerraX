@@ -28,7 +28,11 @@ interface Feature {
   method: string;
   elevation: { min: number; max: number } | null;
   profile: { points: { distance: number; elevation: number }[]; gain: number; loss: number; threshold: number } | null;
+  /** The nearest bundled place to the centroid, so a boundary in the wrong place shows. */
+  near?: { name: string; distanceKm: number; direction: string | null } | null;
 }
+
+const nearText = (p: NonNullable<Feature['near']>) => (p.distanceKm < 0.5 || !p.direction ? `at ${p.name}` : `${fmt(p.distanceKm, 3)} km ${p.direction} of ${p.name}`);
 interface SurveyResult {
   filename: string;
   format: string;
@@ -54,7 +58,7 @@ interface Props {
   onDraw: (pts: [number, number][] | null) => void;
 }
 
-const ACCEPT = '.geojson,.json,.kml,.gpx,.csv,.txt,.zip';
+const ACCEPT = '.geojson,.json,.kml,.gpx,.csv,.tsv,.txt,.zip';
 
 export default function SurveyTool({ onOutput, boundary, onBoundary, drawPoints, onDraw }: Props) {
   const notify = useToast();
@@ -63,6 +67,7 @@ export default function SurveyTool({ onOutput, boundary, onBoundary, drawPoints,
   const busy = Boolean(job.busy);
   const files = useUpload(['vector', 'table', 'archive', 'other'], 'a GeoJSON, KML, GPX, CSV or zipped shapefile');
   const [closeRing, setCloseRing] = useState(true);
+  const [crs, setCrs] = useState<string>(() => getJSON<string>('survey-crs', ''));
   const [out, setOut] = useState<SurveyJob | null>(null);
   const result = out?.survey ?? null;
   const [source, setSource] = useState<{ file: StoredFile } | { geojson: FeatureCollection; name: string } | null>(null);
@@ -71,9 +76,9 @@ export default function SurveyTool({ onOutput, boundary, onBoundary, drawPoints,
   const declination = declText.trim() !== '' && Number.isFinite(declNum) && Math.abs(declNum) <= 90 ? declNum : null;
   const fail = (m: string) => notify(m, 'error');
 
-  const measure = async (src: NonNullable<typeof source>, close = closeRing, decl = declination) => {
+  const measure = async (src: NonNullable<typeof source>, close = closeRing, decl = declination, cs = crs) => {
     const inputs = 'file' in src ? { file: src.file.id } : {};
-    const params = 'file' in src ? { closeRing: close, declination: decl } : { geojson: src.geojson, name: src.name, declination: decl };
+    const params = 'file' in src ? { closeRing: close, declination: decl, crs: cs.trim() || null } : { geojson: src.geojson, name: src.name, declination: decl };
     const r = await job.run('run', (signal, onProgress) => runJob<SurveyJob>('survey', inputs, params, { signal, onProgress }), fail);
     if (!r) return;
     setSource(src);
@@ -147,10 +152,10 @@ export default function SurveyTool({ onOutput, boundary, onBoundary, drawPoints,
         </div>
       )}
       <p className="tool-intro">
-        Upload a plot boundary, a walked traverse or survey points. Coordinates must be WGS84 longitude/latitude (shapefiles are reprojected from their .prj). The
-        boundary is drawn on the map.
+        Upload a plot boundary, a walked traverse or survey points: WGS84 latitude/longitude (decimal or degrees–minutes–seconds), or CSV eastings/northings with
+        their UTM zone or EPSG code. Shapefiles are reprojected from their .prj. The boundary is drawn on the map.
       </p>
-      <FileDrop id="survey-file" label="Boundary, track or points" accept={ACCEPT} hint="GeoJSON · KML · GPX · CSV (lat, lon) · zipped Shapefile" busy={job.busy === 'upload'} loaded={result?.filename} onFile={f => analyse(f)} />
+      <FileDrop id="survey-file" label="Boundary, track or points" accept={ACCEPT} hint="GeoJSON · KML · GPX · CSV/TSV (lat, lon or eastings, northings) · zipped Shapefile" busy={job.busy === 'upload'} loaded={result?.filename} onFile={f => analyse(f)} />
       <div className="param-row">
         <label className="check">
           <input
@@ -159,10 +164,24 @@ export default function SurveyTool({ onOutput, boundary, onBoundary, drawPoints,
             checked={closeRing}
             onChange={e => {
               setCloseRing(e.target.checked);
-              if (source && 'file' in source && /\.(csv|txt)$/i.test(source.file.name)) measure(source, e.target.checked);
+              if (source && 'file' in source && /\.(csv|txt|tsv)$/i.test(source.file.name)) measure(source, e.target.checked);
             }}
           />
           CSV points form a closed boundary
+        </label>
+        <label className="param" title="For CSV eastings/northings: a UTM zone such as 46N or 33S, or an EPSG code such as 32646.">
+          <span>Coordinate system of eastings/northings</span>
+          <input
+            id="survey-crs"
+            type="text"
+            placeholder="e.g. 46N or EPSG:32646"
+            value={crs}
+            onChange={e => setCrs(e.target.value)}
+            onBlur={() => {
+              setJSON('survey-crs', crs);
+              if (source && 'file' in source && /\.(csv|txt|tsv)$/i.test(source.file.name)) measure(source);
+            }}
+          />
         </label>
         <label className="param" title="Local magnetic declination, east positive. Take it from a current geomagnetic model such as the NOAA WMM calculator.">
           <span>Declination (° E)</span>
@@ -227,6 +246,11 @@ export default function SurveyTool({ onOutput, boundary, onBoundary, drawPoints,
                 <Stat label="Centroid" value={`${toDms(f.centroid[0], 'N', 'S')}, ${toDms(f.centroid[1], 'E', 'W')}`} />
                 {f.elevation && <Stat label="Elevation (file)" value={`${elevationM(f.elevation.min, units)} – ${elevationM(f.elevation.max, units)}`} />}
               </div>
+              {f.near && (
+                <p className="field-hint feature-near">
+                  Location: {nearText(f.near)}. If that is not where the land is, latitude and longitude may be swapped or the coordinate system is wrong.
+                </p>
+              )}
               <p className="field-hint">Method: {f.method}.</p>
               {(() => {
                 const prof = f.profile;

@@ -89,6 +89,42 @@ def test_survey_holes_csv_and_projected_coordinates():
         survey.measure_survey("utm.geojson", "GeoJSON", utm, [])
 
 
+def test_survey_csv_reads_the_layouts_field_files_come_in():
+    lat, lon = 25.67, 94.1
+    corners = [(lat, lon), (lat, lon + 0.001), (lat + 0.0009, lon + 0.001), (lat + 0.0009, lon)]
+    area = lambda csv, crs=None: survey.measure_survey("t", "CSV", survey.parse_coordinate_csv(csv.encode(), "t.csv", True, crs)[0], [])["features"][0]["area"]
+    ref = area("lat,lon\n" + "".join(f"{a},{b}\n" for a, b in corners))
+    assert ref == approx(rect_area(lat, lat + 0.0009, 0.001), rel=1e-6)
+    assert area("lat;lon\n" + "".join(f"{a};{b}\n".replace(".", ",") for a, b in corners)) == approx(ref)  # semicolons and decimal commas (crashed before)
+    assert area("lat\tlon\n" + "".join(f"{a}\t{b}\n" for a, b in corners)) == approx(ref)
+    assert area("Latitude (deg),Longitude (deg)\n" + "".join(f"{a},{b}\n" for a, b in corners)) == approx(ref)
+    assert area("lat,lon\n" + "".join(f"{a}N,{b}E\n" for a, b in corners)) == approx(ref)
+    dms = lambda v, pos: f"{int(v)}°{int(v * 60 % 60)}'{v * 3600 % 60:.4f}\"{pos}"
+    assert area("lat,lon\n" + "".join(f"{dms(a, 'N')},{dms(b, 'E')}\n" for a, b in corners)) == approx(ref, rel=1e-6)
+    assert [survey.parse_degrees(s, "lat") for s in ("S 25.5", "25 30 36", "25:30:36", "-0°30'00\"", "25.5E", "25°70'00\"")] == [-25.5, 25.51, 25.51, -0.5, None, None]
+    # A corner logged twice, and the first corner repeated at the end, measure the same and are reported.
+    fc, w = survey.parse_coordinate_csv(("lat,lon\n" + "".join(f"{a},{b}\n" for a, b in [corners[0], corners[1], corners[1], *corners[2:], corners[0]])).encode(), "t.csv", True)
+    assert len(fc["features"][0]["geometry"]["coordinates"][0]) == 5 and w == ["2 repeated points (the same position as the one before) were dropped."]
+    # Eastings/northings: a 100 m square in UTM 46N is 10,000 m² / k² on the ground (k = UTM point scale), from a zone setting, a zone column or EPSG.
+    from pyproj import Proj, Transformer
+    en = "".join(f"{410000 + dx},{2840000 + dy}\n" for dx, dy in ((0, 0), (100, 0), (100, 100), (0, 100)))
+    k = Proj("EPSG:32646").get_factors(*Transformer.from_crs(32646, 4326, always_xy=True).transform(410050, 2840050)).meridional_scale
+    assert area("easting,northing\n" + en, "46N") == approx(10_000 / k**2, rel=1e-6)
+    assert area("x,y\n" + en, "EPSG:32646") == approx(10_000 / k**2, rel=1e-6)
+    assert area("Zone,Easting,Northing\n" + en.replace("\n4", "\n46N,4").replace("410000,2840000", "46N,410000,2840000", 1), None) == approx(10_000 / k**2, rel=1e-6)
+    with pytest.raises(ValueError, match="UTM zone such as 46N or an EPSG code"):
+        survey.parse_coordinate_csv(("easting,northing\n" + en).encode(), "t.csv", True)
+    assert [survey.projected_crs(s) for s in ("46N", "utm 33 s", "EPSG:32646", "27700", "zone 61N")] == [32646, 32733, 32646, 27700, None]
+
+
+def test_survey_names_the_nearest_place():
+    r = survey.measure_survey("t", "GeoJSON", {"type": "FeatureCollection", "features": [{"type": "Feature", "properties": {}, "geometry": {"type": "Point", "coordinates": [94.1086, 25.6751]}}]}, [])
+    survey.add_nearest_place(r)
+    near = r["features"][0]["near"]
+    assert near["name"] == "Kohima" and (survey.near_text(near) == "at Kohima" or survey.near_text(near).endswith(" of Kohima"))
+    assert "- Location: " in survey.survey_markdown(r) and "may be swapped" in survey.survey_markdown(r)
+
+
 def test_elevation_profile_and_magnetic_bearings():
     coords = [[94.1 + i * 0.001, 25.67, z] for i, z in enumerate([100, 102, 101, 103, 110, 108, 120])]
     r = survey.measure_survey("walk", "GeoJSON", {"type": "FeatureCollection", "features": [{"type": "Feature", "properties": {"name": "Walk"}, "geometry": {"type": "LineString", "coordinates": coords}}]}, [])
