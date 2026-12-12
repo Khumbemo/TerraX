@@ -143,6 +143,49 @@ def parse_inventory(text: str, filename: str) -> dict:
     return {"filename": filename, "format": "Forest-Capture" if is_fc else "Generic", "trees": trees, "warnings": warnings}
 
 
+#: Fewest measured heights for a local height–diameter model; with fewer, trees without height use a diameter-only equation.
+MIN_HD_TREES = 20
+
+
+class HeightModel(TypedDict):
+    coef: list[float]  # ln H = a + b ln D (+ c (ln D)²)
+    form: str
+    rse: float
+    n: int
+    dRange: tuple[float, float]
+    hMax: float
+
+
+def fit_height_model(pairs: list[tuple[float, float, int]]) -> HeightModel | None:
+    """A local height–diameter model from measured trees (D cm, H m, stems): ln H = a + b ln D + c (ln D)², the "log2" model of
+    the BIOMASS package (Réjou-Méchain et al. 2017), or ln H = a + b ln D when the quadratic is not concave. Predictions use the
+    log-normal correction exp(RSE²/2) and are capped at the tallest measured tree, so no height beyond the data is invented."""
+    import numpy as np
+
+    n = sum(k for *_, k in pairs)
+    if n < MIN_HD_TREES or len({d for d, *_ in pairs}) < 3:
+        return None
+    ld = np.log([d for d, *_ in pairs])
+    lh = np.log([h for _, h, _ in pairs])
+    w = np.array([k for *_, k in pairs], dtype=float)
+    for form, cols in (("log2", [np.ones_like(ld), ld, ld**2]), ("log1", [np.ones_like(ld), ld])):
+        x = np.column_stack(cols)
+        coef = np.linalg.lstsq(x * np.sqrt(w)[:, None], lh * np.sqrt(w), rcond=None)[0]
+        if form == "log2" and coef[2] >= 0:
+            continue  # convex in ln D: heights would rise without bound beyond the data
+        dof = n - len(coef)
+        rse = float(math.sqrt(float((w * (lh - x @ coef) ** 2).sum()) / dof)) if dof > 0 else 0.0
+        ds = [d for d, *_ in pairs]
+        return {"coef": [float(c) for c in coef], "form": form, "rse": rse, "n": n, "dRange": (min(ds), max(ds)), "hMax": max(h for _, h, _ in pairs)}
+    return None
+
+
+def predict_height(m: HeightModel, d: float) -> float:
+    ln = math.log(d)
+    lh = sum(c * ln**i for i, c in enumerate(m["coef"]))
+    return min(math.exp(lh + m["rse"] ** 2 / 2), m["hMax"])
+
+
 def tree_agb(d: float, h: float | None, rho: float, p: dict) -> tuple[float, str]:
     if h is not None and h > 0:
         return 0.0673 * (rho * d * d * h) ** 0.976, "chave2014-h"
@@ -203,7 +246,9 @@ def _scale(e: dict, k: float) -> dict:
 def compute_carbon(inv: dict, p: dict) -> dict:
     p = {**DEFAULT_PARAMS, **{k: v for k, v in p.items() if v is not None or k == "stressE"}}
     zone = next((z for z in ROOT_SHOOT if z["id"] == p["rootShoot"]), ROOT_SHOOT[1])
-    equations = {"chave2014-h": 0, "chave2014-e": 0, "chave2005": 0}
+    equations = {"chave2014-h": 0, "chave2014-hd": 0, "chave2014-e": 0, "chave2005": 0}
+    usable = lambda t: re.match(r"^live|^alive|^$", t["status"]) and t["dbh"] is not None and p["minDbh"] <= t["dbh"] <= MAX_DBH
+    hd = fit_height_model([(t["dbh"], t["height"], t["count"]) for t in inv["trees"] if usable(t) and t["height"] is not None and t["height"] <= MAX_HEIGHT])
     excluded = {"dead": 0, "small": 0, "noDiameter": 0, "noDiameterRows": 0, "badDiameter": 0, "badDiameterRows": 0, "implausible": 0, "large": 0, "badHeight": 0}
     dbhs: list[tuple[float, int]] = []  # (DBH, stems) of the trees used, for the unit check
     heights: list[tuple[float, int]] = []
@@ -251,7 +296,10 @@ def compute_carbon(inv: dict, p: dict) -> dict:
             heights.append((h, n))
         dbhs.append((t["dbh"], n))
         rho = p["densities"].get(t["species"], p["defaultDensity"])
-        agb, eq = tree_agb(t["dbh"], h, rho, p)
+        if h is None and hd is not None:
+            agb, eq = tree_agb(t["dbh"], predict_height(hd, t["dbh"]), rho, p)[0], "chave2014-hd"
+        else:
+            agb, eq = tree_agb(t["dbh"], h, rho, p)
         equations[eq] += n
         ba = basal_area_m2(t["dbh"])
         live["trees"] += n
@@ -297,10 +345,17 @@ def compute_carbon(inv: dict, p: dict) -> dict:
     cf = p["carbonFraction"]
     measured = {"agb": agb_t, "bgb": agb_t * rs_m, "carbon": agb_t * (1 + rs_m) * cf, "co2e": agb_t * (1 + rs_m) * cf * 44 / 12, "rootShoot": rs_m}
     dd = p["defaultDensity"]
+    hd_note = []
+    if hd is not None and equations["chave2014-hd"]:
+        hc = hd["coef"]
+        curve = f"ln H = {hc[0]:.3f} + {hc[1]:.3f} ln D" + (f" − {abs(hc[2]):.4f} (ln D)²" if hd["form"] == "log2" else "")
+        hd_note = [f"Trees without height ({equations['chave2014-hd']}): height predicted from a height–diameter model fitted to the {hd['n']} measured trees, {curve} "
+                   f"(residual SE {hd['rse']:.3f}; × exp(SE²/2) for the log bias; capped at the tallest measured tree, {fmt(hd['hMax'], 3)} m), then the Chave 2014 equation. "
+                   f"Measured diameters spanned {fmt(hd['dRange'][0], 3)}–{fmt(hd['dRange'][1], 3)} cm; outside that range the heights are extrapolated."]
     notes = [
         "Above-ground biomass per tree: Chave et al. (2014) pantropical equation AGB = 0.0673 × (ρD²H)^0.976 where height was measured.",
-        f"Trees without height: Chave et al. (2014) eq. 7 with the site’s environmental stress E = {p['stressE']:g}." if p["stressE"] is not None
-        else f"Trees without height: Chave et al. (2005) {p['forestType']}-forest equation (diameter and wood density only).",
+        *(hd_note or [f"Trees without height: Chave et al. (2014) eq. 7 with the site’s environmental stress E = {p['stressE']:g}." if p["stressE"] is not None
+                      else f"Trees without height: Chave et al. (2005) {p['forestType']}-forest equation (diameter and wood density only)."]),
         f"Wood density: {fmt(dd, 3)} g/cm³ unless set per species{' (0.57 is the tropical Asian mean of Brown 1997, FAO Forestry Paper 134)' if dd == 0.57 else ''}. Species values from the Global Wood Density Database (Zanne et al. 2009) improve accuracy.",
         f"Below-ground biomass: IPCC (2006) root-to-shoot ratio for {zone['label'].lower()} ({zone['rule']}); {fmt(rs_m, 2)} applied.",
         f"Carbon = {cf:g} × total biomass (IPCC 2006 default 0.47); CO₂e = C × 44/12.",
@@ -339,7 +394,8 @@ def compute_carbon(inv: dict, p: dict) -> dict:
         warnings.append(f"{buttress} trees were measured at a height other than 1.3 m (buttresses); their DBH was used as recorded.")
     no_h = equations["chave2005"] + equations["chave2014-e"]
     if no_h > 0 and equations["chave2014-h"] > 0:
-        warnings.append(f"{no_h} of {live['trees']} trees had no height and used a diameter-only equation.")
+        warnings.append(f"{no_h} of {live['trees']} trees had no height and used a diameter-only equation: fewer than {MIN_HD_TREES} measured heights, too few for a "
+                        "height–diameter model. Measuring the height of a sample of trees across the diameter range improves the estimate.")
     if not per_ha and live["trees"]:
         warnings.append("Without plot sizes the stand biomass class is unknown, so the root-to-shoot ratio for the highest biomass class was used.")
     if not live["trees"]:

@@ -76,7 +76,7 @@ def test_survey_geojson_and_drawn(client):
 def test_carbon(client):
     res = run(client, "carbon", {"file": sample(client, "forest_capture_inventory_synthetic.csv")})
     assert res["carbon"]["format"] == "Forest-Capture"
-    assert "| Above-ground biomass | 230.3 t/ha" in res["markdown"]
+    assert "| Above-ground biomass | 224.3 t/ha" in res["markdown"]  # the 8 trees without height use the local height–diameter model
 
 
 def test_terrain_hydrology_watershed_contours(client):
