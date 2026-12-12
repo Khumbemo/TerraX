@@ -186,6 +186,96 @@ def predict_height(m: HeightModel, d: float) -> float:
     return min(math.exp(lh + m["rse"] ** 2 / 2), m["hMax"])
 
 
+#: Chave et al. 2014 eq. 4 in log form, ln AGB = α + β ln(ρD²H) + ε with ε ~ N(0, σ): the mean and covariance of (α, β, σ) over the
+#: 1,001 posterior draws the equation's authors ship as `param_4` in the BIOMASS R package (exp(α + σ²/2) = 0.0673, the published
+#: coefficient). α and β are strongly correlated (r = −0.965), so they are drawn together.
+EQ4_MEAN = (-2.761551, 0.975777, 0.357439)
+EQ4_COV = ((0.000461197, -5.6898e-05, -9.11e-07), (-5.6898e-05, 7.545e-06, 1.28e-07), (-9.11e-07, 1.28e-07, 1.5972e-05))
+MC_DRAWS = 1000
+
+
+def allometric_draws(trees: list[tuple[int, float, float | None, float, int]], n_plots: int, fixed: list[float], hd: HeightModel | None,
+                     draws: int = MC_DRAWS, seed: int = 0) -> list[list[float]]:
+    """Monte Carlo AGB (t) per plot for `draws` draws, as BIOMASS's AGBmonteCarlo does for its error sources: the eq. 4 coefficients
+    and residual error and, for heights from the local model, that model's residual error. `trees` are (plot, D, measured H or None
+    for a modelled height, ρ, stems); `fixed` is the AGB (t) per plot of trees on equations without a known error, added unchanged."""
+    import numpy as np
+
+    rng = np.random.default_rng(seed)
+    out = np.tile(np.asarray(fixed, dtype=float), (draws, 1))
+    if not trees:
+        return out.tolist()
+    pidx = np.array([x[0] for x in trees])
+    ld = np.log([x[1] for x in trees])
+    meas = np.array([np.nan if x[2] is None else x[2] for x in trees], dtype=float)
+    lrho = np.log([x[3] for x in trees])
+    stems = np.array([x[4] for x in trees], dtype=float)
+    modelled = np.isnan(meas)
+    lh_fixed = np.log(np.where(modelled, 1.0, meas))
+    lh_fit = np.polynomial.polynomial.polyval(ld, hd["coef"]) if hd else np.zeros_like(ld)
+    for start in range(0, draws, 100):
+        b = min(100, draws - start)
+        alpha, beta, sigma = rng.multivariate_normal(EQ4_MEAN, EQ4_COV, size=b).T
+        lh = np.broadcast_to(lh_fixed, (b, ld.size)).copy()
+        if hd is not None and modelled.any():
+            lh[:, modelled] = np.minimum(lh_fit[modelled] + rng.normal(0, hd["rse"], (b, int(modelled.sum()))), math.log(hd["hMax"]))
+        lagb = alpha[:, None] + beta[:, None] * (lrho + 2 * ld + lh) + rng.normal(size=(b, ld.size)) * np.abs(sigma)[:, None]
+        agb = np.exp(lagb) * stems / 1000
+        for j in range(b):
+            out[start + j] += np.bincount(pidx, weights=agb[j], minlength=n_plots)
+    return out.tolist()
+
+
+def _taxon(s: str) -> str:
+    return re.sub(r"\s+", " ", s.strip().lower())
+
+
+def parse_density_table(text: str, filename: str) -> dict:
+    """A wood density table: one row per species (or per species and region, as in the Global Wood Density Database), with a
+    species or binomial column and a density column in g/cm³. Repeated species are averaged; the genus mean is the mean of its
+    species' means."""
+    rows = list(csv.reader(io.StringIO(text.lstrip("\ufeff"))))
+    if not rows:
+        raise ValueError(f"{filename} is empty.")
+    header = [c.strip() for c in rows[0]]
+    si = _find(header, ["Binomial", "Species", "ScientificName", "Taxon", "Name"])
+    di = _find(header, ["Wood density", "WoodDensity", "WD", "WSG", "Density", "SpecificGravity"])
+    if si < 0 or di < 0:
+        raise ValueError(f"{filename} needs a species (or binomial) column and a wood density column (g/cm³).")
+    sums: dict[str, list[float]] = {}
+    bad = 0
+    for r in rows[1:]:
+        if len(r) <= max(si, di) or not r[si].strip():
+            continue
+        v = _num(r[di])
+        if v is None or not 0.08 <= v <= 1.5:
+            bad += 1
+            continue
+        sums.setdefault(_taxon(r[si]), []).append(v)
+    if not sums:
+        raise ValueError(f"{filename} has no rows with a species and a wood density between 0.08 and 1.5 g/cm³.")
+    species = {k: sum(v) / len(v) for k, v in sums.items()}
+    genera: dict[str, list[float]] = {}
+    for k, v in species.items():
+        genera.setdefault(k.split(" ")[0], []).append(v)
+    return {"filename": filename, "species": species, "genus": {g: sum(v) / len(v) for g, v in genera.items()}, "skipped": bad}
+
+
+def resolve_density(name: str, p: dict) -> tuple[float, str]:
+    """Wood density for a species: typed in for it, else the table's species mean, else its genus mean, else the default."""
+    if name in p["densities"]:
+        return p["densities"][name], "entered"
+    table = p.get("densityTable")
+    if table:
+        k = _taxon(name)
+        if k in table["species"]:
+            return table["species"][k], "species"
+        genus = k.split(" ")[0]
+        if genus and genus not in ("unidentified", "indet", "indet.", "unknown") and genus in table["genus"]:
+            return table["genus"][genus], "genus"
+    return p["defaultDensity"], "default"
+
+
 def tree_agb(d: float, h: float | None, rho: float, p: dict) -> tuple[float, str]:
     if h is not None and h > 0:
         return 0.0673 * (rho * d * d * h) ** 0.976, "chave2014-h"
@@ -252,6 +342,8 @@ def compute_carbon(inv: dict, p: dict) -> dict:
     excluded = {"dead": 0, "small": 0, "noDiameter": 0, "noDiameterRows": 0, "badDiameter": 0, "badDiameterRows": 0, "implausible": 0, "large": 0, "badHeight": 0}
     dbhs: list[tuple[float, int]] = []  # (DBH, stems) of the trees used, for the unit check
     heights: list[tuple[float, int]] = []
+    mc_trees: list[tuple[int, float, float | None, float, int]] = []  # trees on eq. 4, for the allometric error
+    mc_fixed: dict[str, float] = {}  # AGB (t) per plot of trees on diameter-only equations
     plots: dict[str, dict] = {}
     species: dict[str, dict] = {}
     classes = [{"lo": lo, "hi": DIAMETER_CLASSES[i + 1], "trees": 0, "agb": 0.0} for i, lo in enumerate(DIAMETER_CLASSES[:-1])]
@@ -295,12 +387,16 @@ def compute_carbon(inv: dict, p: dict) -> dict:
         if h is not None:
             heights.append((h, n))
         dbhs.append((t["dbh"], n))
-        rho = p["densities"].get(t["species"], p["defaultDensity"])
+        rho, rho_from = resolve_density(t["species"], p)
         if h is None and hd is not None:
             agb, eq = tree_agb(t["dbh"], predict_height(hd, t["dbh"]), rho, p)[0], "chave2014-hd"
         else:
             agb, eq = tree_agb(t["dbh"], h, rho, p)
         equations[eq] += n
+        if eq in ("chave2014-h", "chave2014-hd"):
+            mc_trees.append((list(plots).index(t["plot"]), t["dbh"], h if eq == "chave2014-h" else None, rho, n))
+        else:
+            mc_fixed[t["plot"]] = mc_fixed.get(t["plot"], 0.0) + agb * n / 1000
         ba = basal_area_m2(t["dbh"])
         live["trees"] += n
         live["basalArea"] += ba * n
@@ -309,7 +405,8 @@ def compute_carbon(inv: dict, p: dict) -> dict:
         pr["trees"] += n
         pr["basalArea"] += ba * n
         pr["agb"] += agb * n
-        sp = species.setdefault(t["species"], {"species": t["species"], "density": rho, "densityDefault": t["species"] not in p["densities"], "trees": 0, "basalArea": 0.0, "agb": 0.0, "dSum": 0.0})
+        sp = species.setdefault(t["species"], {"species": t["species"], "density": rho, "densityDefault": rho_from == "default", "densityFrom": rho_from, "trees": 0,
+                                               "basalArea": 0.0, "agb": 0.0, "dSum": 0.0})
         sp["trees"] += n
         sp["basalArea"] += ba * n
         sp["agb"] += agb * n
@@ -344,7 +441,32 @@ def compute_carbon(inv: dict, p: dict) -> dict:
     rs_m = per_ha["rootShoot"] if per_ha else zone["ratio"](math.inf)
     cf = p["carbonFraction"]
     measured = {"agb": agb_t, "bgb": agb_t * rs_m, "carbon": agb_t * (1 + rs_m) * cf, "co2e": agb_t * (1 + rs_m) * cf * 44 / 12, "rootShoot": rs_m}
+    if mc_trees:
+        sims = allometric_draws(mc_trees, len(plot_list), [mc_fixed.get(x["plot"], 0.0) for x in plot_list], hd)
+        totals = sorted(sum(s) for s in sims)
+        q = lambda v, f: v[min(len(v) - 1, max(0, round(f * (len(v) - 1))))]
+        measured["agbAllometric95"] = [q(totals, 0.025), q(totals, 0.975)]
+        if per_ha:
+            area = per_ha["areaHa"]
+            rk = [x / area for x in totals]
+            mean_r = sum(rk) / len(rk)
+            sd_a = math.sqrt(sum((x - mean_r) ** 2 for x in rk) / (len(rk) - 1))
+            e = per_ha["agb"]
+            h_s = (e["ci95"][1] - e["mean"]) if e["ci95"] else 0.0
+            h = math.sqrt(h_s**2 + (1.96 * sd_a) ** 2)  # independent sources: half-widths add in quadrature (IPCC 2006 Vol. 1 Ch. 3, Approach 1)
+            e.update({"allometricSd": sd_a, "allometric95": [q(rk, 0.025), q(rk, 0.975)], "ci95Total": [e["mean"] - h, e["mean"] + h]})
+            k = (1 + per_ha["rootShoot"]) * cf
+            for key, f in (("bgb", per_ha["rootShoot"]), ("carbon", k), ("co2e", k * 44 / 12)):
+                per_ha[key]["ci95Total"] = [v * f for v in e["ci95Total"]]
     dd = p["defaultDensity"]
+    table = p.get("densityTable")
+    density_note = []
+    if table:
+        by = {k: sum(s["trees"] for s in species.values() if s["densityFrom"] == k) for k in ("entered", "species", "genus", "default")}
+        density_note = [f"Wood density from {table['filename']} ({len(table['species']):,} species): {by['species']} trees matched by species, {by['genus']} by genus "
+                        f"(mean of its species), {by['entered']} typed in, {by['default']} on the default {fmt(dd, 3)} g/cm³."]
+        if table["skipped"]:
+            warnings.append(f"{table['skipped']} rows of {table['filename']} had no wood density between 0.08 and 1.5 g/cm³ and were skipped.")
     hd_note = []
     if hd is not None and equations["chave2014-hd"]:
         hc = hd["coef"]
@@ -356,12 +478,15 @@ def compute_carbon(inv: dict, p: dict) -> dict:
         "Above-ground biomass per tree: Chave et al. (2014) pantropical equation AGB = 0.0673 × (ρD²H)^0.976 where height was measured.",
         *(hd_note or [f"Trees without height: Chave et al. (2014) eq. 7 with the site’s environmental stress E = {p['stressE']:g}." if p["stressE"] is not None
                       else f"Trees without height: Chave et al. (2005) {p['forestType']}-forest equation (diameter and wood density only)."]),
+        *density_note,
         f"Wood density: {fmt(dd, 3)} g/cm³ unless set per species{' (0.57 is the tropical Asian mean of Brown 1997, FAO Forestry Paper 134)' if dd == 0.57 else ''}. Species values from the Global Wood Density Database (Zanne et al. 2009) improve accuracy.",
         f"Below-ground biomass: IPCC (2006) root-to-shoot ratio for {zone['label'].lower()} ({zone['rule']}); {fmt(rs_m, 2)} applied.",
         f"Carbon = {cf:g} × total biomass (IPCC 2006 default 0.47); CO₂e = C × 44/12.",
         f"Only live stems with DBH ≥ {p['minDbh']:g} cm are included; the Chave 2014 equation was calibrated on trees of 5–212 cm DBH.",
         "Per hectare = total over all plots ÷ total plot area (ratio estimator, Cochran 1977), so plots count by their size.",
-        "The 95 % interval covers sampling variation between plots only (Student t); allometric-model error (residual SE 0.357 in log units for Chave 2014 eq. 4) and measurement error are not propagated.",
+        "The 95 % interval covers sampling variation between plots (Student t). The wider interval also includes allometric error: 1,000 Monte Carlo draws of the Chave 2014 "
+        "eq. 4 coefficients and residual error (σ ≈ 0.357 in log units), with the height-model error for modelled heights, as in BIOMASS’s AGBmonteCarlo, combined with "
+        "the sampling interval in quadrature. Not included: diameter and wood-density measurement error, the error of diameter-only equations and of the root-to-shoot ratio.",
     ]
     if excluded["dead"]:
         warnings.append(f"{excluded['dead']} dead stems or stumps were excluded from live biomass (dead wood needs a separate method).")
@@ -409,9 +534,14 @@ def compute_carbon(inv: dict, p: dict) -> dict:
     }
 
 
+_DENSITY_FROM = {"default": " (default)", "genus": " (genus mean)"}
+
+
 def _est(e: dict, unit: str, sig: int = 4) -> str:
     ci = f" (95 % CI {fmt(max(0, e['ci95'][0]), sig)}–{fmt(e['ci95'][1], sig)})" if e["ci95"] else ""
-    return f"{fmt(e['mean'], sig)} {unit}{ci}"
+    tot = e.get("ci95Total")
+    total = f"; with allometric error {fmt(max(0, tot[0]), sig)}–{fmt(tot[1], sig)}" if tot else ""
+    return f"{fmt(e['mean'], sig)} {unit}{ci}{total}"
 
 
 def carbon_markdown(r: dict) -> str:
@@ -428,7 +558,7 @@ def carbon_markdown(r: dict) -> str:
     total = r["live"]["agb"] or 1
     lines += ["Measured trees only:", "", f"- Above-ground biomass {fmt(m['agb'], 4)} t; below-ground {fmt(m['bgb'], 4)} t; carbon {fmt(m['carbon'], 4)} t C; {fmt(m['co2e'], 4)} t CO₂e",
               f"- Basal area {fmt(r['live']['basalArea'], 4)} m²", "", "### By species", "", "| Species | Trees | Mean DBH (cm) | Wood density | AGB (t) | Share of AGB |", "|---|---|---|---|---|---|",
-              *[f"| {s['species']} | {s['trees']} | {fmt(s['meanDbh'], 3)} | {fmt(s['density'], 3)}{' (default)' if s['densityDefault'] else ''} | {fmt(s['agb'] / 1000, 4)} | {s['agb'] / total * 100:.1f} % |" for s in r["species"]], ""]
+              *[f"| {s['species']} | {s['trees']} | {fmt(s['meanDbh'], 3)} | {fmt(s['density'], 3)}{_DENSITY_FROM.get(s.get('densityFrom', ''), '')} | {fmt(s['agb'] / 1000, 4)} | {s['agb'] / total * 100:.1f} % |" for s in r["species"]], ""]
     if n > 1 and ph:
         lines += ["### By plot", "", "| Plot | Area (m²) | Trees | AGB (t/ha) | Basal area (m²/ha) |", "|---|---|---|---|---|",
                   *[f"| {x['plot']} | {fmt(x['areaM2'])} | {x['trees']} | {'—' if x['agbHa'] is None else fmt(x['agbHa'], 4)} | {'—' if x['baHa'] is None else fmt(x['baHa'], 4)} |" for x in r["plots"]], ""]

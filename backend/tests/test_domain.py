@@ -91,6 +91,47 @@ def test_missing_heights_come_from_a_local_height_diameter_model():
     assert any("fewer than 20 measured heights, too few for a height–diameter model" in w for w in few["warnings"])
 
 
+def test_allometric_error_is_propagated_by_monte_carlo():
+    # One tree: the draws centre on the published equation (0.0673 already holds the log-bias correction) with σ ≈ 0.357 in log units.
+    s = np.array(carbon.allometric_draws([(0, 30.0, 20.0, 0.6, 1)], 1, [0.0], None, draws=20000))[:, 0]
+    det = 0.0673 * (0.6 * 30**2 * 20) ** 0.976 / 1000
+    assert s.mean() == approx(det, rel=0.02) and np.log(s).std() == approx(0.357, abs=0.01)
+    # Many trees: the per-tree residuals average out; the coefficient error (α, β strongly correlated) remains, about 1.4 %.
+    many = np.array(carbon.allometric_draws([(0, 30.0, 20.0, 0.6, 1)] * 1000, 1, [0.0], None, draws=2000))[:, 0]
+    assert many.mean() == approx(1000 * det, rel=0.01) and 0.005 < many.std() / many.mean() < 0.03
+    # Trees on a diameter-only equation are added unchanged; the same seed gives the same draws.
+    fixed = carbon.allometric_draws([(0, 30.0, 20.0, 0.6, 1)], 2, [0.0, 5.0], None, draws=10)
+    assert all(row[1] == 5.0 for row in fixed) and fixed == carbon.allometric_draws([(0, 30.0, 20.0, 0.6, 1)], 2, [0.0, 5.0], None, draws=10)
+    # In the result: a wider interval for AGB, carbon and CO₂e, centred on the estimate.
+    csv = "Plot,Size,Species,DBH,Height\n" + "".join(f"{pl},400,X,{d},{h}\n" for pl in "ABC" for d, h in ((20, 15), (35, 24), (50, 28)))
+    r = carbon.compute_carbon(carbon.parse_inventory(csv.replace("C,400,X,50,28", "C,400,X,60,30"), "t.csv"), carbon.DEFAULT_PARAMS)
+    a = r["perHa"]["agb"]
+    lo, hi = a["ci95Total"]
+    assert lo < a["ci95"][0] and hi > a["ci95"][1] and (lo + hi) / 2 == approx(a["mean"]) and a["allometricSd"] > 0
+    assert r["perHa"]["carbon"]["ci95Total"][1] == approx(hi * (1 + r["perHa"]["rootShoot"]) * 0.47)
+    assert "; with allometric error" in carbon.carbon_markdown(r) and r["measured"]["agbAllometric95"][0] < r["measured"]["agb"] < r["measured"]["agbAllometric95"][1]
+
+
+def test_wood_density_from_a_table_by_species_then_genus():
+    # As in the Global Wood Density Database: a binomial column, a density column and one row per species and region.
+    table = carbon.parse_density_table("Number,Family,Binomial,Wood density (g/cm^3), oven dry mass/fresh volume,Region\n"
+                                       "1,Burseraceae,Protium surinamense,0.6,South America (tropical)\n2,Burseraceae,Protium surinamense,0.8,South America (tropical)\n"
+                                       "3,Burseraceae,Protium aracouchini,0.5,South America (tropical)\n4,Fabaceae,Inga alba,x,South America (tropical)\n", "gwdd.csv")
+    assert table["species"] == {"protium surinamense": approx(0.7), "protium aracouchini": 0.5} and table["genus"] == {"protium": approx(0.6)} and table["skipped"] == 1
+    csv = ("Plot,Size,Species,DBH,Height\nA,1000,Protium surinamense,30,20\nA,1000,Protium decandrum,30,20\nA,1000,Indet indet,30,20\n"
+           "A,1000,Protium aracouchini,30,20\n")
+    r = carbon.compute_carbon(carbon.parse_inventory(csv, "t.csv"), {**carbon.DEFAULT_PARAMS, "densityTable": table, "densities": {"Protium aracouchini": 0.9}})
+    got = {s["species"]: (s["density"], s["densityFrom"]) for s in r["species"]}
+    assert got == {"Protium surinamense": (approx(0.7), "species"), "Protium decandrum": (approx(0.6), "genus"), "Indet indet": (0.57, "default"),
+                   "Protium aracouchini": (0.9, "entered")}
+    agb = lambda rho: 0.0673 * (rho * 30**2 * 20) ** 0.976
+    assert r["live"]["agb"] == approx(agb(0.7) + agb(0.6) + agb(0.57) + agb(0.9))
+    assert any(n.startswith("Wood density from gwdd.csv (2 species): 1 trees matched by species, 1 by genus") for n in r["notes"])
+    assert "| Protium decandrum | 1 | 30 | 0.6 (genus mean) |" in carbon.carbon_markdown(r)
+    with pytest.raises(ValueError, match="species"):
+        carbon.parse_density_table("a,b\n1,2\n", "bad.csv")
+
+
 def test_forest_capture_export():
     inv = carbon.parse_inventory((SAMPLES / "forest_capture_inventory_synthetic.csv").read_text(encoding="utf-8"), "fc.csv")
     assert inv["format"] == "Forest-Capture"
