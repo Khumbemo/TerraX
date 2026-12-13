@@ -70,7 +70,7 @@ with rasterio.open(${JSON.stringify(out)}, 'w', **prof) as d:
   await openTool(page, 'Forest loss');
   await page.click('button:has-text("Try synthetic sample")');
   const lossStat = page.locator('.result-block .stat', { hasText: 'Forest loss' }).first();
-  await expect(lossStat).toContainText('184.05 ha');
+  await expect(lossStat).toContainText('184.15 ha'); // 184.05 ha of UTM grid, as ground area
   await page.click('summary:has-text("Forest at the start")');
   await page.selectOption('#forest-map-kind', 'classes');
   await expect(page.locator('#forest-thr')).toBeDisabled();
@@ -80,7 +80,7 @@ with rasterio.open(${JSON.stringify(out)}, 'w', **prof) as d:
   await expect(page.locator('.report-card')).toContainText('class 10 in the class map');
   const after = Number(/([\d,.]+) ha/.exec(await lossStat.innerText())![1].replace(/,/g, ''));
   expect(after).toBeGreaterThan(0);
-  expect(after).toBeLessThan(184.05);
+  expect(after).toBeLessThan(184.15);
   expect(errors).toEqual([]);
 });
 

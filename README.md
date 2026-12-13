@@ -420,7 +420,7 @@ A key that fails or is over its limit is skipped, and the answer says which key 
 | `cd frontend && npm run lint && npm test` | Type-check and unit tests for maps, projects, units, theme, vector export and the live-layer popups |
 | `cd frontend && npm run test:e2e` | Playwright on desktop and mobile against the real API (it starts uvicorn and `vite preview`); set `TERRAX_URL=http://localhost:8080` to test the Docker stack instead |
 | `Rscript clients/R/terrax/tests/run_tests.R` and `julia --project=clients/julia/TerraX -e 'using Pkg; Pkg.test()'` | The R and Julia clients on the samples. They check the web app's answers and that TerraX's error messages arrive as R and Julia errors. In R, `terra` also reads the class map. |
-| `QT_QPA_PLATFORM=offscreen /usr/bin/python3 -m unittest discover -s qgis-plugin/tests` | The QGIS plugin in a real, headless QGIS: every algorithm registers. The main ones run on the samples and give the web app's answers (184.05 ha of loss, 25 tree tops, 54 ha of disturbance). They also load labelled class maps, and TerraX's error messages reach QGIS. |
+| `QT_QPA_PLATFORM=offscreen /usr/bin/python3 -m unittest discover -s qgis-plugin/tests` | The QGIS plugin in a real, headless QGIS: every algorithm registers. The main ones run on the samples and give the web app's answers (184.15 ha of loss, 25 tree tops, 54.03 ha of disturbance). They also load labelled class maps, and TerraX's error messages reach QGIS. |
 
 CI (`.github/workflows/ci.yml`) runs all five (the QGIS plugin on QGIS 3.34 LTR, R 4.3 and Julia 1.10), then builds and starts the Docker Compose stack and the one-container image.
 

@@ -7,6 +7,8 @@ import math
 import numpy as np
 import pytest
 
+from tests.areas import REL, ground
+from tests.conftest import SAMPLES
 from tests.test_tools import run, sample
 
 E0, N0 = 603000.0, 2846000.0  # the forest samples' grid: EPSG:32646, 30 m, 240 × 200 cells
@@ -55,8 +57,9 @@ def test_forest_loss_emissions_from_a_biomass_value(client):
     a, b = sample(client, "forest_ndvi_2016_synthetic.tif"), sample(client, "forest_ndvi_2024_synthetic.tif")
     res = run(client, "forest", {"a": a, "b": b}, {"mode": "ndvi", "emissions": {"agb": 250, "agbCi": 50, "zone": "trop-moist"}})
     e = res["emissions"]
-    assert e["areaHa"] == res["result"]["loss"]["ha"] == pytest.approx(184.05) and e["areaSource"] == "map"
-    assert e["co2"] == pytest.approx(184.05 * 250 * 1.24 * 0.47 * 44 / 12)
+    loss = ground(184.05, SAMPLES / "forest_ndvi_2016_synthetic.tif")
+    assert e["areaHa"] == res["result"]["loss"]["ha"] == pytest.approx(loss, rel=REL) and e["areaSource"] == "map"
+    assert e["co2"] == pytest.approx(loss * 250 * 1.24 * 0.47 * 44 / 12, rel=REL)
     assert e["co2Low"] == pytest.approx(e["co2"] * 0.8, rel=0.02) and e["co2High"] == pytest.approx(e["co2"] * 1.2, rel=0.02)
     assert "## CO₂ emissions from forest loss" in res["markdown"] and "map's own count of loss pixels" in res["markdown"]
     # Burn severity is not forest loss: fire emissions need combustion factors.

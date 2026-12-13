@@ -287,8 +287,8 @@ for k, path in enumerate(sys.argv[1:]):
   await expect(page.locator('.tool-title, h2', { hasText: 'Forest loss' }).first()).toBeVisible();
   await expect(page.locator('#forest-a').locator('..')).toContainText(names[0]);
   await page.click('button.btn-primary:has-text("Estimate forest loss")');
-  // 400 px of 10 m: 4 ha lost (NDVI 0.79 → 0.2).
-  await expect(page.locator('.result-block .stat', { hasText: 'Forest loss' }).first()).toContainText('4 ha');
+  // 400 px of 10 m: 4 ha of UTM grid lost (NDVI 0.79 → 0.2), 4.002 ha of ground there.
+  await expect(page.locator('.result-block .stat', { hasText: 'Forest loss' }).first()).toContainText('4.002 ha');
   await expect(page.locator('.report-card')).toContainText('NDVI from band 4 (NIR) and band 3 (red)');
   expect(errors).toEqual([]);
 });

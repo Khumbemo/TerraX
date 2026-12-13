@@ -3,6 +3,9 @@
 
 import pytest
 
+from tests.areas import REL, ground
+from tests.conftest import SAMPLES
+
 
 def sample(client, name):
     r = client.post("/api/samples", json={"name": name})
@@ -238,10 +241,10 @@ def test_landcover_random_forest_sample_and_accuracy(client):
     up = client.post("/api/files", files={"file": ("labelled.csv", buf.getvalue().encode(), "text/csv")}).json()
     a = client.post(f"/api/landcover/{job_id}/accuracy", json={"file": up["id"]}).json()
     assert a["samples"] == 149 and a["unlabelled"] == 1 and a["overallAccuracy"] > 0.9
-    total_ha = 240 * 200 * 0.09
-    assert sum(c["area"] for c in a["classes"]) == pytest.approx(total_ha, rel=1e-9)
+    total_ha = ground(240 * 200 * 0.09, SAMPLES / "satellite_4band_synthetic.tif")
+    assert sum(c["area"] for c in a["classes"]) == pytest.approx(total_ha, rel=REL)
     water = next(c for c in a["classes"] if c["label"] == "Water")
-    true_water = sum(truth(r, c) == "Water" for r in range(200) for c in range(240)) * 0.09
+    true_water = ground(sum(truth(r, c) == "Water" for r in range(200) for c in range(240)) * 0.09, SAMPLES / "satellite_4band_synthetic.tif")
     assert abs(water["area"] - true_water) <= water["areaCi"] * 1.5
     assert "## Accuracy and area (stratified sample)" in a["markdown"]
     # Labels outside the legend are refused with the allowed names.
@@ -386,7 +389,7 @@ def test_forest_loss_area_estimate_from_a_stratified_sample(client, tmp_path):
     jid = res["map"]["image"]["url"].split("/")[3]
     s = client.post(f"/api/jobs/{jid}/validation/sample", json={"total": 200, "minPerClass": 30}).json()
     alloc = {x["label"]: x for x in s["allocation"]}
-    assert s["unit"] == "ha" and alloc["Forest loss"]["mapped"] == pytest.approx(184.05) and alloc["Forest loss"]["n"] >= 30
+    assert s["unit"] == "ha" and alloc["Forest loss"]["mapped"] == pytest.approx(ground(184.05, SAMPLES / "forest_ndvi_2016_synthetic.tif"), rel=REL) and alloc["Forest loss"]["n"] >= 30
     rows = list(csv.DictReader(io.StringIO(client.get(s["downloads"][-1]["url"]).text)))
     assert len(rows) == s["points"] and {r["map_class"] for r in rows} <= set(alloc)
     # Reference = map, except 3 of the stable-forest points turn out to be loss (omission errors).

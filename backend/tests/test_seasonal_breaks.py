@@ -3,11 +3,17 @@
 import numpy as np
 import pytest
 
+from tests.areas import ground_at
 from tests.test_tools import run, run_err
 
 # Monthly NDVI with an annual cycle (amplitude 0.15, peak in August), noise σ 0.02 and 30 % of dates clouded.
 T = 2017 + np.arange(72) / 12 + 1 / 24
 SEASON = 0.6 + 0.15 * np.cos(2 * np.pi * (T - 0.6))
+
+
+def G(grid_ha: float) -> float:
+    """Ground hectares of `grid_ha` hectares of this file's UTM grid (tests/areas.py)."""
+    return ground_at(grid_ha, 32646, 600000, 2850000)
 
 
 def _pixels(y: np.ndarray, n: int = 300, seed: int = 0) -> np.ndarray:
@@ -87,7 +93,7 @@ def test_the_series_tool_maps_repeated_disturbances_and_recovery(client, tmp_pat
     again = sum(x["ha"] for x in b["allByDate"] if "2021-01-15" <= x["date"] <= "2021-04-15")
     assert again == pytest.approx(4, abs=0.1)
     md = res["markdown"]
-    assert "CCDC" in md and "Disturbed more than once: 4 ha" in md and "All disturbances, by date" in md
+    assert "CCDC" in md and f"Disturbed more than once: {G(4):.4g} ha" in md and "All disturbances, by date" in md
 
     def tif(name):
         p = tmp_path / name

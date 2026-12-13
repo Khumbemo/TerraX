@@ -16,6 +16,7 @@ from terrax.processing.indices import INDICES
 from terrax.processing.metrics import build_classification, detect_metric
 from terrax.processing.rio import Raster, ground_geometry, qa_masked, sin_authalic
 from terrax.processing.zonal import boundary_mask, clip_to_boundary
+from tests.areas import REL, ground
 
 from .conftest import SAMPLES
 
@@ -188,7 +189,7 @@ def test_ndvi_change_known_clearing(tmp_path):
     after[39, 40:50] = 0.7  # … that regrow
     rb, ra = tif(tmp_path, "b.tif", [before]), tif(tmp_path, "a.tif", [after])
     r = forest.analyze_ndvi_change(rb, {}, ra, {}, 0.5, -0.2)
-    assert r["loss"]["pixels"] == 100 and r["loss"]["ha"] == approx(100 * 900 / 10000)
+    assert r["loss"]["pixels"] == 100 and r["loss"]["ha"] == approx(ground(100 * 900 / 10000, rb), rel=REL)
     assert r["forestBefore"]["pixels"] == w * h - 1 - 10 and r["gain"]["pixels"] == 10 and r["validPixels"] == w * h - 1
     with pytest.raises(ValueError, match="different grids"):
         forest.analyze_ndvi_change(rb, {}, tif(tmp_path, "c.tif", [np.zeros((10, 10))]), {}, 0.5, -0.2)
@@ -202,12 +203,13 @@ def test_ndvi_change_reports_how_much_of_the_area_had_data(tmp_path):
     after[:, :5] = np.nan  # … 200 of them already empty on the earlier image
     r = forest.analyze_ndvi_change(tif(tmp_path, "b.tif", [before]), {}, tif(tmp_path, "a.tif", [after]), {}, 0.5, -0.2)
     c = r["coverage"]
-    assert c["area"]["pixels"] == w * h and c["area"]["ha"] == approx(w * h * 0.09)
+    assert c["area"]["pixels"] == w * h and c["area"]["ha"] == approx(ground(w * h * 0.09, tmp_path / "b.tif"), rel=REL)
     assert (c["before"]["pixels"], c["after"]["pixels"], c["both"]["pixels"]) == (1600, 1400, 1200)
     assert c["share"] == {"before": 0.8, "after": 0.7, "both": 0.6} and c["both"]["pixels"] == r["validPixels"]
     assert r["notes"][0] == c["warning"] and c["warning"].startswith("Only 60.0 % of the image had data on both dates (earlier image 80.0 %, later image 70.0 %)")
     md = forest.forest_markdown(r, ["a", "b"])
-    assert "| With data on both dates | 60.0 %: 108 ha (1.08 km²) |" in md and "| With data on the earlier / later image | 80.0 % / 70.0 % |" in md
+    # 1,200 cells of 30 m = 108 ha of grid, 108.06 ha of ground at this place (tests/areas.py: ground(108, raster) = 108.058).
+    assert "| With data on both dates | 60.0 %: 108.06 ha (1.081 km²) |" in md and "| With data on the earlier / later image | 80.0 % / 70.0 % |" in md
     clear = forest.analyze_ndvi_change(tif(tmp_path, "c.tif", [np.full((h, w), 0.8)]), {}, tif(tmp_path, "d.tif", [np.full((h, w), 0.8)]), {}, 0.5, -0.2)
     assert "warning" not in clear["coverage"] and clear["notes"][0].startswith("100.0 % of the image had data on both dates")
 
@@ -218,7 +220,7 @@ def test_ndvi_change_warns_when_loss_depends_on_the_forest_threshold(tmp_path):
     after[10:, :] = 0.25  # … that dries out (ΔNDVI −0.3)
     r = forest.analyze_ndvi_change(tif(tmp_path, "b.tif", [before]), {}, tif(tmp_path, "a.tif", [after]), {}, 0.5, -0.2)
     s = r["sensitivity"]
-    assert [(row["forestThreshold"], row["pixels"]) for row in s["rows"]] == [(0.4, 200), (0.5, 200), (0.6, 0)] and s["rows"][1]["ha"] == approx(200 * 0.09)
+    assert [(row["forestThreshold"], row["pixels"]) for row in s["rows"]] == [(0.4, 200), (0.5, 200), (0.6, 0)] and s["rows"][1]["ha"] == approx(ground(200 * 0.09, tmp_path / "b.tif"), rel=REL)
     assert s["swing"] == 1.0 and r["notes"][0] == s["warning"]
     assert s["warning"].startswith("The loss depends strongly on the forest threshold: moving it by 0.1 changes the loss by up to 100 % (forest NDVI ≥ 0.4: 18.0 ha;")
     real = before.copy()
@@ -238,7 +240,7 @@ def test_hansen_loss_by_year(tmp_path):
     flat_tc[50:60] = 10  # below 30 % canopy: excluded
     r = forest.analyze_hansen(tif(tmp_path, "ly.tif", [ly]), tif(tmp_path, "tc.tif", [tc]), 30)
     assert [(y["year"], y["area"]["pixels"]) for y in r["byYear"]] == [(2005, 30), (2019, 20)]
-    assert r["baseline"]["pixels"] == 200 - 10 and r["totalLoss"]["ha"] == approx(50 * 0.09)
+    assert r["baseline"]["pixels"] == 200 - 10 and r["totalLoss"]["ha"] == approx(ground(50 * 0.09, tmp_path / "ly.tif"), rel=REL)
     with pytest.raises(ValueError, match="lossyear"):
         forest.analyze_hansen(tif(tmp_path, "bad.tif", [np.full((4, 4), 0.5)]), None, 30)
 
@@ -318,7 +320,7 @@ def test_dnbr_classes_follow_usgs_ranges(tmp_path):
     d = np.array([[-0.3, -0.2, 0, 0.2, 0.3, 0.5, 0.8]])  # one pixel per class
     r = forest.analyze_burn(tif(tmp_path, "pre.tif", [np.full((1, 7), 0.6)]), {}, tif(tmp_path, "post.tif", [0.6 - d]), {})
     assert r["classes"].ravel().tolist() == [1, 2, 3, 4, 5, 6, 7]
-    assert r["burned"]["pixels"] == 4 and r["burned"]["ha"] == approx(4 * 0.09) and r["meanDnbr"] == approx(d.mean(), abs=1e-6)
+    assert r["burned"]["pixels"] == 4 and r["burned"]["ha"] == approx(ground(4 * 0.09, tmp_path / "pre.tif"), rel=REL) and r["meanDnbr"] == approx(d.mean(), abs=1e-6)
 
 
 def test_dnbr_reports_how_much_of_the_area_had_data(tmp_path):
@@ -340,7 +342,7 @@ def test_patch_table_and_change_histogram(tmp_path):
     assert h["edges"][0] == -1.0 and h["edges"][-1] == 1.0 and len(h["counts"]) == 40 and sum(h["counts"]) == 400  # every starting-forest pixel
     assert h["counts"][7] == 64 and h["counts"][9] == 2 and h["counts"][20] == 334  # [−0.65, −0.6), [−0.55, −0.5), [0, 0.05)
     table = forest.patch_table(r, rb)
-    assert [(row["patch"], row["ha"]) for row in table] == [(1, approx(64 * 0.09)), (2, approx(2 * 0.09))]
+    assert [(row["patch"], row["ha"]) for row in table] == [(1, approx(ground(64 * 0.09, rb), rel=REL)), (2, approx(ground(2 * 0.09, rb), rel=REL))]
     assert table[0]["meanDelta"] == approx(-0.625, abs=1e-6) and table[1]["meanDelta"] == approx(-0.525, abs=1e-6)
     lon, lat = UTM46.transform(603000 + 6 * 30, 2846000 - 6 * 30)  # the block's centre: 6 pixels in from the corner
     assert table[0]["lon"] == approx(lon, abs=1e-6) and table[0]["lat"] == approx(lat, abs=1e-6)
@@ -351,10 +353,10 @@ def test_patch_table_and_change_histogram(tmp_path):
     ly[2:10, 2:10] = 5
     ly[2:5, 2:10] = 19  # 24 of the block's 64 cells lost in 2019: 2005 is still the main year
     hr = forest.analyze_hansen(tif(tmp_path, "ly.tif", [ly]), None, 30)
-    assert [(row["mainYear"], row["ha"]) for row in forest.patch_table(hr, rb)] == [(2005, approx(64 * 0.09))]
+    assert [(row["mainYear"], row["ha"]) for row in forest.patch_table(hr, rb)] == [(2005, approx(ground(64 * 0.09, rb), rel=REL))]
     br = forest.analyze_burn(tif(tmp_path, "pre.tif", [np.full((20, 20), 0.6)]), {}, tif(tmp_path, "post.tif", [np.where(before > 0, 0.6, 0) - np.pad(np.full((4, 4), 0.5), ((1, 15), (1, 15)))]), {})
     assert br["histogram"]["what"] == "dNBR" and br["histogram"]["counts"][30] == 16  # dNBR 0.5 is in [0.5, 0.55)
-    assert [(row["ha"], row["meanDnbr"]) for row in forest.patch_table(br, rb)] == [(approx(16 * 0.09), approx(0.5, abs=1e-6))]
+    assert [(row["ha"], row["meanDnbr"]) for row in forest.patch_table(br, rb)] == [(approx(ground(16 * 0.09, rb), rel=REL), approx(0.5, abs=1e-6))]
 
 
 def test_minimum_mapping_unit_and_loss_polygons(tmp_path):
@@ -363,7 +365,7 @@ def test_minimum_mapping_unit_and_loss_polygons(tmp_path):
     after[15, 15] = after[16, 16] = 0.2  # diagonal neighbours: one 0.18 ha patch
     rb, ra = tif(tmp_path, "b.tif", [before]), tif(tmp_path, "a.tif", [after])
     full = forest.analyze_ndvi_change(rb, {}, ra, {}, 0.5, -0.2)
-    assert full["loss"]["pixels"] == 66 and full["patches"]["count"] == 2 and full["patches"]["largest"]["ha"] == approx(5.76)
+    assert full["loss"]["pixels"] == 66 and full["patches"]["count"] == 2 and full["patches"]["largest"]["ha"] == approx(ground(5.76, rb), rel=REL)
     mmu = forest.analyze_ndvi_change(rb, {}, ra, {}, 0.5, -0.2, None, 0.5)
     assert mmu["loss"]["pixels"] == 64 and mmu["patches"]["removedPatches"] == 1 and mmu["forestBefore"]["pixels"] == 400
     assert any("Minimum mapping unit 0.5 ha" in n for n in mmu["notes"])
@@ -373,7 +375,7 @@ def test_minimum_mapping_unit_and_loss_polygons(tmp_path):
     hr = forest.analyze_hansen(tif(tmp_path, "ly.tif", [ly]), None, 30, None, 0.5)
     assert [(y["year"], y["area"]["pixels"]) for y in hr["byYear"]] == [(2005, 64)]
     polys = forest.loss_polygons(full, rb)["fc"]["features"]
-    assert len(polys) == 2 and sum(f["properties"]["area_ha"] for f in polys) == approx(66 * 0.09, abs=1e-3)
+    assert len(polys) == 2 and sum(f["properties"]["area_ha"] for f in polys) == approx(ground(66 * 0.09, rb), abs=1e-3)
     ring = polys[0]["geometry"]["coordinates"][0][0]
     lon, lat = ring[0]
     assert 94 < lon < 94.2 and 25.6 < lat < 25.8
@@ -413,6 +415,6 @@ def test_multi_date_series_declines(tmp_path):
 def test_land_cover_on_synthetic_scene():
     res = landcover.classify_land_cover(Raster(SAMPLES / "satellite_4band_synthetic.tif"), [0, 1, 2, 3], 4, {"blue": 0, "green": 1, "red": 2, "nir": 3})
     st = res["stats"]
-    assert len(st) == 4 and sum(c["share"] for c in st) == approx(1) and sum(c["ha"] for c in st) == approx(240 * 200 * 0.09)
+    assert len(st) == 4 and sum(c["share"] for c in st) == approx(1) and sum(c["ha"] for c in st) == approx(ground(240 * 200 * 0.09, SAMPLES / "satellite_4band_synthetic.tif"), rel=REL)
     assert st[0]["ndvi"] < 0 and st[0]["suggestion"] == "Water" and st[3]["ndvi"] > 0.5  # sorted by NDVI: the river first
     assert int((res["classes"] == 0).sum()) == 0
