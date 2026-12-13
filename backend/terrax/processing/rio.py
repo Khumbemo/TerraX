@@ -279,9 +279,11 @@ def ground_geometry(meta: Meta, width: int, height: int) -> Ground | None:
     """Ground geometry, or None when the CRS has no known ground units.
 
     Geographic cells use exact WGS84 ellipsoid areas (via authalic latitude);
-    Web Mercator cells are corrected by cos²(latitude); UTM cells use the
-    projected size (scale error < 0.1 % within a zone); any other projected
-    CRS is measured geodesically row by row.
+    Web Mercator cells are corrected by cos²(latitude); UTM cells keep their grid
+    spacing (scale 0.9996–1.001, so distances and slopes are within 0.1 %) but take
+    their areas from the ellipsoid, since areas go with the scale's square and grid
+    areas would be up to about 0.2 % off near a zone's edge; any other projected CRS
+    is measured geodesically row by row.
     """
     if not meta.bbox or not meta.pixel_size:
         return None
@@ -303,9 +305,14 @@ def ground_geometry(meta: Meta, width: int, height: int) -> Ground | None:
         lat = 2 * np.arctan(np.exp(y / 6378137)) - math.pi / 2
         c = np.cos(lat)
         return Ground(cw * ch * c**2, cw * c, ch * c, "Web Mercator pixel sizes were corrected for latitude (× cos φ per side).")
-    if is_utm(meta.epsg):
-        return Ground(np.full(height, cw * ch), np.full(height, cw), np.full(height, ch),
-                      f"Pixel sizes are in metres (EPSG:{meta.epsg}); UTM scale error is below 0.1 % within a zone.")
+    if is_utm(meta.epsg) and meta.crs_wkt:
+        g = _geodesic_ground(meta, width, height, cw, ch)
+        if g is not None:
+            spread = float(g.cell_area.max() / g.cell_area.min() - 1) if g.cell_area.min() > 0 else 0.0
+            mean_k2 = float(cw * ch * height / g.cell_area.sum())
+            return Ground(g.cell_area, np.full(height, cw), np.full(height, ch),
+                          f"Cell areas are WGS84 ellipsoid areas from the UTM grid (EPSG:{meta.epsg}), {(1 / mean_k2 - 1) * 100:+.3f} % against grid areas here "
+                          f"(the grid's scale varies across a zone); they vary by {spread * 100:.2g} % across the raster. Distances use the grid spacing (within 0.1 %).")
     if meta.crs_wkt:
         return _geodesic_ground(meta, width, height, cw, ch)
     return None

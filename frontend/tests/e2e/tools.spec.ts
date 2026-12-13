@@ -47,9 +47,9 @@ test('forest loss: CO₂ emissions from a biomass value', async ({ page }) => {
   await page.fill('#emissions-agb-ci', '50');
   await page.selectOption('#emissions-zone', 'trop-moist');
   await page.click('button:has-text("Try synthetic sample")');
-  // 184.05 ha × 250 t/ha × (1 + 0.24) × 0.47 × 44/12 = 98,325.6 t CO₂, ± about 20 % from the biomass.
+  // 184.15 ha (184.05 ha of UTM grid on the ground) × 250 t/ha × (1 + 0.24) × 0.47 × 44/12 = 98,376.7 t CO₂, ± about 20 % from the biomass.
   const panel = page.locator('#forest-emissions');
-  await expect(panel.locator('.stat', { hasText: 'CO₂ emitted' })).toContainText('98,325.6 t');
+  await expect(panel.locator('.stat', { hasText: 'CO₂ emitted' })).toContainText('98,376.7 t');
   await expect(panel.locator('.stat', { hasText: '95 % interval' })).toContainText('–');
   await expect(panel).toContainText('root-to-shoot 0.240');
   await expect(page.locator('.report-card')).toContainText('CO₂ emissions from forest loss');

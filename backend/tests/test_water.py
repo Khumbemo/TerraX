@@ -1,11 +1,19 @@
 """Surface water and floods (processing/water.py, tools/water.py): thresholds, optical and radar, one date and two."""
 
+import re
+
 import numpy as np
 import pytest
 
+from tests.areas import REL, ground_at
 from tests.test_tools import run, run_err
 
 E0, N0 = 600000, 2850000
+
+
+def G(grid_ha: float) -> float:
+    """Ground hectares of `grid_ha` hectares of this file's UTM grid (tests/areas.py)."""
+    return ground_at(grid_ha, 32646, E0, N0)
 
 
 def _tif(tmp_path, client, name, bands, res, nodata=np.nan):
@@ -64,7 +72,7 @@ def test_optical_flood_from_two_dates_with_a_cloud_mask(client, tmp_path, monkey
     assert r["index"] == "MNDWI" and r["threshold"] == pytest.approx(0.14, abs=0.01) and any("by Otsu's method" in n for n in r["notes"])
     by = {c["label"]: c for c in r["summary"]["classes"]}
     # 90 clear rows × 10 river columns × 0.09 ha, and 90 × 20 newly flooded columns.
-    assert by["Water both dates"]["ha"] == pytest.approx(81, rel=1e-6) and by["New water (flood)"]["ha"] == pytest.approx(162, rel=1e-6)
+    assert by["Water both dates"]["ha"] == pytest.approx(G(81), rel=REL) and by["New water (flood)"]["ha"] == pytest.approx(G(162), rel=REL)
     assert by["Water gone"]["pixels"] == 0 and r["summary"]["observedPixels"] == 9000
     assert any("removed 10.0 % of pixels" in n for n in r["notes"])
     poly = next(d for d in res["downloads"] if d["filename"].endswith("_new_water.geojson"))
@@ -73,7 +81,7 @@ def test_optical_flood_from_two_dates_with_a_cloud_mask(client, tmp_path, monkey
     # 90 × 20 cells are new; it touches the cloud and the image edge, so its full extent is unknown.
     river = res["result"]["bodies"]
     assert river["count"] == 1 and river["truncated"] == 1
-    assert river["top"][0]["area_ha"] == pytest.approx(243) and river["top"][0]["new_water_ha"] == pytest.approx(162)
+    assert river["top"][0]["area_ha"] == pytest.approx(G(243), rel=REL) and river["top"][0]["new_water_ha"] == pytest.approx(G(162), rel=REL)
     assert "New water (flood)" in res["markdown"] and "Xu 2006" in res["markdown"]
     # Read on a coarser grid (2 × 2 original pixels a cell), the report says so; the river's edges fall on cell edges, so
     # the areas are unchanged.
@@ -84,7 +92,7 @@ def test_optical_flood_from_two_dates_with_a_cloud_mask(client, tmp_path, monkey
     assert {c["label"]: c["ha"] for c in coarse["summary"]["classes"]} == pytest.approx({c["label"]: c["ha"] for c in r["summary"]["classes"]})
     # One date: water only; NDWI when no SWIR band is named.
     one = run(client, "water", {"a": a}, {"mode": "optical", "bands": {"green": 1, "nir": 3}})["result"]
-    assert one["index"] == "NDWI" and next(c for c in one["summary"]["classes"] if c["label"] == "Water")["ha"] == pytest.approx(90, rel=1e-6)
+    assert one["index"] == "NDWI" and next(c for c in one["summary"]["classes"] if c["label"] == "Water")["ha"] == pytest.approx(G(90), rel=REL)
 
 
 def test_radar_flood_excludes_permanently_dark_ground(client, tmp_path):
@@ -147,15 +155,16 @@ def test_hand_removes_water_on_hillsides(client, tmp_path):
     img = _tif(tmp_path, client, "valley.tif", [b["green"], b["nir"], b["swir1"]], 30)
     params = {"mode": "optical", "bands": {"green": 0, "nir": 1, "swir1": 2}, "threshold": 0}
     plain = run(client, "water", {"a": img}, params)["result"]
-    assert plain["summary"]["classes"][1]["ha"] == pytest.approx(45 + 5.4, rel=1e-6) and plain["hand"] is None
+    assert plain["summary"]["classes"][1]["ha"] == pytest.approx(G(45 + 5.4), rel=REL) and plain["hand"] is None
     for res, size in ((30, 100), (60, 50)):
         dem = _tif(tmp_path, client, f"dem{res}.tif", [_valley(res, size, size)], res)
         r = run(client, "water", {"a": img, "dem": dem}, {**params, "streamKm2": 0.1})["result"]
-        assert r["summary"]["classes"][1]["ha"] == pytest.approx(45, rel=1e-6), res
-        assert r["hand"]["ha"] == pytest.approx(5.4, rel=1e-6) and r["hand"]["handMax"] == 15
-        assert any("above its nearest channel was removed (5.4 ha)" in n for n in r["notes"]) and any("HAND" in n and "known for 100 %" in n for n in r["notes"])
+        assert r["summary"]["classes"][1]["ha"] == pytest.approx(G(45), rel=REL), res
+        assert r["hand"]["ha"] == pytest.approx(G(5.4), rel=REL) and r["hand"]["handMax"] == 15
+        removed = [float(m.group(1)) for n in r["notes"] if (m := re.search(r"above its nearest channel was removed \(([\d.]+) ha\)", n))]
+        assert removed == [pytest.approx(G(5.4), rel=1e-3)] and any("HAND" in n and "known for 100 %" in n for n in r["notes"])  # 4 significant figures
     # A higher limit keeps the patch.
-    assert run(client, "water", {"a": img, "dem": dem}, {**params, "streamKm2": 0.1, "handMax": 200})["result"]["summary"]["classes"][1]["ha"] == pytest.approx(50.4, rel=1e-6)
+    assert run(client, "water", {"a": img, "dem": dem}, {**params, "streamKm2": 0.1, "handMax": 200})["result"]["summary"]["classes"][1]["ha"] == pytest.approx(G(50.4), rel=REL)
 
 
 def test_water_body_inventory_known_shapes():
@@ -220,10 +229,10 @@ def test_water_bodies_and_quality_from_one_image(client, tmp_path):
     res = run(client, "water", {"a": img}, params)
     r = res["result"]
     bodies = r["bodies"]
-    assert bodies["count"] == 2 and bodies["ha"] == pytest.approx(54) and bodies["truncated"] == 0
+    assert bodies["count"] == 2 and bodies["ha"] == pytest.approx(G(54), rel=REL) and bodies["truncated"] == 0
     a, b = bodies["top"]
-    assert a["area_ha"] == pytest.approx(36) and a["perimeter_m"] == pytest.approx(2400)
-    assert b["area_ha"] == pytest.approx(18) and b["perimeter_m"] == pytest.approx(1800)
+    assert a["area_ha"] == pytest.approx(G(36), rel=REL) and a["perimeter_m"] == pytest.approx(2400)
+    assert b["area_ha"] == pytest.approx(G(18), rel=REL) and b["perimeter_m"] == pytest.approx(1800)
     assert a["ndti"] == pytest.approx(-1 / 3, abs=1e-4) and a["ndci"] == pytest.approx(-0.2, abs=1e-4)
     assert b["ndti"] == pytest.approx(1 / 9, abs=1e-4) and b["ndci"] == pytest.approx(1 / 11, abs=1e-4)  # the mixed shore is left out
     assert {s["label"]: s["count"] for s in bodies["sizes"]} == {"under 1 ha": 0, "1–10 ha": 0, "10–100 ha": 2, "100 ha or more": 0}
@@ -238,7 +247,7 @@ def test_water_bodies_and_quality_from_one_image(client, tmp_path):
     text = client.get(csv_dl["url"]).text.splitlines()
     assert text[0] == "id,area_ha,perimeter_m,shore_dev,lon,lat,size_class,truncated,ndti,ndci" and len(text) == 3
     gj = client.get(next(d for d in res["downloads"] if d["filename"] == "lakes_water_bodies.geojson")["url"]).json()
-    assert [f["properties"]["id"] for f in gj["features"]] == [1, 2] and gj["features"][0]["properties"]["area_ha"] == pytest.approx(36)
+    assert [f["properties"]["id"] for f in gj["features"]] == [1, 2] and gj["features"][0]["properties"]["area_ha"] == pytest.approx(G(36), rel=REL)
     # Without a red-edge band only NDTI; without red, no quality at all.
     no_re = run(client, "water", {"a": img}, {**params, "bands": {"green": 1, "red": 2, "swir1": 4}})["result"]
     assert no_re["quality"]["ndti"] and "ndci" not in no_re["quality"] and any("needs a red-edge band" in n for n in no_re["notes"])
@@ -271,13 +280,13 @@ def test_water_over_time(client, tmp_path):
     r = res["result"]
     assert r["series"] and -0.3 < r["threshold"] < 0.3 and r["minObs"] == 3
     by = {c["id"]: c["ha"] for c in r["classes"]}
-    assert by[3] == pytest.approx(45) and by[2] == pytest.approx(45) and by[1] == pytest.approx(135)
+    assert by[3] == pytest.approx(G(45), rel=REL) and by[2] == pytest.approx(G(45), rel=REL) and by[1] == pytest.approx(G(135), rel=REL)
     d = r["dates"]
     assert [x["date"] for x in d] == ["2024-01-15", "2024-03-01", "2024-05-01", "2024-07-15", "2024-09-01"]
-    assert d[2]["observedPct"] == pytest.approx(50) and d[2]["waterHa"] == pytest.approx(22.5) and d[2]["waterSharePct"] == pytest.approx(20)
-    assert d[3]["waterHa"] == pytest.approx(90) and d[0]["waterSharePct"] == pytest.approx(20)
+    assert d[2]["observedPct"] == pytest.approx(50) and d[2]["waterHa"] == pytest.approx(G(22.5), rel=REL) and d[2]["waterSharePct"] == pytest.approx(20)
+    assert d[3]["waterHa"] == pytest.approx(G(90), rel=REL) and d[0]["waterSharePct"] == pytest.approx(20)
     body = r["bodies"]["top"][0]
-    assert r["bodies"]["count"] == 1 and body["area_ha"] == pytest.approx(90) and body["almost_always_ha"] == pytest.approx(45)
+    assert r["bodies"]["count"] == 1 and body["area_ha"] == pytest.approx(G(90), rel=REL) and body["almost_always_ha"] == pytest.approx(G(45), rel=REL)
     assert body["mean_occurrence_pct"] == pytest.approx((100 * 500 + 50 * 250 + 40 * 250) / 1000, abs=0.05) and body["truncated"]
     import io
 
@@ -288,13 +297,13 @@ def test_water_over_time(client, tmp_path):
         occ = ds.read(1)
     assert occ[0, 0] == 100 and occ[0, 15] == pytest.approx(50) and occ[40, 15] == pytest.approx(40) and occ[40, 40] == 0
     csv_text = client.get(next(x for x in res["downloads"] if x["filename"].endswith("_water_by_date.csv"))["url"]).text
-    assert csv_text.splitlines()[3].startswith("2024-05-01,lake_2024-05-01.tif,50.0,250,22.5,20.0")
+    assert csv_text.splitlines()[3].startswith(f"2024-05-01,lake_2024-05-01.tif,50.0,250,{round(G(22.5), 4)},20.0")
     assert sum("one band, read as a water index" in n for n in r["notes"]) == 1 and any(n.startswith("All 5 images have one band") for n in r["notes"])
     assert "| 2024-05-01 | lake_2024-05-01.tif | 50.0 % |" in res["markdown"]
     assert "Pekel et al. 2016" in res["markdown"] and "### Water on each date" in res["markdown"]
     # Requiring 5 valid observations leaves the cloudy rows out.
     strict = run(client, "water", {"images": ids}, {"mode": "optical", "minObs": 5})["result"]
-    assert {c["id"]: c["ha"] for c in strict["classes"]}[1] == pytest.approx(135 / 2)
+    assert {c["id"]: c["ha"] for c in strict["classes"]}[1] == pytest.approx(G(135 / 2), rel=REL)
     # Refusals: too few images, an undated file, two images of one date, another grid.
     assert "between 3 and" in run_err(client, "water", {"images": ids[:2]}, {"mode": "optical"})
     undated = _index(tmp_path, client, "lake.tif", none)

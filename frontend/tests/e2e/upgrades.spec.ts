@@ -143,12 +143,12 @@ test('series: per-pixel disturbance dates for a clearing front', async ({ page }
   const errors = await start(page);
   await openTool(page, 'Satellite imagery');
   // The synthetic series clears 4 columns × 50 rows (200 px of 30 m) a year from the east edge. With two clear dates
-  // needed on each side of a drop, the 2021, 2022 and 2023 fronts can be dated: 18 ha each.
+  // needed on each side of a drop, the 2021, 2022 and 2023 fronts can be dated: 18 ha of grid each (54.03 ha of ground in all).
   await page.check('#stack-breaks');
   await page.click('button:has-text("Try synthetic 6-date series")');
   await expect(page.locator('#stack-breaks-table tbody tr')).toHaveCount(3);
   await expect(page.locator('#stack-breaks-table')).toContainText('2021-03-09');
-  await expect(page.locator('#stack-breaks-total')).toContainText('54 ha');
+  await expect(page.locator('#stack-breaks-total')).toContainText('54.03 ha');
   await expect(page.locator('.report-card')).toContainText('Disturbances (per pixel)');
   expect(errors).toEqual([]);
 });
@@ -179,7 +179,7 @@ for m in range(36):
   await page.selectOption('#stack-break-model', 'seasonal');
   await expect(page.locator('#stack-consecutive')).toHaveValue('3');
   await page.setInputFiles('#stack-files', out);
-  await expect(page.locator('#stack-breaks-total')).toContainText('18 ha');
+  await expect(page.locator('#stack-breaks-total')).toContainText('18.01 ha'); // 18 ha of UTM grid, as ground area
   await expect(page.locator('#stack-breaks-table')).toContainText('2020-07-15');
   await expect(page.locator('#stack-breaks-seasonal')).toContainText('Disturbed more than once: 0 ha');
   await expect(page.locator('.report-card')).toContainText('CCDC');

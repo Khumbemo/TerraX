@@ -8,9 +8,16 @@ import numpy as np
 import pytest
 
 from terrax.services.live import StacItem
+from tests.areas import REL, ground_at
 from tests.test_accounts import new_client, signup, uniq
 
 E0, N0 = 600000.0, 2850000.0  # 100 × 100 px of 10 m in EPSG:32646
+
+
+def G(grid_ha: float) -> float:
+    """Ground hectares of `grid_ha` hectares of this file's UTM grid (tests/areas.py)."""
+    return ground_at(grid_ha, 32646, E0, N0)
+
 NOW = time.time()
 DAY = 86400.0
 
@@ -103,7 +110,7 @@ def test_reference_confirmation_alerts_and_email(app, catalogue, tmp_path):
     # minimum patch. D drops for the first time. C was never seen low in a clear scene.
     out = monitors.check(mid, now=NOW + 11 * DAY)
     (a1,) = out["alerts"]
-    assert a1["areaHa"] == pytest.approx(6) and a1["patches"] == 1
+    assert a1["areaHa"] == pytest.approx(G(6), rel=REL) and a1["patches"] == 1
     assert a1["firstSeen"] == catalogue["items"]["s3"].datetime[:10] and a1["confirmed"] == catalogue["items"]["s4"].datetime[:10]
     alerts_mail = [m for m in catalogue["sent"] if "new forest loss" in m[1]]  # the sign-up's confirmation message is also sent
     assert a1["emailed"] and len(alerts_mail) == 1 and alerts_mail[0][0] == email and "6.00 ha" in alerts_mail[0][2] and "Kohima block" in alerts_mail[0][1]
@@ -111,14 +118,14 @@ def test_reference_confirmation_alerts_and_email(app, catalogue, tmp_path):
     # Scene 5: D is confirmed (2 ha). A, already reported, is not reported again.
     out = monitors.check(mid, now=NOW + 16 * DAY)
     (a2,) = out["alerts"]
-    assert a2["areaHa"] == pytest.approx(2) and a2["firstSeen"] == catalogue["items"]["s4"].datetime[:10]
+    assert a2["areaHa"] == pytest.approx(G(2), rel=REL) and a2["firstSeen"] == catalogue["items"]["s4"].datetime[:10]
     assert monitors.check(mid, now=NOW + 17 * DAY)["status"].startswith("No new scenes")
 
     got = c.get(f"/api/monitors/{mid}").json()
-    assert [a["areaHa"] for a in got["alerts"]] == [pytest.approx(2), pytest.approx(6)]  # newest first
+    assert [a["areaHa"] for a in got["alerts"]] == [pytest.approx(G(2), rel=REL), pytest.approx(G(6), rel=REL)]  # newest first
     gj = c.get(f"/api/monitors/{mid}/alerts/{a1['id']}.geojson")
     assert gj.status_code == 200 and "attachment" in gj.headers["content-disposition"]
-    assert sum(f["properties"]["area_ha"] for f in gj.json()["features"]) == pytest.approx(6)
+    assert sum(f["properties"]["area_ha"] for f in gj.json()["features"]) == pytest.approx(G(6), rel=REL)
     assert c.get("/api/monitors").json()["monitors"][0]["alertCount"] == 2
 
     # Another account cannot see or change it; a guest cannot keep monitors at all.
@@ -204,7 +211,7 @@ def test_radar_confirms_loss_that_optical_scenes_miss(app, catalogue, monkeypatc
     radar_alert = next(a for a in out["alerts"] if a["confirmed"] == items["r4"].datetime[:10])
     optical_alert = next(a for a in out["alerts"] if a["confirmed"] == catalogue["items"]["s4"].datetime[:10])
     assert radar_alert["firstSeen"] == items["r3"].datetime[:10] and radar_alert["areaHa"] == pytest.approx(1, abs=0.15)
-    assert optical_alert["areaHa"] == pytest.approx(6)
+    assert optical_alert["areaHa"] == pytest.approx(G(6), rel=REL)
     gj = c.get(f"/api/monitors/{m['id']}/alerts/{radar_alert['id']}.geojson").json()
     assert {f["properties"]["sensors"] for f in gj["features"]} == {"Sentinel-1 radar"}
     mail = [x for x in catalogue["sent"] if "new forest loss" in x[1] and "Found by Sentinel-1 radar" in x[2]]
@@ -212,7 +219,7 @@ def test_radar_confirms_loss_that_optical_scenes_miss(app, catalogue, monkeypatc
     assert "2 radar scenes" in out["status"]
     # F was low in one radar scene only: never confirmed. The next check finds only D, the optical clearing (2 ha).
     later = monitors.check(m["id"], now=NOW + 17 * DAY)["alerts"]
-    assert [a["areaHa"] for a in later] == [pytest.approx(2)] and later[0]["confirmed"] == catalogue["items"]["s5"].datetime[:10]
+    assert [a["areaHa"] for a in later] == [pytest.approx(G(2), rel=REL)] and later[0]["confirmed"] == catalogue["items"]["s5"].datetime[:10]
     d_alert = c.get(f"/api/monitors/{m['id']}/alerts/{later[0]['id']}.geojson").json()
     assert {f["properties"]["sensors"] for f in d_alert["features"]} == {"Sentinel-2"}
     # With radar off, the radar scenes are not used.

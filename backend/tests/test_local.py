@@ -9,6 +9,8 @@ import numpy as np
 import pytest
 import rasterio
 
+from tests.areas import REL, ground
+
 SAMPLES = Path(__file__).resolve().parent.parent / "data" / "samples"
 
 
@@ -29,7 +31,7 @@ def test_forest_loss_from_python_with_a_georeferenced_class_map(tmp_path):
     from terrax.local import run
 
     res = run("forest", {"a": SAMPLES / "forest_ndvi_2016_synthetic.tif", "b": SAMPLES / "forest_ndvi_2024_synthetic.tif"}, {"mode": "ndvi"}, out=tmp_path / "out")
-    assert res["result"]["loss"]["ha"] == pytest.approx(184.05)  # the web app's answer
+    assert res["result"]["loss"]["ha"] == pytest.approx(ground(184.05, SAMPLES / "forest_ndvi_2016_synthetic.tif"), rel=REL)  # the web app's answer
     assert res.result["map"]["image"]["url"] == "change.png" and "tiles" not in res.result["map"]["image"]
     names = {f.name for f in res.files}
     assert {"change.png", "forest_ndvi_2016_synthetic_forest_change.tif", "forest_ndvi_2016_synthetic_loss_patches.geojson"} <= names

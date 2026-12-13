@@ -28,7 +28,7 @@ def test_forest_result_on_a_map(tmp_path):
     from terrax.notebook import raster_image, show
 
     res = run("forest", {"a": SAMPLES / "forest_ndvi_2016_synthetic.tif", "b": SAMPLES / "forest_ndvi_2024_synthetic.tif"}, {"mode": "ndvi"}, out=tmp_path)
-    assert res._repr_markdown_() == res.markdown and "184.05 ha" in res.markdown
+    assert res._repr_markdown_() == res.markdown and "184.15 ha" in res.markdown
     m = show(res)
     overlays = [lyr for lyr in m.layers if isinstance(lyr, L.ImageOverlay)]
     shapes = [lyr for lyr in m.layers if isinstance(lyr, L.GeoJSON)]

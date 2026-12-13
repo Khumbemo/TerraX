@@ -7,6 +7,8 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from terrax.api.main import mount_web_app
+from tests.areas import REL, ground
+from tests.conftest import SAMPLES
 
 
 @pytest.fixture()
@@ -67,7 +69,7 @@ def test_jobs_on_background_threads(client, monkeypatch):
             break
         time.sleep(0.05)
     assert st["state"] == "done", st
-    assert abs(st["result"]["result"]["loss"]["ha"] - 184.05) < 1e-6
+    assert st["result"]["result"]["loss"]["ha"] == pytest.approx(ground(184.05, SAMPLES / "forest_ndvi_2016_synthetic.tif"), rel=REL)
 
 
 def test_time_limit_and_memory_errors_are_readable(client, monkeypatch):

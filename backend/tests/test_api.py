@@ -1,3 +1,9 @@
+import pytest
+
+from tests.areas import REL, ground
+from tests.conftest import SAMPLES
+
+
 def test_health(client):
     r = client.get("/api/health")
     assert r.status_code == 200
@@ -14,8 +20,9 @@ def test_upload_describe_and_forest_job(client, sample):
     job = client.post("/api/jobs", json={"tool": "forest", "inputs": {"a": a["id"], "b": b["id"]}, "params": {"mode": "ndvi"}}).json()
     assert job["state"] == "done", job
     res = job["result"]
-    assert res["result"]["loss"]["ha"] == 184.05 or abs(res["result"]["loss"]["ha"] - 184.05) < 1e-6
-    assert "| Forest loss (ΔNDVI ≤ -0.2) | 184.05 ha (1.841 km²) |" in res["markdown"]
+    # 184.05 ha of UTM grid (20,450 cells of 30 m) is 184.15 ha of ground there (tests/areas.py).
+    assert res["result"]["loss"]["ha"] == pytest.approx(ground(184.05, SAMPLES / "forest_ndvi_2016_synthetic.tif"), rel=REL)
+    assert "| Forest loss (ΔNDVI ≤ -0.2) | 184.15 ha (1.841 km²) |" in res["markdown"]
     img = client.get(res["map"]["image"]["url"])
     assert img.status_code == 200 and img.headers["content-type"] == "image/png"
     poly = client.get(res["downloads"][0]["url"]).json()
