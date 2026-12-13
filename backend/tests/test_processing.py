@@ -125,6 +125,46 @@ def test_survey_names_the_nearest_place():
     assert "- Location: " in survey.survey_markdown(r) and "may be swapped" in survey.survey_markdown(r)
 
 
+def test_survey_traverse_closure_and_bowditch_adjustment(tmp_path):
+    from pyproj import Transformer
+
+    start = "25.67, 94.1"
+    def trav(rows, close=True, decl=None, s=start):
+        f = tmp_path / "trav.csv"
+        f.write_text("From,To,Bearing,Distance\n" + "".join(f"{i + 1},{i + 2},{b},{d}\n" for i, (b, d) in enumerate(rows)))
+        c: dict = {}
+        fc, _, w = survey.parse_survey_file(f, "trav.csv", close, None, s, decl, c)
+        return fc, w, c
+    plane = Transformer.from_crs("EPSG:4326", "+proj=aeqd +lat_0=25.67 +lon_0=94.1 +datum=WGS84 +units=m", always_xy=True)
+    # A square that closes exactly: 100 m legs north, east, south, west.
+    fc, w, c = trav([(0, 100), (90, 100), (180, 100), (270, 100)])
+    assert c["misclosure"] == approx(0, abs=1e-9) and c["precision"] is None and w == []
+    f = survey.measure_survey("t", "Traverse", fc, [])["features"][0]
+    assert f["area"] == approx(10_000, rel=1e-4) and [round(leg["bearing"], 2) % 360 for leg in f["legs"]] == [0, 90, 180, 270]
+    # The last leg typed 99.9 m: the end misses the start by 0.1 m due east, precision 399.9 / 0.1; Bowditch moves each point west by
+    # 0.1 × (distance surveyed so far ÷ 399.9).
+    fc, w, c = trav([(0, 100), (90, 100), (180, 100), (270, 99.9)])
+    assert c["misclosure"] == approx(0.1) and c["misclosureBearing"] == approx(90) and c["precision"] == approx(3999)
+    got = [plane.transform(*q) for q in fc["features"][0]["geometry"]["coordinates"][0][:4]]
+    want = [(0, 0), (-0.1 * 100 / 399.9, 100), (100 - 0.1 * 200 / 399.9, 100), (100 - 0.1 * 300 / 399.9, 0)]
+    assert all(g == approx(wv, abs=1e-6) for g, wv in zip(got, want, strict=True))
+    md = survey.traverse_markdown(c)
+    assert "- Misclosure: 0.1 m towards 90.0°" in "\n".join(md) and "- Precision: 1 : 3,999" in "\n".join(md)
+    # Quadrant and DMS bearings.
+    assert [survey.parse_bearing(s) for s in ("N 45° E", "S 30°15' E", "S45W", "N 10 W", "45°30'00\"", "N 95 E", "E 45 N", "400")] == [45, 149.75, 225, 350, 45.5, None, None, None]
+    _, _, cq = trav([("N 0 E", 100), ("S 90 E", 100), ("S 0 W", 100), ("N 90 W", 100)])
+    assert cq["misclosure"] == approx(0, abs=1e-9)
+    # Magnetic bearings with a declination of 2° east are turned 2° clockwise.
+    fm, wm, _ = trav([(0, 100), (90, 100), (180, 100), (270, 100)], decl=2.0)
+    fmeas = survey.measure_survey("t", "Traverse", fm, [])["features"][0]
+    assert round(fmeas["legs"][0]["bearing"], 2) == 2.0 and any("true = magnetic + declination" in x for x in wm)
+    # A blunder (a leg typed 50 m instead of 100 m) is called out; no start point is refused with what to give.
+    _, wb, cb = trav([(0, 100), (90, 100), (180, 50), (270, 100)])
+    assert cb["misclosure"] == approx(50) and any("probably mistyped" in x for x in wb)
+    with pytest.raises(ValueError, match="start point as latitude, longitude"):
+        trav([(0, 100), (90, 100)], s=None)
+
+
 def test_elevation_profile_and_magnetic_bearings():
     coords = [[94.1 + i * 0.001, 25.67, z] for i, z in enumerate([100, 102, 101, 103, 110, 108, 120])]
     r = survey.measure_survey("walk", "GeoJSON", {"type": "FeatureCollection", "features": [{"type": "Feature", "properties": {"name": "Walk"}, "geometry": {"type": "LineString", "coordinates": coords}}]}, [])

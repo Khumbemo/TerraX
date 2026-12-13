@@ -263,6 +263,107 @@ def _num_cell(s: str, delim: str) -> float | None:
     return v if math.isfinite(v) else None
 
 
+_QUADRANT = re.compile(r"^\s*([NS])\s*(.+?)\s*([EW])\s*$", re.I)
+_BEARING_KEYS = {"bearing", "azimuth", "az", "bearingdeg", "azimuthdeg", "wcb", "wholecirclebearing", "direction"}
+_DIST_KEYS = {"distance", "dist", "length", "horizontaldistance", "hd", "distancem", "lengthm", "horizontaldistancem"}
+#: Below this precision (misclosure ÷ perimeter worse than 1 : 100) a leg was almost certainly mistyped.
+GROSS_MISCLOSURE = 1 / 100
+
+
+def parse_bearing(s: str) -> float | None:
+    """A bearing in degrees clockwise from north: whole-circle ("45.5", "45°30'", "45 30 00") or quadrant ("N 45°30' E", "S45W")."""
+    s = (s or "").strip()
+    q = _QUADRANT.match(s)
+    if q:
+        a = parse_degrees(q.group(2), "lat")
+        if a is None or not 0 <= a <= 90:
+            return None
+        ns, ew = q.group(1).upper(), q.group(3).upper()
+        return {("N", "E"): a, ("S", "E"): 180 - a, ("S", "W"): 180 + a, ("N", "W"): (360 - a) % 360}[(ns, ew)]
+    if re.search(r"[NSEW]", s, re.I):
+        return None
+    a = parse_degrees(s, "lat")
+    if a is None or not 0 <= a <= 360:
+        return None
+    return a % 360
+
+
+def parse_start(text: str) -> tuple[float, float] | None:
+    """A start point as (lon, lat) from "lat, lon" in decimal degrees or degrees–minutes–seconds."""
+    parts = re.split(r"\s*[,;]\s*|\s{2,}", (text or "").strip())
+    if len(parts) != 2:
+        return None
+    lat, lon = parse_degrees(parts[0], "lat"), parse_degrees(parts[1], "lon")
+    if lat is None or lon is None or abs(lat) > 90 or abs(lon) > 180:
+        return None
+    return lon, lat
+
+
+def is_traverse(src: bytes) -> bool:
+    header, _, _ = _decode_table(src)
+    keys = {_header_key(h) for h in header}
+    return bool(keys & _BEARING_KEYS) and bool(keys & _DIST_KEYS)
+
+
+def parse_traverse(src: bytes, filename: str, close: bool, start: str | None, declination: float | None) -> tuple[dict, list[str], dict]:
+    """A bearing–distance traverse from a start point. Legs are laid out in a plane (an azimuthal equidistant projection centred on
+    the start, true north up), so for parcel-sized traverses distances and bearings keep their surveyed values. A closed traverse
+    reports its misclosure and precision (perimeter ÷ misclosure) and is adjusted by the Bowditch (compass) rule: each point moves
+    against the misclosure in proportion to the distance surveyed up to it."""
+    header, rows, delim = _decode_table(src)
+    keys = [_header_key(h) for h in header]
+    bi = next(i for i, k in enumerate(keys) if k in _BEARING_KEYS)
+    di = next(i for i, k in enumerate(keys) if k in _DIST_KEYS)
+    origin = parse_start(start or "")
+    if origin is None:
+        raise ValueError(f"{filename} is a bearing–distance traverse: give its start point as latitude, longitude (for example 25.6712, 94.1065) "
+                         "in “Traverse start point”, so it can be placed on the map.")
+    warnings: list[str] = []
+    legs: list[tuple[float, float]] = []
+    bad = 0
+    for r in rows:
+        b = parse_bearing(r[bi] if bi < len(r) else "")
+        d = _num_cell(r[di] if di < len(r) else "", delim)
+        if b is None or d is None or d <= 0:
+            bad += 1
+            continue
+        legs.append(((b + declination) % 360 if declination is not None else b, d))
+    if len(legs) < 2:
+        raise ValueError(f"{filename} has fewer than two readable legs (bearing in degrees, or a quadrant bearing such as N 45°30' E, and a distance in metres).")
+    if bad:
+        warnings.append(f"{bad} row{'' if bad == 1 else 's'} without a readable bearing and distance {'were' if bad != 1 else 'was'} skipped.")
+    if declination is not None:
+        warnings.append(f"Bearings were treated as magnetic and turned to true north with the declination {abs(declination):g}° {'east' if declination >= 0 else 'west'} (true = magnetic + declination).")
+    pts = [(0.0, 0.0)]
+    for b, d in legs:
+        e, n = pts[-1]
+        pts.append((e + d * math.sin(math.radians(b)), n + d * math.cos(math.radians(b))))
+    perimeter = sum(d for _, d in legs)
+    closure: dict[str, Any] = {"legs": len(legs), "length": perimeter, "closed": close}
+    if close:
+        ee, en = pts[-1]
+        if math.hypot(ee, en) < 1e-9:  # floating-point residue of an exact closure
+            ee = en = 0.0
+        mis = math.hypot(ee, en)
+        closure.update({"misclosure": mis, "misclosureE": ee, "misclosureN": en, "misclosureBearing": math.degrees(math.atan2(ee, en)) % 360,
+                        "precision": perimeter / mis if mis > 0 else None})
+        cum = 0.0
+        adjusted = [(0.0, 0.0)]
+        for (_, d), (e, n) in zip(legs, pts[1:], strict=True):
+            cum += d
+            adjusted.append((e - ee * cum / perimeter, n - en * cum / perimeter))
+        pts = adjusted[:-1]  # the last point is the start again
+        if mis > perimeter * GROSS_MISCLOSURE:
+            warnings.append(f"The traverse misses its start by {fmt(mis, 4)} m, 1 : {fmt(perimeter / mis, 3)} of its length: a bearing or distance was probably "
+                            "mistyped (or a leg is missing). The Bowditch adjustment spreads the error over all legs and does not fix a blunder.")
+    lon0, lat0 = origin
+    inv = Transformer.from_crs(f"+proj=aeqd +lat_0={lat0} +lon_0={lon0} +datum=WGS84 +units=m", "EPSG:4326", always_xy=True)
+    coords = [list(inv.transform(e, n)) for e, n in pts]
+    name = re.sub(r"\.[^.]+$", "", filename)
+    geom = {"type": "Polygon", "coordinates": [[*coords, coords[0]]]} if close and len(coords) >= 3 else {"type": "LineString", "coordinates": coords}
+    return {"type": "FeatureCollection", "features": [{"type": "Feature", "properties": {"name": name}, "geometry": geom}]}, warnings, closure
+
+
 def parse_shapefile_zip(path: Path, filename: str) -> tuple[dict, list[str]]:
     import geopandas as gpd
 
@@ -288,7 +389,9 @@ def parse_shapefile_zip(path: Path, filename: str) -> tuple[dict, list[str]]:
     return json.loads(gdf.to_json(drop_id=True)), warnings
 
 
-def parse_survey_file(path: Path, filename: str, close_ring: bool, crs: str | None = None) -> tuple[dict, str, list[str]]:
+def parse_survey_file(path: Path, filename: str, close_ring: bool, crs: str | None = None, start: str | None = None,
+                      declination: float | None = None, traverse: dict | None = None) -> tuple[dict, str, list[str]]:
+    """`traverse`, when given, receives the closure of a bearing–distance traverse."""
     ext = filename.rsplit(".", 1)[-1].lower() if "." in filename else ""
     src = path.read_bytes()
     warnings: list[str] = []
@@ -316,6 +419,11 @@ def parse_survey_file(path: Path, filename: str, close_ring: bool, crs: str | No
         raise ValueError("KMZ is a zipped KML. Unzip it and upload the .kml file inside.")
     elif ext == "gpx":
         fc, fmt_name = parse_gpx(src, filename), "GPX"
+    elif ext in ("csv", "txt", "tsv") and is_traverse(src):
+        fc, warnings, closure = parse_traverse(src, filename, close_ring, start, declination)
+        if traverse is not None:
+            traverse.update(closure)
+        fmt_name = "Traverse (bearings and distances)"
     elif ext in ("csv", "txt", "tsv"):
         fc, warnings = parse_coordinate_csv(src, filename, close_ring, crs)
         fmt_name = "CSV"
@@ -582,9 +690,24 @@ def add_nearest_place(r: dict) -> None:
         f["near"] = near[0] if near else None
 
 
+def traverse_markdown(c: dict) -> list[str]:
+    lines = ["### Traverse closure", "", f"- {c['legs']} legs, {format_length(c['length'])} surveyed"]
+    if c.get("closed") and "misclosure" in c:
+        if c["precision"] is None:
+            lines.append("- The traverse closes exactly on its start.")
+        else:
+            lines += [f"- Misclosure: {fmt(c['misclosure'], 4)} m towards {c['misclosureBearing']:.1f}° (ΔE {fmt(c['misclosureE'], 4)} m, ΔN {fmt(c['misclosureN'], 4)} m)",
+                      f"- Precision: 1 : {fmt(c['precision'], 4)} (surveyed length ÷ misclosure; the precision required depends on the survey's purpose and local rules)",
+                      "- Adjusted by the Bowditch (compass) rule: each point moved against the misclosure in proportion to the distance surveyed up to it."]
+    lines += ["- Laid out from the start point in an azimuthal equidistant plane (true north), which keeps surveyed distances and bearings for parcel-sized traverses.", ""]
+    return lines
+
+
 def survey_markdown(r: dict, declination: float | None = None) -> str:
     n = len(r["features"])
     lines = ["## Dataset", "", f"- File: {r['filename']} ({r['format']}); {n} feature{'' if n == 1 else 's'}", "", "## Results", ""]
+    if r.get("traverse"):
+        lines += traverse_markdown(r["traverse"])
     any_profile = False
     for f in r["features"]:
         lines += [f"### {f['name']} ({f['kind'].lower()})", ""]

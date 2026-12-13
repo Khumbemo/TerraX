@@ -118,6 +118,15 @@ test('land survey: sample, KML, GPX, shapefile and a broken zip', async ({ page 
   await expect(page.locator('.feature-card h3').first()).toHaveText('total-station');
   await expect(page.locator('.feature-card').first()).toContainText('1.0006 ha');
   await expect(page.locator('.feature-near').first()).toContainText('Location:');
+  // A bearing–distance traverse (quadrant bearings), the last leg 0.1 m short: refused without a start point, then its closure.
+  const trav = 'Leg,Bearing,Distance\n1,N 0 E,100\n2,S 90 E,100\n3,S 0 W,100\n4,N 90 W,99.9\n';
+  await page.setInputFiles('#survey-file', { name: 'traverse.csv', mimeType: 'text/csv', buffer: Buffer.from(trav) });
+  await expect(page.locator('.toast-error').last()).toContainText('start point as latitude, longitude');
+  await page.fill('#survey-start', '25.67, 94.1');
+  await page.setInputFiles('#survey-file', { name: 'traverse.csv', mimeType: 'text/csv', buffer: Buffer.from(trav) });
+  await expect(page.locator('#survey-traverse')).toContainText('0.1 m towards 90.0°');
+  await expect(page.locator('#survey-traverse')).toContainText('1 : 3,999');
+  await expect(page.locator('.report-card')).toContainText('Bowditch');
   expect(errors).toEqual([]);
 });
 
