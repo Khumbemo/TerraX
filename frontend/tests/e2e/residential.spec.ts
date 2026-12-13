@@ -14,8 +14,11 @@ test('residential plot: sample images reveal a neighbour extension across the bo
   expect(m2).toBeGreaterThan(45);
   expect(m2).toBeLessThan(60);
   await expect(page.locator('.stat', { hasText: 'Deepest crossing' })).toContainText('m');
+  // The 2024 sample is offset 0.5 m east to mimic misregistration; it is found and corrected, so no false strip along the line.
+  await expect(page.locator('#plot-align-note')).toContainText('0.51 m east');
+  await expect(page.locator('#plot-align-warning')).toHaveCount(0);
   await expect(page.locator('#plot-patches')).toContainText('Crosses the boundary');
-  await expect(page.locator('#plot-patches')).toContainText('Thin strip along the line');
+  await expect(page.locator('#plot-patches')).not.toContainText('Thin strip along the line');
   await expect(page.locator('.report-card')).toContainText('not proof of encroachment');
   await expect(page.locator('.render-window', { hasText: 'each image compared' }).locator('svg.recharts-surface').first()).toBeVisible();
   await page.locator('#plot-swipe').fill('20');

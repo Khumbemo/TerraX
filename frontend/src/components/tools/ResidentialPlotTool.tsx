@@ -45,6 +45,8 @@ interface Comparison {
   propertyArea: number;
   byZone: Record<Zone, number>;
   patches: Patch[];
+  /** Automatic co-registration of the later image to the earlier one: a note when done, a warning when it could not be trusted. */
+  registration?: { applied: boolean; confident: boolean; psr: number; east: number; north: number; text?: string; warning?: string };
 }
 interface ResidentialJob {
   name: string;
@@ -392,12 +394,22 @@ export default function ResidentialPlotTool({ onOutput, boundary, onBoundary }: 
       <JobStatus job={job} onCancel={job.cancel} />
       {result && s && cmp && ZONES && (
         <div className="result-block">
+          {cmp.registration?.warning && (
+            <p className="notice" id="plot-align-warning" role="status">
+              {cmp.registration.warning}
+            </p>
+          )}
           <div className="stat-grid">
             <Stat label="Crossing the boundary" value={`${crossing.length} patch${crossing.length === 1 ? '' : 'es'} · ${areaText(crossing.reduce((a, x) => a + x.areaInside, 0), s.cellM)} inside`} tone={crossing.length ? 'bad' : 'good'} />
             <Stat label="Deepest crossing" value={crossing.length ? `${fmt(Math.max(...crossing.map(x => x.depthInside)), 3)} ${s.cellM ? 'm' : 'px'}` : '—'} />
             <Stat label="Changed inside the plot" value={`${areaText(cmp.changedInside, s.cellM)} (${cmp.propertyArea ? ((cmp.changedInside / cmp.propertyArea) * 100).toFixed(1) : '—'} %)`} />
             <Stat label="Plot area (grid)" value={areaText(cmp.propertyArea, s.cellM)} />
           </div>
+          {cmp.registration?.text && (
+            <p className="field-hint" id="plot-align-note">
+              {cmp.registration.text}
+            </p>
+          )}
 
           <div className="param-row">
             <label className="inline-select">
