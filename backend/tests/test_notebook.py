@@ -105,6 +105,6 @@ def test_the_quickstart_notebook_runs(tmp_path):
     (tmp_path / "backend").symlink_to(ROOT / "backend")  # the notebook finds the samples next to its folder
     nbclient.NotebookClient(nb, timeout=300, kernel_name="python3", resources={"metadata": {"path": str(work)}}).execute()
     text = "\n".join(o.get("text", "") for c in nb.cells if c.cell_type == "code" for o in c.outputs if o.output_type == "stream")
-    assert "Forest loss: 184.05 ha" in text and "25 tree tops" in text and "2021-03-09 18.0 ha" in text
+    assert "Forest loss: 184.15 ha" in text and "25 tree tops" in text and "2021-03-09 18.01 ha" in text  # ground areas of 184.05 and 18 ha of UTM grid
     maps = [o for c in nb.cells if c.cell_type == "code" for o in c.outputs if "application/vnd.jupyter.widget-view+json" in o.get("data", {})]
     assert len(maps) == 4

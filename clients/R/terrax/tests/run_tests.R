@@ -13,9 +13,9 @@ check(all(c("forest", "landcover", "hydrology", "canopy", "stack") %in% names(to
 check("a" %in% names(tools$forest$inputs), "forest's input slots")
 
 r <- terrax_run("forest", list(a = s("forest_ndvi_2016_synthetic.tif"), b = s("forest_ndvi_2024_synthetic.tif")), list(mode = "ndvi"))
-check(abs(r$result$result$loss$ha - 184.05) < 1e-9, "forest loss is the web app's 184.05 ha")
+check(abs(r$result$result$loss$ha - 184.1456) < 1e-3, "forest loss is the web app's 184.15 ha")
 check(any(grepl("_forest_change\\.tif$", r$files)), "the class map GeoTIFF is among the files")
-check(grepl("184.05 ha", r$markdown, fixed = TRUE), "the report")
+check(grepl("184.15 ha", r$markdown, fixed = TRUE), "the report")
 printed <- capture.output(print(r))
 check(any(grepl("Outputs in", printed)), "print() shows the report and the outputs")
 

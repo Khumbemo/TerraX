@@ -74,8 +74,8 @@ class TerraxProcessing(unittest.TestCase):
     def test_forest_loss_loads_a_labelled_class_map_and_polygons(self):
         res = self.run_alg("forestchange", {"BEFORE": raster("forest_ndvi_2016_synthetic.tif"), "AFTER": raster("forest_ndvi_2024_synthetic.tif")})
         result = json.loads(Path(self.out, "result.json").read_text())
-        self.assertAlmostEqual(result["result"]["loss"]["ha"], 184.05, places=2)  # the web app's answer
-        self.assertIn("184.05 ha", Path(res["REPORT"]).read_text())
+        self.assertAlmostEqual(result["result"]["loss"]["ha"], 184.1456, places=3)  # the web app's answer
+        self.assertIn("184.15 ha", Path(res["REPORT"]).read_text())
         (classes,) = loaded("forest change")
         self.assertIsInstance(classes.renderer(), QgsPalettedRasterRenderer)
         labels = {int(c.value): c.label for c in classes.renderer().classes()}
@@ -98,7 +98,7 @@ class TerraxProcessing(unittest.TestCase):
         self.assertNotEqual(layer.crs(), QgsCoordinateReferenceSystem("EPSG:4326"))  # the plugin reprojects it to WGS84 for TerraX
         self.run_alg("forestchange", {"BEFORE": before, "AFTER": raster("forest_ndvi_2024_synthetic.tif"), "BOUNDARY": layer})
         loss = json.loads(Path(self.out, "result.json").read_text())["result"]["loss"]["ha"]
-        self.assertTrue(0 < loss < 184.05, loss)
+        self.assertTrue(0 < loss < 184.15, loss)
 
     def test_land_cover_random_forest_from_a_training_layer(self):
         training = QgsVectorLayer(str(SAMPLES / "landcover_training_synthetic.geojson"), "training", "ogr")
