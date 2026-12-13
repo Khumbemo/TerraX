@@ -23,13 +23,13 @@ def crofton_block(rows: int, cols: int, d: float) -> float:
     return np.pi / 8 * (2 * (rows + cols) * d + 4 * (rows + cols - 1) * d / np.sqrt(2))
 
 
-def _tif(tmp_path, client, name, bands, res, nodata=np.nan):
+def _tif(tmp_path, client, name, bands, res, nodata=np.nan, origin=(E0, N0)):
     import rasterio
     from rasterio.transform import from_origin
 
     p = tmp_path / name
     h, w = bands[0].shape
-    with rasterio.open(p, "w", driver="GTiff", width=w, height=h, count=len(bands), dtype="float32", crs="EPSG:32646", transform=from_origin(E0, N0, res, res), nodata=nodata) as d:
+    with rasterio.open(p, "w", driver="GTiff", width=w, height=h, count=len(bands), dtype="float32", crs="EPSG:32646", transform=from_origin(*origin, res, res), nodata=nodata) as d:
         for i, b in enumerate(bands, start=1):
             d.write(b.astype(np.float32), i)
     with p.open("rb") as fh:
@@ -114,7 +114,8 @@ def test_radar_flood_excludes_permanently_dark_ground(client, tmp_path):
         return mean * rng.gamma(4.4, 1 / 4.4, mean.shape)  # speckle, ENL 4.4
 
     a = _tif(tmp_path, client, "s1_before.tif", [vv(slice(40, 50)), vv(slice(40, 50)) * 0.2], 10)
-    b = _tif(tmp_path, client, "s1_after.tif", [vv(slice(30, 60)), vv(slice(30, 60)) * 0.2], 10)
+    after = [vv(slice(30, 60)), vv(slice(30, 60)) * 0.2]
+    b = _tif(tmp_path, client, "s1_after.tif", after, 10)
     res = run(client, "water", {"a": a, "b": b}, {"mode": "radar"})
     r = res["result"]
     assert r["unit"] == "dB" and -24 <= r["threshold"] <= -12 and any("Otsu" in n for n in r["notes"])
@@ -122,9 +123,16 @@ def test_radar_flood_excludes_permanently_dark_ground(client, tmp_path):
     assert by["New water (flood)"] == pytest.approx(20, rel=0.05)
     assert by["Water both dates"] == pytest.approx(20, rel=0.05)  # the river and the tarmac: dark before and after
     assert "double bounce" in res["markdown"]
-    # Images on different grids are refused.
-    c = _tif(tmp_path, client, "other.tif", [np.full((50, 50), 0.1)], 10)
-    assert "same grid" in run_err(client, "water", {"a": a, "b": c}, {"mode": "radar"})
+    # The later image on another grid (its corner 3 cells further east and 2 further north, one column and row more) is
+    # put on the first one's grid by nearest neighbour: the same water, and a note.
+    later = [np.pad(x, ((2, 0), (3, 0)), mode="edge") for x in after]  # the same ground, 2 more rows above and 3 more columns west
+    moved = _tif(tmp_path, client, "s1_after_moved.tif", later, 10, origin=(E0 - 30, N0 + 20))
+    r2 = run(client, "water", {"a": a, "b": moved}, {"mode": "radar"})["result"]
+    assert {c["label"]: c["pixels"] for c in r2["summary"]["classes"]} == {c["label"]: c["pixels"] for c in r["summary"]["classes"]}
+    assert any("resampled onto the grid of s1_before.tif" in n and "nearest neighbour" in n for n in r2["notes"])
+    # An image that does not overlap cannot be lined up.
+    far = _tif(tmp_path, client, "far.tif", [np.full((50, 50), 0.1)], 10, origin=(E0 + 100_000, N0))
+    assert "could not be lined up" in run_err(client, "water", {"a": a, "b": far}, {"mode": "radar"})
     assert "optical" in run_err(client, "water", {"a": a}, {"mode": "lidar"})
 
 
@@ -320,8 +328,32 @@ def test_water_over_time(client, tmp_path):
     assert "No date found in: lake.tif" in run_err(client, "water", {"images": [*ids[:2], undated]}, {"mode": "optical"})
     twin = _index(tmp_path, client, "lake_20240115_b.tif", none)
     assert "same date" in run_err(client, "water", {"images": [*ids[:2], twin]}, {"mode": "optical"})
-    other = _tif(tmp_path, client, "lake_2024-11-01.tif", [np.full((40, 40), 0.5)], 30)
-    assert "same grid" in run_err(client, "water", {"images": [*ids[:2], other]}, {"mode": "optical"})
+    far = _tif(tmp_path, client, "lake_2024-11-01.tif", [np.full((40, 40), 0.5)], 30, origin=(E0 + 100_000, N0))
+    assert "could not be lined up" in run_err(client, "water", {"images": [*ids[:2], far]}, {"mode": "optical"})
+    other = _tif(tmp_path, client, "lake_2024-12-01.tif", [np.full((30, 30), 0.5)], 30, origin=(E0 + 60, N0))  # overlapping, another grid
+    aligned = run(client, "water", {"images": [*ids[:2], other]}, {"mode": "optical"})["result"]
+    assert any("1 of the 3 images (lake_2024-12-01.tif) were on a different grid" in n for n in aligned["notes"])
+
+
+def test_aligning_by_nearest_neighbour_keeps_mask_classes(tmp_path):
+    """Half a cell off: bilinear resampling of a Sentinel-2 SCL band invents classes at the edges (vegetation 4 beside
+    cloud 9 gives 6, "water"); nearest neighbour keeps only the codes the band had."""
+    import rasterio
+    from rasterio.transform import from_origin
+
+    from terrax.processing.rio import warp_to_grid
+
+    scl = np.full((40, 40), 4, dtype=np.uint8)
+    scl[10:20, 10:20] = 9
+    for name, origin in (("target.tif", (E0, N0)), ("scl.tif", (E0 - 5, N0 + 5))):
+        with rasterio.open(tmp_path / name, "w", driver="GTiff", width=40, height=40, count=1, dtype="uint8", crs="EPSG:32646", transform=from_origin(*origin, 10, 10)) as d:
+            d.write(scl, 1)
+    for nearest, out in ((True, "near.tif"), (False, "bilin.tif")):
+        assert warp_to_grid(tmp_path / "scl.tif", tmp_path / "target.tif", tmp_path / out, nearest=nearest)
+    with rasterio.open(tmp_path / "near.tif") as d:
+        assert set(np.unique(d.read(1))) <= {0, 4, 9}  # 0: outside the source
+    with rasterio.open(tmp_path / "bilin.tif") as d:
+        assert set(np.unique(d.read(1))) - {0, 4, 9}  # in-between codes
 
 
 def test_crofton_perimeters_of_circles_rotated_squares_and_an_ellipse():
