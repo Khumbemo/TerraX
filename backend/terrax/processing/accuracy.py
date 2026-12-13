@@ -24,6 +24,9 @@ import math
 import numpy as np
 
 Z95 = 1.959964  # two-sided 95 % normal quantile
+#: Counts of a reference class in another stratum at or below this are "sparse": the normal-theory interval
+#: (eq. 10) then misses much of what the stratum could hold (Monte Carlo in tests/test_accuracy_sparse.py).
+SPARSE_COUNT = 2
 
 
 def allocate(areas: np.ndarray, n_total: int, n_min: int = 50) -> np.ndarray:
@@ -120,6 +123,7 @@ def assess(counts: np.ndarray, mapped_area: np.ndarray, labels: list[str]) -> di
     def ci(v: float) -> float | None:
         return None if not np.isfinite(v) else Z95 * math.sqrt(max(0.0, v))
 
+    sparse = sparse_omission(n, w, total, [ci(v) for v in v_ref], labels)
     classes = []
     for j in range(k):
         share_ci = ci(v_ref[j])
@@ -128,8 +132,49 @@ def assess(counts: np.ndarray, mapped_area: np.ndarray, labels: list[str]) -> di
             "userAccuracy": None if not np.isfinite(ua[j]) else float(ua[j]), "userCi": ci(v_ua[j]),
             "producerAccuracy": None if not np.isfinite(pa[j]) else float(pa[j]), "producerCi": ci(v_pa[j]),
             "areaShare": float(p_ref[j]), "area": float(p_ref[j] * total), "areaCi": None if share_ci is None else share_ci * total,
+            "sparse": sparse.get(j),
         })
     return {
         "labels": labels, "counts": n.astype(int).tolist(), "proportions": p.tolist(), "samples": int(n.sum()), "totalArea": total,
         "overallAccuracy": oa, "overallCi": ci(v_oa), "classes": classes, "unsampled": [labels[i] for i in range(k) if not use[i] and a_map[i] > 0],
+        "warnings": [s["text"] for s in sparse.values()],
     }
+
+
+def sparse_omission(n: np.ndarray, w: np.ndarray, total: float, share_ci: list[float | None], labels: list[str]) -> dict[int, dict]:
+    """Reference classes whose area interval is likely too narrow, and how many more points would help.
+
+    The interval of eq. 10 rests on n_ij / n_i· in every other stratum i. When a class turns up there only 0–2 times,
+    that proportion is barely known: the one-sided 95 % Clopper–Pearson bound can be several times the estimate, and
+    for a large stratum W_i × (bound − estimate) can exceed the whole interval, which then covers the truth far less
+    often than 95 % (and never notices omission it did not sample). A class is flagged when that possible extra
+    share, summed over its sparse strata, is wider than its interval; the advice is the sample size that would bring the
+    largest stratum's term within the interval (n_i ≥ −ln 0.05 · W_i / CI share, the zero-count bound).
+    """
+    from scipy.stats import beta
+
+    k = n.shape[0]
+    n_i = n.sum(axis=1)
+    out: dict[int, dict] = {}
+    for j in range(k):
+        half = share_ci[j]  # 95 % half-width of the area share
+        if not half:
+            continue
+        gaps = []
+        for i in range(k):
+            x = n[i, j]
+            if i == j or n_i[i] < 2 or w[i] <= 0 or x > SPARSE_COUNT:
+                continue
+            upper = float(beta.ppf(0.95, x + 1, n_i[i] - x))
+            gaps.append((w[i] * (upper - x / n_i[i]), i, int(x), int(n_i[i])))
+        extra = sum(g for g, *_ in gaps)
+        if extra <= half:
+            continue
+        _, i, x, ni = max(gaps)
+        need = int(np.ceil(-np.log(0.05) * w[i] / half))
+        out[j] = {"extraShare": extra, "stratum": labels[i], "count": x, "points": ni, "suggestedPoints": max(need, ni + 1),
+                  "text": (f"The area of {labels[j]} may be underestimated, and its interval is too narrow: only {x} of the {ni} points in "
+                           f"{labels[i]} (and few in any other class) were {labels[j]}, and with so few the share hidden there is barely known "
+                           f"(up to {extra * total:,.4g} more, against ± {half * total:,.4g}). About {max(need, ni + 1):,} points in {labels[i]} would bring that "
+                           "within the interval.")}
+    return out
