@@ -16,6 +16,13 @@ def G(grid_ha: float) -> float:
     return ground_at(grid_ha, 32646, E0, N0)
 
 
+def crofton_block(rows: int, cols: int, d: float) -> float:
+    """Cauchy–Crofton perimeter (four directions) of an axis-aligned block of rows × cols square cells of side d, by hand:
+    2·rows row crossings, 2·cols column crossings and 2·(rows + cols − 1) on each diagonal, so
+    P = π/8 · [2(rows + cols)·d + 4(rows + cols − 1)·d/√2] (the true perimeter is 2(rows + cols)·d; this is about 5 % less)."""
+    return np.pi / 8 * (2 * (rows + cols) * d + 4 * (rows + cols - 1) * d / np.sqrt(2))
+
+
 def _tif(tmp_path, client, name, bands, res, nodata=np.nan, origin=(E0, N0)):
     import rasterio
     from rasterio.transform import from_origin
@@ -184,9 +191,9 @@ def test_water_body_inventory_known_shapes():
     from terrax.processing.waterbodies import inventory, rows, shore_development
 
     w = np.zeros((40, 40), dtype=bool)
-    w[5:15, 5:15] = True  # 10 × 10 square: 9 ha, 40 edges of 30 m
+    w[5:15, 5:15] = True  # 10 × 10 square: 9 ha, 1,200 m around
     w[20, 20] = True  # one pixel: 0.09 ha
-    w[25, 25] = w[26, 26] = True  # diagonal neighbours: one body (8-connected), 8 exposed edges
+    w[25, 25] = w[26, 26] = True  # diagonal neighbours: one body (8-connected)
     w[30:40, 0:3] = True  # against the image edge: truncated
     w[2, 30:33] = True  # next to unknown cells: truncated
     unknown = np.zeros_like(w)
@@ -196,15 +203,18 @@ def test_water_body_inventory_known_shapes():
     inv = inventory(w, unknown, geo, t, "EPSG:32646", False)
     assert inv.count == 5 and inv.removed == 0
     r = {x["id"]: x for x in rows(inv)}
-    assert r[1]["area_ha"] == pytest.approx(9) and r[1]["perimeter_m"] == pytest.approx(1200) and not r[1]["truncated"]
-    assert r[1]["shore_dev"] == pytest.approx(1200 / (2 * np.sqrt(np.pi * 90000)), abs=1e-3) and r[1]["size_class"] == "1–10 ha"
+    square = crofton_block(10, 10, 30)  # 1104.3 m against the true 1,200 m (−8 %: a straight shore along the grid, at its smallest)
+    assert r[1]["area_ha"] == pytest.approx(9) and r[1]["perimeter_m"] == pytest.approx(square, abs=0.05) and not r[1]["truncated"]
+    assert r[1]["shore_dev"] == pytest.approx(square / (2 * np.sqrt(np.pi * 90000)), abs=1e-3) and r[1]["size_class"] == "1–10 ha"
     lon, lat = warp("EPSG:32646", "EPSG:4326", [E0 + 300], [N0 - 300])  # the square's centre, 10 pixels from the corner
     assert r[1]["lon"] == pytest.approx(lon[0], abs=1e-6) and r[1]["lat"] == pytest.approx(lat[0], abs=1e-6)
     assert r[2]["area_ha"] == pytest.approx(2.7) and r[2]["truncated"]  # 10 × 3 at the edge
     by_area = sorted(r.values(), key=lambda x: x["area_ha"])
     one, pair, strip = by_area[0], by_area[1], by_area[2]
-    assert one["area_ha"] == pytest.approx(0.09) and one["perimeter_m"] == pytest.approx(120) and not one["truncated"]
-    assert pair["area_ha"] == pytest.approx(0.18) and pair["perimeter_m"] == pytest.approx(240)
+    # Too small for their shape to show: the circle of their area (the four-direction estimates, 80.4 and 144.2 m, are less).
+    assert one["area_ha"] == pytest.approx(0.09) and one["perimeter_m"] == pytest.approx(2 * np.sqrt(np.pi * 900), abs=0.05) and not one["truncated"]
+    assert one["shore_dev"] == pytest.approx(1)
+    assert pair["area_ha"] == pytest.approx(0.18) and pair["perimeter_m"] == pytest.approx(2 * np.sqrt(np.pi * 1800), abs=0.05)
     assert strip["area_ha"] == pytest.approx(0.27) and strip["truncated"]
     assert shore_development(0.09, 120) == pytest.approx(4 / (2 * np.sqrt(np.pi)))
     # A minimum area drops the single pixel and the diagonal pair; ids stay largest first.
@@ -239,8 +249,8 @@ def test_water_bodies_and_quality_from_one_image(client, tmp_path):
     bodies = r["bodies"]
     assert bodies["count"] == 2 and bodies["ha"] == pytest.approx(G(54), rel=REL) and bodies["truncated"] == 0
     a, b = bodies["top"]
-    assert a["area_ha"] == pytest.approx(G(36), rel=REL) and a["perimeter_m"] == pytest.approx(2400)
-    assert b["area_ha"] == pytest.approx(G(18), rel=REL) and b["perimeter_m"] == pytest.approx(1800)
+    assert a["area_ha"] == pytest.approx(G(36), rel=REL) and a["perimeter_m"] == pytest.approx(crofton_block(20, 20, 30), abs=0.05)
+    assert b["area_ha"] == pytest.approx(G(18), rel=REL) and b["perimeter_m"] == pytest.approx(crofton_block(10, 20, 30), abs=0.05)
     assert a["ndti"] == pytest.approx(-1 / 3, abs=1e-4) and a["ndci"] == pytest.approx(-0.2, abs=1e-4)
     assert b["ndti"] == pytest.approx(1 / 9, abs=1e-4) and b["ndci"] == pytest.approx(1 / 11, abs=1e-4)  # the mixed shore is left out
     assert {s["label"]: s["count"] for s in bodies["sizes"]} == {"under 1 ha": 0, "1–10 ha": 0, "10–100 ha": 2, "100 ha or more": 0}
@@ -344,6 +354,28 @@ def test_aligning_by_nearest_neighbour_keeps_mask_classes(tmp_path):
         assert set(np.unique(d.read(1))) <= {0, 4, 9}  # 0: outside the source
     with rasterio.open(tmp_path / "bilin.tif") as d:
         assert set(np.unique(d.read(1))) - {0, 4, 9}  # in-between codes
+
+
+def test_crofton_perimeters_of_circles_rotated_squares_and_an_ellipse():
+    """Pixel edges overstate a round shore by 4/π ≈ 27 % at any resolution; the Cauchy–Crofton estimate does not."""
+    import math
+
+    from terrax.processing.waterbodies import perimeters
+
+    def per(mask, dx=1.0, dy=1.0):
+        return perimeters(mask.astype(np.int32), 1, np.full(mask.shape[0], dx), np.full(mask.shape[0], dy))[1]
+
+    yy, xx = np.mgrid[0:200, 0:200] + 0.5
+    for r in (10, 20, 80):
+        assert per(np.hypot(yy - 100.3, xx - 99.8) < r) == pytest.approx(2 * math.pi * r, rel=0.015)
+    for deg in (0, 10, 22.5, 30, 45):  # a 60-pixel square: −5 % to +2 % depending on the angle
+        a = math.radians(deg)
+        u, v = (xx - 100) * math.cos(a) + (yy - 100) * math.sin(a), -(xx - 100) * math.sin(a) + (yy - 100) * math.cos(a)
+        assert -0.06 < per((abs(u) < 30) & (abs(v) < 30)) / 240 - 1 < 0.025, deg
+    h = (40 / 120) ** 2  # ellipse with semi-axes 80 and 40: Ramanujan's second approximation
+    assert per(((xx - 100) / 80) ** 2 + ((yy - 100) / 40) ** 2 < 1) == pytest.approx(math.pi * 120 * (1 + 3 * h / (10 + math.sqrt(4 - 3 * h))), rel=0.01)
+    gy, gx = np.mgrid[0:60, 0:120] + 0.5  # cells 0.5 wide and 1 high, as on a latitude–longitude grid
+    assert per(np.hypot(gy - 30, gx * 0.5 - 30) < 20, dx=0.5) == pytest.approx(2 * math.pi * 20, rel=0.01)
 
 
 def test_sentinel2_numbers_with_and_without_the_2022_offset_give_the_same_water_and_quality(client, tmp_path):
