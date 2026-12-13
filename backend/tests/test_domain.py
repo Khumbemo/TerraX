@@ -312,3 +312,17 @@ def test_a_real_extension_does_not_pass_for_misalignment():
     assert "compared as placed" in reg["text"]
     crossing = [p for p in cmp["patches"] if p["zone"] == "crossing"]
     assert len(crossing) == 1 and crossing[0]["areaInside"] == approx(15) and crossing[0]["depthInside"] == approx(3, abs=0.01)
+
+
+def test_training_labels_differing_only_in_capitals_or_spaces_are_one_class():
+    from terrax.processing.landcover import duplicate_labels, merged_spellings, training_labels, unique_labels
+
+    def pt(v):
+        return {"type": "Feature", "properties": {"class": v}, "geometry": {"type": "Point", "coordinates": [0, 0]}}
+
+    fc = {"features": [pt("Forest"), pt("forest "), pt("Forest"), pt("Water"), pt("open  water"), pt("Open water"), pt("Open water")]}
+    field, shapes = training_labels(fc, None)
+    assert field == "class" and sorted({lab for _, lab in shapes}) == ["Forest", "Open water", "Water"]  # the most common spelling names the class
+    assert merged_spellings(fc, field) == ["“Forest” = “forest”", "“Open water” = “open water”"]
+    assert unique_labels(["Water", "Dense vegetation", "dense  vegetation", "Bare"]) == ["Water", "Dense vegetation (class 2)", "dense  vegetation (class 3)", "Bare"]
+    assert duplicate_labels(["A", "b", "a", "B", "a"]) == [("A", [1, 3, 5]), ("b", [2, 4])]

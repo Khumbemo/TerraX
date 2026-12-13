@@ -139,6 +139,12 @@ def test_landcover(client):
     stats = res["landcover"]["stats"]
     assert [s["suggestion"] for s in stats] == ["Water", "Bare soil or built-up", "Dense vegetation", "Dense vegetation"]
     assert sum(s["share"] for s in stats) == pytest.approx(1)
+    # Reference labels are matched to classes by name, so repeated suggestions get the class number.
+    assert res["labels"] == ["Water", "Bare soil or built-up", "Dense vegetation (class 3)", "Dense vegetation (class 4)"]
+    job_id = res["map"]["image"]["url"].split("/")[3]
+    assert client.post(f"/api/landcover/{job_id}/sample", json={"total": 80, "minPerClass": 20}).status_code == 200
+    same = client.post(f"/api/landcover/{job_id}/sample", json={"total": 80, "minPerClass": 20, "labels": ["Water", "Bare", "Forest", " forest"]})
+    assert same.status_code == 400 and "classes 3 and 4 are both called “Forest”" in same.json()["detail"]
 
 
 def test_photo(client):

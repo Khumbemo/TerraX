@@ -9,7 +9,7 @@ from __future__ import annotations
 import numpy as np
 
 from ..config import settings
-from ..processing.landcover import FOREST_SIZES, RadarInput, class_colours, classify_land_cover, classify_supervised, land_cover_markdown
+from ..processing.landcover import FOREST_SIZES, RadarInput, class_colours, classify_land_cover, classify_supervised, land_cover_markdown, unique_labels
 from ..processing.render import hex_rgb
 from ..processing.rio import Raster, same_grid
 from ..processing.survey import parse_survey_file
@@ -108,7 +108,7 @@ def run(ctx: ToolContext, inputs: dict, params: dict) -> dict:
     elif method == "kmeans":
         ctx.progress(0.2, "Clustering pixels")
         res = classify_land_cover(r, bands, k, roles, boundary(params), params.get("qa"), seed)
-        default = [c["suggestion"] or f"Class {c['id']}" for c in res["stats"]]
+        default = unique_labels([c["suggestion"] or f"Class {c['id']}" for c in res["stats"]])
     else:
         raise ToolError("Choose k-means or random forest.")
     given = list(params.get("labels") or [])

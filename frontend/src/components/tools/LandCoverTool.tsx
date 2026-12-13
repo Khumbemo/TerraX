@@ -111,7 +111,7 @@ export default function LandCoverTool({ onOutput, boundary }: Props) {
     setOut(res);
     if (!names.length) {
       serverLabels.current = true;
-      setLabels(res.landcover.method === 'rf' ? res.labels : res.landcover.stats.map(c => (c.suggestion ? `${c.suggestion} (suggested)` : `Class ${c.id}`)));
+      setLabels(res.landcover.method === 'rf' ? res.labels : suggestedLabels(res.landcover.stats));
       setAccuracy(null);
     }
     report(res, names.length ? accuracy : null);
@@ -295,6 +295,14 @@ export default function LandCoverTool({ onOutput, boundary }: Props) {
               </tbody>
             </table>
           </div>
+          {sharedNames(labels).length > 0 && (
+            <p className="notice" id="landcover-duplicate-names" role="status">
+              {sharedNames(labels)
+                .map(ids => `Classes ${ids.slice(0, -1).join(', ')} and ${ids[ids.length - 1]} have the same name`)
+                .join('; ')}
+              . Give each class its own name before validating the map: reference labels are matched to classes by name.
+            </p>
+          )}
           <div className="button-row">
             {/* The class map as a GeoTIFF with its colour table (the class table is made here, with the labels as edited). */}
             <Downloads idPrefix="landcover" items={out.downloads?.filter(d => d.filename.endsWith('.tif'))} />
@@ -320,4 +328,25 @@ export default function LandCoverTool({ onOutput, boundary }: Props) {
       )}
     </div>
   );
+}
+
+/** How two class names count as the same: case and runs of spaces ignored (as on the server). */
+const nameKey = (s: string) => s.trim().split(/\s+/).join(' ').toLowerCase();
+
+/** Groups of class numbers (1-based) whose names are the same. */
+function sharedNames(labels: string[]): number[][] {
+  const groups = new Map<string, number[]>();
+  labels.forEach((l, i) => {
+    if (!l.trim()) return;
+    const k = nameKey(l);
+    groups.set(k, [...(groups.get(k) ?? []), i + 1]);
+  });
+  return [...groups.values()].filter(ids => ids.length > 1);
+}
+
+/** k-means suggestions as editable names; a suggestion given to several clusters gets the class number. */
+function suggestedLabels(stats: { id: number; suggestion?: string | null }[]): string[] {
+  const count = new Map<string, number>();
+  stats.forEach(c => c.suggestion && count.set(c.suggestion, (count.get(c.suggestion) ?? 0) + 1));
+  return stats.map(c => (!c.suggestion ? `Class ${c.id}` : (count.get(c.suggestion) ?? 0) > 1 ? `${c.suggestion} (suggested, class ${c.id})` : `${c.suggestion} (suggested)`));
 }

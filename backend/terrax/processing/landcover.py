@@ -265,6 +265,26 @@ def classify_land_cover(raster: Raster, bands: list[int], k: int, roles: dict, b
 LABEL_FIELDS = ("class", "label", "landcover", "land_cover", "lc", "type", "name")
 
 
+def label_key(label: str) -> str:
+    """The form in which two class names count as the same: case and runs of spaces ignored."""
+    return " ".join(str(label).split()).casefold()
+
+
+def duplicate_labels(labels: list[str]) -> list[tuple[str, list[int]]]:
+    """Names shared by more than one class, with the class numbers (1-based) that share each."""
+    seen: dict[str, list[int]] = {}
+    for i, lab in enumerate(labels):
+        seen.setdefault(label_key(lab), []).append(i + 1)
+    return [(labels[ids[0] - 1], ids) for ids in seen.values() if len(ids) > 1]
+
+
+def unique_labels(labels: list[str]) -> list[str]:
+    """Names made distinct by adding the class number to any that repeat ("Dense vegetation (class 3)"), since
+    reference labels are matched to map classes by name."""
+    dup = {i for _, ids in duplicate_labels(labels) for i in ids}
+    return [f"{lab} (class {i + 1})" if i + 1 in dup else lab for i, lab in enumerate(labels)]
+
+
 def training_labels(fc: dict, field: str | None) -> tuple[str, list[tuple[dict, str]]]:
     """The label field (given, or the first common one present) and each usable feature with its label."""
     feats = [f for f in fc.get("features", []) if (f or {}).get("geometry") and f["geometry"].get("type") in ("Polygon", "MultiPolygon", "Point", "MultiPoint")]
@@ -276,10 +296,27 @@ def training_labels(fc: dict, field: str | None) -> tuple[str, list[tuple[dict, 
         field = next(k for k in fields if k.lower() == field) if field else None
     if not field or field not in fields:
         raise ValueError(f"Choose the property that holds each shape’s class. Properties in the file: {', '.join(fields) or 'none'}.")
-    out = [(f, str(f["properties"][field]).strip()) for f in feats if (f.get("properties") or {}).get(field) not in (None, "")]
+    out = [(f, " ".join(str(f["properties"][field]).split())) for f in feats if (f.get("properties") or {}).get(field) not in (None, "")]
+    out = [(f, lab) for f, lab in out if lab]
     if not out:
         raise ValueError(f"No training shape has a value in “{field}”.")
-    return field, out
+    # Spellings that differ only in capitals or spacing are one class, named by its most common spelling.
+    spellings: dict[str, dict[str, int]] = {}
+    for _, lab in out:
+        s = spellings.setdefault(label_key(lab), {})
+        s[lab] = s.get(lab, 0) + 1
+    name = {k: max(s, key=lambda v: s[v]) for k, s in spellings.items()}  # ties: the first spelling met
+    return field, [(f, name[label_key(lab)]) for f, lab in out]
+
+
+def merged_spellings(fc: dict, field: str) -> list[str]:
+    """Descriptions of the training labels that were merged because they differ only in capitals or spacing."""
+    groups: dict[str, set[str]] = {}
+    for f in fc.get("features", []):
+        v = ((f or {}).get("properties") or {}).get(field)
+        if v not in (None, "") and str(v).strip():
+            groups.setdefault(label_key(str(v)), set()).add(" ".join(str(v).split()))
+    return [" = ".join(f"“{s}”" for s in sorted(g)) for g in groups.values() if len(g) > 1]
 
 
 #: Forest sizes offered. Time is proportional to the number of trees. Accuracy barely changes beyond ~100 trees
@@ -399,6 +436,9 @@ def classify_supervised(raster: Raster, bands: list[int], training: dict, roles:
         f"Random forest (Breiman 2001; scikit-learn, {trees} trees, √features per split) on {d} feature{'' if d == 1 else 's'} ({', '.join(features)}), "
         f"trained on {y.size:,} pixels from {len(shapes)} shapes labelled by “{field}” ({pixels_total:,} under the shapes; at most {max_per_class:,} per class, drawn at random).",
     ]
+    merged = merged_spellings(training, field)
+    if merged:
+        notes.append(f"Training labels that differ only in capitals or spacing were taken as one class: {'; '.join(merged)}.")
     if validation:
         notes.append(f"Cross-validation by shape ({folds} folds; a shape’s pixels are never split between training and test): {validation['overall'] * 100:.1f} % of held-out "
                      "training pixels classified correctly. Training shapes are chosen, not a random sample, so this is not the map’s accuracy: estimate that with a stratified sample.")
