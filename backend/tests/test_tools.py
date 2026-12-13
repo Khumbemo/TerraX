@@ -63,6 +63,32 @@ def test_series_trend(client):
     assert res["series"]["trend"]["n"] == 6 and "Trend (Mann–Kendall, n = 6)" in res["markdown"]
 
 
+def test_survey_uses_the_world_magnetic_model_when_no_declination_is_entered(client):
+    from terrax.services import geomag
+
+    res = run(client, "survey", {"file": sample(client, "survey_plot_synthetic.geojson")}, {"surveyDate": "2026-03-14"})
+    d = res["survey"]["declination"]
+    lat, lon = res["survey"]["features"][0]["centroid"]
+    assert d["declination"] == pytest.approx(geomag.declination(lat, lon, geomag.date(2026, 3, 14))["declination"]) and d["date"] == "2026-03-14"
+    assert "Bearing (magnetic)" in res["markdown"] and "WMM-2025" in res["markdown"]
+    typed = run(client, "survey", {"file": sample(client, "survey_plot_synthetic.geojson")}, {"declination": 1.5})
+    assert "declination" not in typed["survey"] and "1.5° east" in typed["markdown"]
+    old = run(client, "survey", {"file": sample(client, "survey_plot_synthetic.geojson")}, {"surveyDate": "2019-06-01"})
+    assert "declination" not in old["survey"] and "Bearing (magnetic)" not in old["markdown"]  # outside the model's years: no guess
+
+
+def test_magnetic_traverse_takes_the_declination_at_its_start(client):
+    from terrax.services import geomag
+
+    csv = b"Leg,Bearing,Distance\n1,0,100\n2,90,100\n3,180,100\n4,270,100\n"
+    f = client.post("/api/files", files={"file": ("trav.csv", csv, "text/csv")}).json()
+    res = run(client, "survey", {"file": f["id"]}, {"start": "25.67, 94.1", "magneticBearings": True, "surveyDate": "2026-03-14"})
+    d = geomag.declination(25.67, 94.1, geomag.date(2026, 3, 14))["declination"]
+    assert res["survey"]["declination"]["declination"] == pytest.approx(d)
+    first = res["survey"]["features"][0]["legs"][0]["bearing"]
+    assert (first - d + 180) % 360 - 180 == pytest.approx(0, abs=1e-3)  # magnetic north turned to true by the model's declination
+
+
 def test_survey_geojson_and_drawn(client):
     res = run(client, "survey", {"file": sample(client, "survey_plot_synthetic.geojson")})
     f = res["survey"]["features"][0]

@@ -735,7 +735,10 @@ def survey_markdown(r: dict, declination: float | None = None) -> str:
     lines += ["## Method and limits", "",
               "- Areas, perimeters, distances and bearings are geodesic values on the WGS84 ellipsoid (Karney 2013, via PROJ), exact for features of any size.",
               "- Bearings are initial geodesic azimuths from true north; magnetic bearings differ by the local declination." if declination is None else
-              f"- Bearings are initial geodesic azimuths from true north. Magnetic bearings use the declination entered by the user ({abs(declination):g}° {'east' if declination >= 0 else 'west'}): magnetic = true − declination. Declination changes with place and year; take it from a current geomagnetic model (for example the NOAA World Magnetic Model calculator)."]
+              (f"- Bearings are initial geodesic azimuths from true north. Magnetic bearings use the declination {abs(declination):.2f}° {'east' if declination >= 0 else 'west'} "
+               f"from the {r['declination']['source']} for {r['declination']['date']} at {r['declination']['lat']:.4f}°, {r['declination']['lon']:.4f}°: magnetic = true − declination. "
+               "Declination changes with place and year (by about a tenth of a degree a year in many places)." if r.get("declination") else
+               f"- Bearings are initial geodesic azimuths from true north. Magnetic bearings use the declination entered by the user ({abs(declination):g}° {'east' if declination >= 0 else 'west'}): magnetic = true − declination. Declination changes with place and year; take it from a current geomagnetic model (for example the NOAA World Magnetic Model calculator).")]
     if any_profile:
         lines.append("- Elevations come from the file (GPS or a DEM in the source software). GPS heights are typically about 1.5–3 times less precise than horizontal positions, and that noise inflates a summed ascent, so a 5 m threshold is also shown.")
     lines.append("- Accuracy is limited by the input coordinates: consumer GPS is typically 3–10 m, so small plots can carry large relative area errors.")

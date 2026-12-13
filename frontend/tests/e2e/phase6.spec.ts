@@ -94,7 +94,11 @@ test('survey: declination gives magnetic bearings; a GPX track has an elevation 
   await page.setInputFiles('#survey-file', { name: 'climb.gpx', mimeType: 'application/gpx+xml', buffer: Buffer.from(`<?xml version="1.0"?><gpx version="1.1" creator="t" xmlns="http://www.topografix.com/GPX/1/1"><trk><name>Climb</name><trkseg>${pts}</trkseg></trk></gpx>`) });
   await expect(page.locator('.elevation-profile')).toContainText('ascent');
   await expect(page.locator('.elevation-profile svg.recharts-surface')).toBeVisible();
+  // No declination entered: the World Magnetic Model's for the track and today.
+  await expect(page.locator('#survey-auto-declination')).toContainText('WMM-2025');
+  await expect(page.locator('.tool-body th', { hasText: 'Bearing (magnetic)' })).toBeVisible();
   await page.fill('#survey-declination', '-1.5');
+  await expect(page.locator('#survey-auto-declination')).toHaveCount(0);
   await expect(page.locator('.tool-body th', { hasText: 'Bearing (magnetic)' })).toBeVisible();
   await expect(page.locator('.report-card')).toContainText('1.5° west');
   expect(errors).toEqual([]);

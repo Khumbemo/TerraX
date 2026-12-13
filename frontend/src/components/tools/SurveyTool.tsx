@@ -41,6 +41,8 @@ interface SurveyResult {
   bounds: LatLngBounds | null;
   warnings: string[];
   /** A bearing–distance traverse: its closure, before the Bowditch adjustment. */
+  /** The World Magnetic Model declination used when none was entered. */
+  declination?: { declination: number; model: string; date: string; source: string };
   traverse?: { legs: number; length: number; closed: boolean; misclosure?: number; misclosureBearing?: number; precision?: number | null };
 }
 interface SurveyJob {
@@ -72,20 +74,24 @@ export default function SurveyTool({ onOutput, boundary, onBoundary, drawPoints,
   const [crs, setCrs] = useState<string>(() => getJSON<string>('survey-crs', ''));
   const [start, setStart] = useState<string>(() => getJSON<string>('survey-start', ''));
   const [magnetic, setMagnetic] = useState(false);
+  const [surveyDate, setSurveyDate] = useState<string>('');
   const [out, setOut] = useState<SurveyJob | null>(null);
   const result = out?.survey ?? null;
   const [source, setSource] = useState<{ file: StoredFile } | { geojson: FeatureCollection; name: string } | null>(null);
   const [declText, setDeclText] = useState<string>(() => getJSON<string>('declination', ''));
   const declNum = Number(declText);
   const declination = declText.trim() !== '' && Number.isFinite(declNum) && Math.abs(declNum) <= 90 ? declNum : null;
+  // The declination entered, or the World Magnetic Model's for the place and survey date.
+  const usedDecl = declination ?? result?.declination?.declination ?? null;
   const fail = (m: string) => notify(m, 'error');
 
-  const measure = async (src: NonNullable<typeof source>, close = closeRing, decl = declination, cs = crs, st = start, mag = magnetic) => {
+  const measure = async (src: NonNullable<typeof source>, close = closeRing, decl = declination, cs = crs, st = start, mag = magnetic, day = surveyDate) => {
     const inputs = 'file' in src ? { file: src.file.id } : {};
+    const when = day ? { surveyDate: day } : {};
     const params =
       'file' in src
-        ? { closeRing: close, declination: decl, crs: cs.trim() || null, start: st.trim() || null, magneticBearings: mag }
-        : { geojson: src.geojson, name: src.name, declination: decl };
+        ? { closeRing: close, declination: decl, crs: cs.trim() || null, start: st.trim() || null, magneticBearings: mag, ...when }
+        : { geojson: src.geojson, name: src.name, declination: decl, ...when };
     const r = await job.run('run', (signal, onProgress) => runJob<SurveyJob>('survey', inputs, params, { signal, onProgress }), fail);
     if (!r) return;
     setSource(src);
@@ -216,9 +222,21 @@ export default function SurveyTool({ onOutput, boundary, onBoundary, drawPoints,
           />
           Traverse bearings are magnetic
         </label>
-        <label className="param" title="Local magnetic declination, east positive. Take it from a current geomagnetic model such as the NOAA WMM calculator.">
+        <label className="param" title="Local magnetic declination, east positive. Leave empty to use the World Magnetic Model (WMM2025) for the place and survey date.">
           <span>Declination (° E)</span>
-          <input id="survey-declination" type="number" step="0.1" min="-90" max="90" placeholder="none" value={declText} onChange={e => setDeclText(e.target.value)} />
+          <input id="survey-declination" type="number" step="0.1" min="-90" max="90" placeholder="auto" value={declText} onChange={e => setDeclText(e.target.value)} />
+        </label>
+        <label className="param" title="The date of the survey, for the magnetic declination (it changes from year to year). Empty: today.">
+          <span>Survey date</span>
+          <input
+            id="survey-date"
+            type="date"
+            value={surveyDate}
+            onChange={e => {
+              setSurveyDate(e.target.value);
+              if (source) measure(source, closeRing, declination, crs, start, magnetic, e.target.value);
+            }}
+          />
         </label>
         <div className="button-row push-right">
           <button type="button" id="draw-start" className="btn" disabled={busy || Boolean(drawPoints)} onClick={() => onDraw([])}>
@@ -260,6 +278,12 @@ export default function SurveyTool({ onOutput, boundary, onBoundary, drawPoints,
               GPX
             </button>
           </div>
+          {result.declination && (
+            <p className="field-hint" id="survey-auto-declination">
+              Magnetic bearings use the declination {Math.abs(result.declination.declination).toFixed(2)}° {result.declination.declination >= 0 ? 'east' : 'west'} from the{' '}
+              {result.declination.model} for {result.declination.date}. Enter a value to use your own instead.
+            </p>
+          )}
           {result.traverse && (
             <section className="feature-card" id="survey-traverse">
               <div className="feature-head">
@@ -336,7 +360,7 @@ export default function SurveyTool({ onOutput, boundary, onBoundary, drawPoints,
                           <th>Leg</th>
                           <th>Distance</th>
                           <th>Bearing (true N)</th>
-                          {declination !== null && <th>Bearing (magnetic)</th>}
+                          {usedDecl !== null && <th>Bearing (magnetic)</th>}
                         </tr>
                       </thead>
                       <tbody>
@@ -347,7 +371,7 @@ export default function SurveyTool({ onOutput, boundary, onBoundary, drawPoints,
                             </td>
                             <td className="num">{units === 'imperial' ? lengthM(l.distance, units) : `${fmt(l.distance, 5)} m`}</td>
                             <td className="num">{l.bearing.toFixed(1)}°</td>
-                            {declination !== null && <td className="num">{magneticBearing(l.bearing, declination).toFixed(1)}°</td>}
+                            {usedDecl !== null && <td className="num">{magneticBearing(l.bearing, usedDecl).toFixed(1)}°</td>}
                           </tr>
                         ))}
                       </tbody>
