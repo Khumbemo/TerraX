@@ -3,12 +3,18 @@
 Inventory: each 8-connected patch of water is one water body. For each one TerraX reports:
 
 * **area**: the true ground area of its cells;
-* **perimeter**: the length of the pixel edges between the body and anything else. This is a staircase along the
-  pixel edges, so it is longer than a smooth shoreline: on average by 4/π ≈ 1.27 for shores running in every direction,
-  and by up to √2 ≈ 1.41 on a shore at 45° to the grid. It also depends on the pixel size (a finer grid traces more
-  of the shore), so compare perimeters only between maps of the same resolution;
+* **perimeter**: estimated with the Cauchy–Crofton formula, perimeter = ½ ∫∫ n(θ, p) dp dθ, where n is the number
+  of times the line at angle θ and offset p crosses the shore (e.g. Serra 1982). It is discretised over the grid's four
+  neighbour directions (rows, columns and both diagonals): each pair of neighbouring cells on either side of the shore
+  is one crossing, weighted by the spacing of the grid lines in that direction and by that direction's share of the
+  angles. The pixel edges themselves would be a staircase, longer than a smooth shore by 4/π ≈ 1.27 on average (√2 on a
+  shore at 45°) at any resolution; this estimate is exact on average over orientations (a digitised circle gives 2πr
+  within about 1 % from a radius of 5 pixels) and within about −5 % to +2 % for a straight shore, depending on its
+  angle to the grid (down to −8 % along the grid for a body 10 pixels across). Bodies of a few cells, whose shape the grid does not resolve, are given at least the perimeter of the circle
+  of their area (no shape has less). Finer pixels still trace more of a ragged shore, so compare perimeters between
+  maps of similar resolution;
 * **shoreline development** D_L = P / (2√(πA)) (Hutchinson 1957): 1 for a circle, larger for elongated or dendritic
-  bodies. It carries the perimeter's staircase bias (a pixelated circle gives about 1.27);
+  bodies;
 * **centroid**: the area-weighted mean position of its cells (for a crescent or a dendritic reservoir it can fall on land);
 * whether it touches the image edge, the analysis boundary, cloud or missing data, where its full extent is unknown:
   its area and perimeter are those of the visible part only.
@@ -76,21 +82,36 @@ class Inventory:
 
 
 def perimeters(labels: np.ndarray, n: int, dx: np.ndarray, dy: np.ndarray) -> np.ndarray:
-    """Length (m) of the pixel edges between each patch and anything else, image edges included; index 0 unused.
-    `dx`, `dy` are the cell width and height of each row (m); a horizontal edge takes the width of its own cell's row."""
+    """Perimeter (m) of each patch by the Cauchy–Crofton formula on the grid's four neighbour directions, image edges
+    included (outside the image counts as not water); index 0 unused. `dx`, `dy` are each row's cell width and height (m).
+
+    With θ₁ = atan(dy/dx), the directions (mod π) are 0 (along rows), θ₁ and π − θ₁ (diagonals) and π/2 (along
+    columns); each takes half the angle to its two neighbours (θ₁, π/4, π/4, π/2 − θ₁; π/4 each for square cells).
+    Lines along a direction v lie dx·dy/|v| apart. Perimeter = ½ Σ crossings × spacing × angle."""
     h, w = labels.shape
+    pad = np.zeros((h + 2, w + 2), dtype=labels.dtype)
+    pad[1:-1, 1:-1] = labels
+    row = np.clip(np.arange(h + 2) - 1, 0, h - 1)
+    rdx, rdy = dx[row].astype(np.float64), dy[row].astype(np.float64)
+    mdx, mdy = (rdx[:-1] + rdx[1:]) / 2, (rdy[:-1] + rdy[1:]) / 2  # between padded rows k and k + 1
     per = np.zeros(n + 1)
-    rows_dy = np.broadcast_to(dy[:, None], (h, w - 1))
-    left, right = labels[:, :-1], labels[:, 1:]
-    diff = left != right
-    per += np.bincount(left[diff], weights=rows_dy[diff], minlength=n + 1)
-    per += np.bincount(right[diff], weights=rows_dy[diff], minlength=n + 1)
-    per += np.bincount(labels[:, 0], weights=dy, minlength=n + 1) + np.bincount(labels[:, -1], weights=dy, minlength=n + 1)
-    up, down = labels[:-1], labels[1:]
-    diff = up != down
-    per += np.bincount(up[diff], weights=np.broadcast_to(dx[:-1, None], (h - 1, w))[diff], minlength=n + 1)
-    per += np.bincount(down[diff], weights=np.broadcast_to(dx[1:, None], (h - 1, w))[diff], minlength=n + 1)
-    per += np.bincount(labels[0], weights=np.full(w, dx[0]), minlength=n + 1) + np.bincount(labels[-1], weights=np.full(w, dx[-1]), minlength=n + 1)
+
+    def add(a: np.ndarray, b: np.ndarray, weight_rows: np.ndarray) -> None:
+        diff = a != b
+        wgt = np.broadcast_to(weight_rows[:, None], a.shape)[diff]
+        per[:] += np.bincount(a[diff], weights=wgt, minlength=n + 1)[: n + 1]
+        per[:] += np.bincount(b[diff], weights=wgt, minlength=n + 1)[: n + 1]
+
+    th = np.arctan2(rdy, rdx)  # per padded row
+    th_m = np.arctan2(mdy, mdx)
+    # Along rows: lines (rows) dy apart, angle share θ₁.
+    add(pad[:, :-1], pad[:, 1:], 0.5 * rdy * th)
+    # Along columns: lines dx apart, angle share π/2 − θ₁.
+    add(pad[:-1], pad[1:], 0.5 * mdx * (np.pi / 2 - th_m))
+    # Diagonals: lines dx·dy/√(dx² + dy²) apart, angle share π/4 each.
+    diag = 0.5 * (mdx * mdy / np.hypot(mdx, mdy)) * (np.pi / 4)
+    add(pad[:-1, :-1], pad[1:, 1:], diag)
+    add(pad[:-1, 1:], pad[1:, :-1], diag)
     per[0] = 0
     return per
 
@@ -138,6 +159,9 @@ def inventory(water: np.ndarray, unknown: np.ndarray, geo: Ground, transform, cr
     k = int(order.size)
     area_k = np.concatenate([[0.0], area[order]])
     per = perimeters(labels, k, geo.dx, geo.dy) if k else np.zeros(1)
+    # No shape is shorter round than the circle of its area (isoperimetric inequality). The four-direction estimate can
+    # fall below that for bodies of a few cells, whose shape the grid does not resolve; they take the circle's perimeter.
+    per = np.maximum(per, 2 * np.sqrt(np.pi * area_k * 1e4))
     lon, lat = _centroids(labels, k, geo.cell_area, transform, crs, geographic) if k else (np.full(1, np.nan), np.full(1, np.nan))
     near = ndimage.binary_dilation(unknown, structure=EIGHT)
     near[0, :] = near[-1, :] = True
@@ -211,10 +235,11 @@ def to_csv(records: list[dict[str, Any]]) -> str:
 
 
 def inventory_notes(inv: Inventory, min_ha: float, what: str) -> list[str]:
-    notes = [f"Water bodies are the 8-connected patches of {what}. Perimeters follow the pixel edges, so they are longer than the real "
-             "shoreline (on average by about 27 % for shores in every direction, up to 41 % on diagonal shores) and grow with finer pixels; "
-             "compare them only between maps of the same resolution. Shoreline development is P / (2√(πA)) (Hutchinson 1957) and carries the "
-             "same bias. A centroid is the area-weighted centre and can fall on land for curved bodies."]
+    notes = [f"Water bodies are the 8-connected patches of {what}. Perimeters are Cauchy–Crofton estimates over the grid's rows, "
+             "columns and diagonals (counting along the pixel edges would add about 27 % on round shores): within about 1 % for a round lake "
+             "from a radius of 5 pixels and about −5 % to +2 % for a straight shore, depending on its angle (−8 % along the grid at 10 pixels across); bodies of a few cells get at least the "
+             "perimeter of a circle of their area. Finer pixels trace more of a ragged shore, so compare perimeters between maps of similar "
+             "resolution. Shoreline development is P / (2√(πA)) (Hutchinson 1957): 1 for a circle. A centroid is the area-weighted centre and can fall on land for curved bodies."]
     if inv.removed:
         notes.append(f"{inv.removed:,} water bodies smaller than {fmt(min_ha, 3)} ha ({fmt(inv.removed_ha, 4)} ha in all) are left out of the inventory.")
     t = int(inv.truncated[1:].sum())
