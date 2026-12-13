@@ -231,9 +231,10 @@ def same_grid(a: Meta, b: Meta) -> bool:
     return all(abs(x - y) <= tol for x, y in zip(a.bbox, b.bbox, strict=True)) and a.epsg == b.epsg
 
 
-def warp_to_grid(src: Path, target: Path, out: Path) -> bool:
+def warp_to_grid(src: Path, target: Path, out: Path, nearest: bool = False) -> bool:
     """Resamples `src` onto `target`'s grid (CRS, extent, pixel size) as a new GeoTIFF, block by block, with bilinear
-    interpolation; the data type is kept (so Landsat digital numbers stay recognisable). False when there is nothing
+    interpolation, or nearest neighbour when `nearest` (for bands that must keep their exact values: class or bit-flag
+    masks, dB); the data type is kept (so Landsat digital numbers stay recognisable). False when there is nothing
     to resample: either file lacks a CRS, or the result has no data (the images do not overlap)."""
     import rasterio
     from rasterio.enums import Resampling
@@ -249,7 +250,7 @@ def warp_to_grid(src: Path, target: Path, out: Path) -> bool:
         profile = {"driver": "GTiff", "dtype": s.dtypes[0], "count": s.count, "crs": crs, "transform": transform, "width": width, "height": height,
                    "nodata": nodata, "tiled": True, "blockxsize": 256, "blockysize": 256, "compress": "deflate"}
         found = False
-        with WarpedVRT(s, crs=crs, transform=transform, width=width, height=height, resampling=Resampling.bilinear, nodata=nodata) as vrt, \
+        with WarpedVRT(s, crs=crs, transform=transform, width=width, height=height, resampling=Resampling.nearest if nearest else Resampling.bilinear, nodata=nodata) as vrt, \
                 rasterio.open(out, "w", **profile) as d:
             for _, win in d.block_windows(1):
                 block = vrt.read(window=win)

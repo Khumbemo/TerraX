@@ -453,8 +453,8 @@ export default function WaterTool({ onOutput, boundary }: { onOutput: (out: Tool
         {dates === 'many'
           ? 'Upload three or more images of the same area on one grid, with the date in each file name (2024-03-15 or 20240315). TerraX uses one threshold for every date and maps how often each pixel was water when it could be seen (water occurrence), with the water seen on each date.'
           : mode === 'optical'
-            ? 'Upload a multispectral image (Sentinel-2, Landsat), or two of the same area on the same grid to map new water. MNDWI is used with a SWIR1 band, NDWI otherwise; with a red band TerraX also gives a turbidity index, and with a red-edge band a chlorophyll index. Every run lists the water bodies it finds.'
-            : 'Upload Sentinel-1 backscatter (VV) from before and during a flood on the same grid, or one date for open water. Radar sees through the cloud that usually covers floods. Use the radar tool’s search to download dates that line up.'}
+            ? 'Upload a multispectral image (Sentinel-2, Landsat), or two of the same area to map new water (an image on another grid is lined up with the first). MNDWI is used with a SWIR1 band, NDWI otherwise; with a red band TerraX also gives a turbidity index, and with a red-edge band a chlorophyll index. Every run lists the water bodies it finds.'
+            : 'Upload Sentinel-1 backscatter (VV) from before and during a flood (lined up automatically if their grids differ), or one date for open water. Radar sees through the cloud that usually covers floods. Use the radar tool’s search to download dates that line up.'}
       </p>
       <div className="drop-pair">
         {dates === 'many' ? (
@@ -463,7 +463,7 @@ export default function WaterTool({ onOutput, boundary }: { onOutput: (out: Tool
             compact
             label="Images from several dates"
             accept=".tif,.tiff"
-            hint="GeoTIFFs · same grid · date in the file name"
+            hint="GeoTIFFs · date in the file name"
             busy={busy === 'series'}
             loaded={series.length ? `${series.length} images` : null}
             onFile={f => loadSeries([f])}
@@ -477,7 +477,7 @@ export default function WaterTool({ onOutput, boundary }: { onOutput: (out: Tool
               compact
               label="After (optional)"
               accept=".tif,.tiff"
-              hint="GeoTIFF · same grid"
+              hint="GeoTIFF · same area"
               busy={busy === 'b'}
               loaded={b?.name}
               onFile={f => load(f, 'b')}

@@ -13,7 +13,7 @@ from ..processing import waterbodies as wb
 from ..processing.indices import LANDSAT_C2_L2, LANDSAT_NOTE, guess_band_map, looks_landsat_c2
 from ..processing.patches import label_patches, patch_areas, patches_to_geojson
 from ..processing.radar import PLAUSIBLE_MEDIAN_DB, detect_scale, lee_filter, median_db, to_linear
-from ..processing.rio import Raster, apply_qa, ground_geometry, same_grid
+from ..processing.rio import Raster, apply_qa, ground_geometry, same_grid, warp_to_grid
 from ..processing.zonal import boundary_mask
 from . import tool
 from .common import boundary, class_geotiff, class_overlay, clean, display_grid, distinct_dates, grid_crs, number, raster
@@ -50,6 +50,21 @@ def _optical(r: Raster, params: dict, notes: list[str]) -> tuple[np.ndarray, str
         notes.append(f"{r.meta.filename}: {LANDSAT_NOTE}")
     v, name = wp.water_index(dict(zip(use, arrays, strict=True)))
     return v, name
+
+
+def _align(ctx: ToolContext, a: Raster, b: Raster, which: str, notes: list[str]) -> Raster:
+    """`b` on `a`'s grid, by nearest neighbour: every value stays one the image had, so cloud-mask classes and bit flags
+    stay valid and dB values are not averaged."""
+    from ..config import settings
+
+    out = ctx.dir / f"aligned_{len(list(ctx.dir.glob('aligned_*.tif')))}.tif"
+    if not warp_to_grid(b.path, a.path, out, nearest=True):
+        raise ToolError(f"{b.meta.filename} is on a different grid from {a.meta.filename} ({b.meta.width}×{b.meta.height} vs {a.meta.width}×{a.meta.height} pixels) "
+                        "and could not be lined up: both need a coordinate reference system, and they must overlap.")
+    notes.append(f"The {which} image ({b.meta.filename}, {b.meta.width}×{b.meta.height} pixels) was on a different grid, so it was resampled onto the grid of "
+                 f"{a.meta.filename} ({a.meta.width}×{a.meta.height}) by nearest neighbour, which keeps mask classes and values exact but can shift edges by up "
+                 "to half a cell. Exporting every date with the same region, scale and CRS avoids it.")
+    return Raster(out, b.meta.filename, max_pixels=settings().max_pixels)
 
 
 def _radar_db(r: Raster, band: int, notes: list[str]) -> np.ndarray:
@@ -224,10 +239,10 @@ def run(ctx: ToolContext, inputs: dict, params: dict) -> dict:
     distinct_dates(ctx, inputs, "a", "b")
     a = raster(ctx, inputs, "a")
     b = raster(ctx, inputs, "b", required=False)
-    if b is not None and not same_grid(a.meta, b.meta):
-        raise ToolError("The two images must be on the same grid (same area, pixel size and CRS) to be compared pixel by pixel.")
-    bnd = boundary(params)
     notes: list[str] = []
+    if b is not None and not same_grid(a.meta, b.meta):
+        b = _align(ctx, a, b, "later", notes)
+    bnd = boundary(params)
     ctx.progress(0.2, "Reading the images")
     if mode == "optical":
         va, name = _optical(a, params, notes)
@@ -378,13 +393,20 @@ def _series(ctx: ToolContext, inputs: dict, params: dict, mode: str) -> dict:
     if len({d for _, d in dated}) < len(dated):
         raise ToolError("Two images have the same date. Keep one image per date.")
     a = dated[0][0]
-    if not all(same_grid(a.meta, r.meta) and (r.gw, r.gh) == (a.gw, a.gh) for r, _ in dated):
-        raise ToolError("All images must be on the same grid (same area, pixel size and CRS). Export every date with the same region, scale and CRS.")
+    notes: list[str] = []
+    off = [i for i, (r, _) in enumerate(dated) if i and not same_grid(a.meta, r.meta)]
+    for i in off:
+        dated[i] = (_align(ctx, a, dated[i][0], f"date {dated[i][1]}", []), dated[i][1])
+    if off:
+        notes.append(f"{len(off)} of the {len(dated)} images ({', '.join(dated[i][0].meta.filename for i in off[:5])}{'…' if len(off) > 5 else ''}) were on a different "
+                     f"grid from the first ({a.meta.filename}) and were resampled onto it by nearest neighbour, which keeps mask classes and values exact but can "
+                     "shift edges by up to half a cell. Exporting every date with the same region, scale and CRS avoids it.")
+    if not all((r.gw, r.gh) == (a.gw, a.gh) for r, _ in dated):
+        raise ToolError("The images could not be put on one analysis grid. Export every date with the same region, scale and CRS.")
     band = int(number(params, "band", 0, 0, 100, "Choose the VV band (1 for Sentinel-1 files from TerraX).")) if mode == "radar" else 0
     n = len(dated)
     min_obs = int(number(params, "minObs", min(3, n), 1, n, f"Set the minimum valid observations per pixel between 1 and {n}."))
     almost = number(params, "almostPct", 90, 50, 100, "Set the share for water almost always between 50 and 100 %.")
-    notes: list[str] = []
 
     def values(r: Raster, keep_notes: bool) -> tuple[np.ndarray, str]:
         sink = notes if keep_notes and not (mode == "optical" and r.meta.bands == 1) else []  # single-band files: one note below
