@@ -9,7 +9,6 @@ WGS84 from their .prj.
 from __future__ import annotations
 
 import csv
-import io
 import json
 import math
 import re
@@ -24,9 +23,6 @@ from .stats import fmt
 
 GEOD = Geod(ellps="WGS84")
 ACRE_M2 = 4046.8564224
-LAT_NAMES = ["lat", "latitude", "y", "lat_dd", "northing_dd"]
-LON_NAMES = ["lon", "lng", "long", "longitude", "x", "lon_dd"]
-ELE_NAMES = ["ele", "elev", "elevation", "alt", "altitude", "z", "height"]
 
 
 # ── Parsing ──────────────────────────────────────────────────────────────────
@@ -113,41 +109,158 @@ def parse_gpx(src: bytes, filename: str) -> dict:
     return {"type": "FeatureCollection", "features": feats}
 
 
-def parse_coordinate_csv(src: bytes, filename: str, close_ring: bool) -> tuple[dict, list[str]]:
-    rows = list(csv.DictReader(io.StringIO(src.decode("utf-8-sig", errors="replace"))))
-    fields = [f.strip() for f in (rows[0].keys() if rows else [])] if rows else []
-    keys = list(rows[0].keys()) if rows else []
-    find = lambda names: next((k for k in keys if k and k.strip().lower() in names), None)
-    lat_k, lon_k, ele_k = find(LAT_NAMES), find(LON_NAMES), find(ELE_NAMES)
-    if not lat_k or not lon_k:
-        raise ValueError(f'{filename} needs latitude and longitude columns (for example "lat" and "lon"). Found: {", ".join(fields) or "no header"}.')
-    pts, bad = [], 0
-    for r in rows:
+_DMS = re.compile(r"""^\s*([NSEW])?\s*([+-]?\d+(?:[.,]\d+)?)\s*(?:°|º|d|\s|:)?\s*(?:(\d+(?:[.,]\d+)?)\s*(?:'|′|m|\s|:)?\s*(?:(\d+(?:[.,]\d+)?)\s*(?:"|″|''|s)?)?)?\s*([NSEW])?\s*$""", re.I)
+
+
+def parse_degrees(s: str, axis: str) -> float | None:
+    """A latitude or longitude as decimal degrees from "25.67", "25,67", "-25.67", "25.67N", "S 25.67", "25°40'12\"N", "25 40 12.3 N" or "25:40:12".
+    A hemisphere letter must suit the axis (N/S for latitude, E/W for longitude); S and W make the value negative."""
+    s = (s or "").strip().replace("−", "-")
+    if not s:
+        return None
+    m = _DMS.match(s)
+    if not m:
+        return None
+    h1, d, mi, se, h2 = m.groups()
+    if h1 and h2:
+        return None
+    hemi = (h1 or h2 or "").upper()
+    if hemi and hemi not in ("NS" if axis == "lat" else "EW"):
+        return None
+    num = lambda x: float(x.replace(",", ".")) if x else 0.0
+    deg, mins, secs = num(d), num(mi), num(se)
+    if mins >= 60 or secs >= 60 or ((mi or se) and "." in d.replace(",", ".")):
+        return None
+    v = abs(deg) + mins / 60 + secs / 3600
+    neg = d.strip().startswith("-") or hemi in ("S", "W")
+    return -v if neg else v
+
+
+def _header_key(h: str | None) -> str:
+    """A header reduced to letters, without units in brackets: "Latitude (deg)" → "latitude", "LAT_DD" → "latdd"."""
+    return re.sub(r"[^a-z]", "", re.sub(r"\(.*?\)|\[.*?\]", "", (h or "").lower()))
+
+
+_LAT_KEYS = {"lat", "latitude", "latdd", "latdeg", "latdecimal", "y", "northingdd", "gpslatitude", "lati"}
+_LON_KEYS = {"lon", "lng", "long", "longitude", "londd", "londeg", "longdd", "longdeg", "x", "gpslongitude", "longi"}
+_ELE_KEYS = {"ele", "elev", "elevation", "alt", "altitude", "z", "height", "elevationm", "altitudem"}
+_EAST_KEYS = {"easting", "east", "e", "eastingm", "x", "xm"}
+_NORTH_KEYS = {"northing", "north", "n", "northingm", "y", "ym"}
+_ZONE_KEYS = {"zone", "utmzone", "utm"}
+
+
+def projected_crs(text: str) -> int | None:
+    """An EPSG code from "EPSG:32646", "32646", "46N", "UTM 46N", "46 S" or "zone 46 north"."""
+    s = (text or "").strip().upper().replace("ZONE", "").replace("UTM", "").replace("NORTH", "N").replace("SOUTH", "S")
+    if m := re.fullmatch(r"\s*(?:EPSG:)?\s*(\d{4,5})\s*", s):
+        return int(m.group(1))
+    if m := re.fullmatch(r"\s*(\d{1,2})\s*([NS])\s*", s):
+        zone = int(m.group(1))
+        if 1 <= zone <= 60:
+            return (32600 if m.group(2) == "N" else 32700) + zone
+    return None
+
+
+def _decode_table(src: bytes) -> tuple[list[str], list[list[str]], str]:
+    """Header and rows of a delimited text table, with the delimiter found among , ; tab and |."""
+    text = src.decode("utf-8-sig", errors="replace")
+    lines = [ln for ln in text.splitlines() if ln.strip()]
+    if not lines:
+        return [], [], ","
+    head = lines[0]
+    counts = {d: head.count(d) for d in (",", ";", "\t", "|")}
+    delim = max(counts, key=lambda d: counts[d]) if max(counts.values()) else ","
+    rows = list(csv.reader(lines, delimiter=delim))
+    return [c.strip() for c in rows[0]], rows[1:], delim
+
+
+def parse_coordinate_csv(src: bytes, filename: str, close_ring: bool, crs: str | None = None) -> tuple[dict, list[str]]:
+    header, rows, delim = _decode_table(src)
+    keys = [_header_key(h) for h in header]
+    col = lambda names: next((i for i, k in enumerate(keys) if k in names), -1)
+    lat_i, lon_i, ele_i = col(_LAT_KEYS), col(_LON_KEYS), col(_ELE_KEYS)
+    east_i, north_i, zone_i = col(_EAST_KEYS), col(_NORTH_KEYS), col(_ZONE_KEYS)
+    cell = lambda r, i: r[i].strip() if 0 <= i < len(r) else ""
+    warnings: list[str] = []
+    # Eastings/northings: columns named so, or x/y holding values far beyond degrees.
+    named_lat = lat_i >= 0 and keys[lat_i] != "y"
+    projected = not named_lat and east_i >= 0 and north_i >= 0
+    if projected and keys[east_i] == "x":
+        sample = [_num_cell(cell(r, east_i), delim) for r in rows[:20]]
+        projected = any(v is not None and abs(v) > 360 for v in sample)
+        if not projected:
+            lat_i, lon_i = north_i, east_i  # x/y in degrees
+    pts: list[list[float]] = []
+    bad = 0
+    if projected:
+        code = projected_crs(crs or "") or (projected_crs(cell(rows[0], zone_i)) if rows and zone_i >= 0 else None)
+        if code is None:
+            raise ValueError(f"{filename} has eastings and northings: give their coordinate system, a UTM zone such as 46N or an EPSG code such as 32646 "
+                             "(in “Coordinate system of eastings/northings”), or add a zone column.")
         try:
-            lat, lon = float(r[lat_k]), float(r[lon_k])
-        except (TypeError, ValueError):
-            bad += 1
-            continue
-        if not (math.isfinite(lat) and math.isfinite(lon)) or abs(lat) > 90 or abs(lon) > 180:
-            bad += 1
-            continue
-        try:
-            z = float(r[ele_k]) if ele_k and r[ele_k] != "" else math.nan
-        except ValueError:
-            z = math.nan
-        pts.append([lon, lat, z] if math.isfinite(z) else [lon, lat])
+            tr = Transformer.from_crs(code, 4326, always_xy=True)
+        except Exception:
+            raise ValueError(f"EPSG:{code} is not a coordinate system TerraX knows.") from None
+        for r in rows:
+            e, n = _num_cell(cell(r, east_i), delim), _num_cell(cell(r, north_i), delim)
+            if e is None or n is None:
+                bad += 1
+                continue
+            lon, lat = tr.transform(e, n)
+            if not (math.isfinite(lat) and math.isfinite(lon) and abs(lat) <= 90):
+                bad += 1
+                continue
+            z = _num_cell(cell(r, ele_i), delim) if ele_i >= 0 else None
+            pts.append([lon, lat, z] if z is not None else [lon, lat])
+        warnings.append(f"Eastings and northings were converted from EPSG:{code} ({tr.source_crs.name if tr.source_crs else 'projected'}) to WGS84 longitude/latitude.")
+    else:
+        if lat_i < 0 or lon_i < 0:
+            raise ValueError(f'{filename} needs latitude and longitude columns (for example "lat" and "lon"), or easting and northing columns with their '
+                             f'coordinate system. Found: {", ".join(header) or "no header"}.')
+        for r in rows:
+            lat, lon = parse_degrees(_dec(cell(r, lat_i), delim), "lat"), parse_degrees(_dec(cell(r, lon_i), delim), "lon")
+            if lat is None or lon is None or abs(lat) > 90 or abs(lon) > 180:
+                bad += 1
+                continue
+            z = _num_cell(cell(r, ele_i), delim) if ele_i >= 0 else None
+            pts.append([lon, lat, z] if z is not None else [lon, lat])
     if not pts:
-        raise ValueError(f"{filename} has no valid decimal-degree coordinates.")
+        raise ValueError(f"{filename} has no readable coordinates (decimal degrees such as 25.6712, degrees–minutes–seconds such as 25°40'12\"N, or eastings/northings).")
+    kept = [pts[0]]
+    for q in pts[1:]:
+        if q[0] != kept[-1][0] or q[1] != kept[-1][1]:
+            kept.append(q)
+    if close_ring and len(kept) > 3 and kept[-1][:2] == kept[0][:2]:
+        kept.pop()  # the file already repeats the first corner at the end
+    repeats = len(pts) - len(kept)
     name = re.sub(r"\.[^.]+$", "", filename)
     geom: dict[str, Any]
-    if close_ring and len(pts) >= 3:
-        geom = {"type": "Polygon", "coordinates": [[*pts, pts[0]]]}
-    elif len(pts) >= 2:
-        geom = {"type": "LineString", "coordinates": pts}
+    if close_ring and len(kept) >= 3:
+        geom = {"type": "Polygon", "coordinates": [[*kept, kept[0]]]}
+    elif len(kept) >= 2:
+        geom = {"type": "LineString", "coordinates": kept}
+        if close_ring:
+            warnings.append(f"{filename} has only {len(kept)} distinct points, too few for a boundary, so it is measured as a line.")
     else:
-        geom = {"type": "Point", "coordinates": pts[0]}
-    warn = [f"{bad} row{'' if bad == 1 else 's'} without valid coordinates were skipped."] if bad else []
-    return {"type": "FeatureCollection", "features": [{"type": "Feature", "properties": {"name": name}, "geometry": geom}]}, warn
+        geom = {"type": "Point", "coordinates": kept[0]}
+    if bad:
+        warnings.append(f"{bad} row{'' if bad == 1 else 's'} without readable coordinates {'were' if bad != 1 else 'was'} skipped.")
+    if repeats:
+        warnings.append(f"{repeats} repeated point{'' if repeats == 1 else 's'} (the same position as the one before) {'were' if repeats != 1 else 'was'} dropped.")
+    return {"type": "FeatureCollection", "features": [{"type": "Feature", "properties": {"name": name}, "geometry": geom}]}, warnings
+
+
+def _dec(s: str, delim: str) -> str:
+    """A decimal comma becomes a point when the comma is not the delimiter (1,5 → 1.5)."""
+    return s.replace(",", ".") if delim != "," else s
+
+
+def _num_cell(s: str, delim: str) -> float | None:
+    try:
+        v = float(_dec(s, delim).replace(" ", ""))
+    except ValueError:
+        return None
+    return v if math.isfinite(v) else None
 
 
 def parse_shapefile_zip(path: Path, filename: str) -> tuple[dict, list[str]]:
@@ -175,7 +288,7 @@ def parse_shapefile_zip(path: Path, filename: str) -> tuple[dict, list[str]]:
     return json.loads(gdf.to_json(drop_id=True)), warnings
 
 
-def parse_survey_file(path: Path, filename: str, close_ring: bool) -> tuple[dict, str, list[str]]:
+def parse_survey_file(path: Path, filename: str, close_ring: bool, crs: str | None = None) -> tuple[dict, str, list[str]]:
     ext = filename.rsplit(".", 1)[-1].lower() if "." in filename else ""
     src = path.read_bytes()
     warnings: list[str] = []
@@ -203,8 +316,8 @@ def parse_survey_file(path: Path, filename: str, close_ring: bool) -> tuple[dict
         raise ValueError("KMZ is a zipped KML. Unzip it and upload the .kml file inside.")
     elif ext == "gpx":
         fc, fmt_name = parse_gpx(src, filename), "GPX"
-    elif ext in ("csv", "txt"):
-        fc, warnings = parse_coordinate_csv(src, filename, close_ring)
+    elif ext in ("csv", "txt", "tsv"):
+        fc, warnings = parse_coordinate_csv(src, filename, close_ring, crs)
         fmt_name = "CSV"
     elif ext == "zip":
         fc, warnings = parse_shapefile_zip(path, filename)
@@ -452,6 +565,23 @@ def magnetic_bearing(true_bearing: float, declination: float) -> float:
     return ((true_bearing - declination) % 360 + 360) % 360
 
 
+def near_text(p: dict) -> str:
+    """"3.2 km NE of Kohima", or "at Kohima" within half a kilometre."""
+    if p["distanceKm"] < 0.5 or not p.get("direction"):
+        return f"at {p['name']}"
+    return f"{fmt(p['distanceKm'], 3)} km {p['direction']} of {p['name']}"
+
+
+def add_nearest_place(r: dict) -> None:
+    """Names the nearest bundled place (Natural Earth populated places) for each feature's centre, so a boundary in the wrong place shows."""
+    from ..services.place import nearest_places
+
+    for f in r["features"]:
+        lat, lon = f["centroid"]
+        near = nearest_places(lat, lon, 1)
+        f["near"] = near[0] if near else None
+
+
 def survey_markdown(r: dict, declination: float | None = None) -> str:
     n = len(r["features"])
     lines = ["## Dataset", "", f"- File: {r['filename']} ({r['format']}); {n} feature{'' if n == 1 else 's'}", "", "## Results", ""]
@@ -464,6 +594,8 @@ def survey_markdown(r: dict, declination: float | None = None) -> str:
         if f["length"] is not None:
             lines.append(f"- {'Perimeter' if f['kind'] == 'Polygon' else 'Length'}: {format_length(f['length'])}")
         lines.append(f"- Vertices: {len(f['vertices'])}; centroid {to_dms(f['centroid'][0], 'N', 'S')}, {to_dms(f['centroid'][1], 'E', 'W')}")
+        if f.get("near"):
+            lines.append(f"- Location: {near_text(f['near'])}. If this is not where the land is, latitude and longitude may be swapped or the wrong coordinate system was chosen.")
         if f["elevation"]:
             lines.append(f"- Elevation range: {fmt(f['elevation']['min'])}–{fmt(f['elevation']['max'])} m (from the file)")
         lines += [f"- Method: {f['method']}", ""]
