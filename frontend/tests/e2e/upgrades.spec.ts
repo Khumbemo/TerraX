@@ -259,8 +259,16 @@ test('land cover: classify, rename a class and export', async ({ page }) => {
   await page.click('button:has-text("Try synthetic scene")');
   await expect(page.locator('.tabular-view tbody tr')).toHaveCount(5);
   await expect(page.locator('#landcover-label-1')).toHaveValue('Water (suggested)');
+  // Two clusters share the "Dense vegetation" suggestion: the class number keeps their names apart for validation.
+  await expect(page.locator('#landcover-label-3')).toHaveValue('Dense vegetation (suggested, class 3)');
+  await expect(page.locator('#landcover-label-4')).toHaveValue('Dense vegetation (suggested, class 4)');
+  await expect(page.locator('#landcover-duplicate-names')).toHaveCount(0);
   await page.fill('#landcover-label-1', 'River');
   await expect(page.locator('.report-card table')).toContainText('River');
+  await page.fill('#landcover-label-2', ' river ');
+  await expect(page.locator('#landcover-duplicate-names')).toContainText('Classes 1 and 2 have the same name');
+  await page.fill('#landcover-label-2', 'Bare');
+  await expect(page.locator('#landcover-duplicate-names')).toHaveCount(0);
   await page.fill('#landcover-k', '3');
   await page.click('#landcover-run');
   await expect(page.locator('.tabular-view tbody tr')).toHaveCount(3);

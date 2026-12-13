@@ -19,6 +19,7 @@ from ..auth import Principal, principal
 from ..config import settings
 from ..processing import emissions as em
 from ..processing.accuracy import allocate, assess, stratified_sample
+from ..processing.landcover import duplicate_labels, label_key
 from ..processing.rio import Raster, grid_to_lonlat_arrays
 from ..processing.stats import fmt
 from ..signing import sign_urls
@@ -67,6 +68,16 @@ def _job(job_id: str, p: Principal) -> tuple[_Map, Path]:
     return _Map(labels=res["labels"], file=res["file"], filename=res["filename"]), art
 
 
+def _distinct(labels: list[str]) -> None:
+    """Reference labels are matched to map classes by name, so two classes with one name cannot be validated."""
+    dup = duplicate_labels(labels)
+    if dup:
+        which = "; ".join(f"classes {', '.join(map(str, ids[:-1]))} and {ids[-1]} are all called “{name}”" if len(ids) > 2 else
+                          f"classes {ids[0]} and {ids[1]} are both called “{name}”" for name, ids in dup)
+        raise HTTPException(400, f"Each class needs its own name for validation, because reference labels are matched to classes by name: {which}. "
+                                 "Rename them (or run the classification with fewer classes) and draw the sample again.")
+
+
 def _mapped(classes: np.ndarray, row_area: np.ndarray, k: int) -> np.ndarray:
     """Mapped area of classes 1..k (ground units of row_area), counted in row blocks."""
     out = np.zeros(k)
@@ -91,6 +102,7 @@ def sample(job_id: str, req: SampleRequest, p: Principal = Depends(principal)) -
     classes, row_area = d["classes"], d["rowArea"]
     k = len(m.labels)
     labels = [(req.labels[i] if req.labels and i < len(req.labels) and req.labels[i] else m.labels[i]) for i in range(k)]
+    _distinct(labels)
     areas = _mapped(classes, row_area, k)
     present = int((areas > 0).sum())
     total = req.total or max(100 * present, req.minPerClass * present)
@@ -193,8 +205,9 @@ def accuracy(job_id: str, req: AccuracyRequest, who: Principal = Depends(princip
     else:
         raise HTTPException(400, "Send the labelled sample file or the labels.")
     labels: list[str] = s["labels"]
+    _distinct(labels)  # samples drawn before names had to be distinct
     k = len(labels)
-    by_name = {lab.strip().lower(): i for i, lab in enumerate(labels)}
+    by_name = {label_key(lab): i for i, lab in enumerate(labels)}
     counts = np.zeros((k, k), dtype=np.int64)
     unknown: set[str] = set()
     missing = 0
@@ -203,7 +216,7 @@ def accuracy(job_id: str, req: AccuracyRequest, who: Principal = Depends(princip
         if not ref:
             missing += 1
             continue
-        j = by_name.get(ref.lower())
+        j = by_name.get(label_key(ref))
         if j is None and ref.isdigit() and 1 <= int(ref) <= k:
             j = int(ref) - 1
         if j is None:
