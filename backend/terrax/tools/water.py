@@ -10,7 +10,7 @@ import numpy as np
 
 from ..processing import water as wp
 from ..processing import waterbodies as wb
-from ..processing.indices import LANDSAT_C2_L2, LANDSAT_NOTE, guess_band_map, looks_landsat_c2
+from ..processing.indices import guess_band_map, reflectance_scale
 from ..processing.patches import label_patches, patch_areas, patches_to_geojson
 from ..processing.radar import PLAUSIBLE_MEDIAN_DB, detect_scale, lee_filter, median_db, to_linear
 from ..processing.rio import Raster, apply_qa, ground_geometry, same_grid
@@ -23,8 +23,9 @@ HAND_MAX_DEFAULT = 15.0  # m; TerraX's default, to be set from the terrain and t
 STREAM_KM2_DEFAULT = 0.5  # km² draining to a cell for it to start a channel: the hydrology tool's default
 
 
-def _optical(r: Raster, params: dict, notes: list[str]) -> tuple[np.ndarray, str]:
-    """The water index of one image (NaN where cloudy or no data)."""
+def _optical(r: Raster, params: dict, notes: list[str], scales: dict[str, tuple[float, float]] | None = None) -> tuple[np.ndarray, str]:
+    """The water index of one image (NaN where cloudy or no data). The reflectance scale found for the image goes into
+    `scales` (by file name), so its other bands are read on the same scale."""
     if r.meta.bands == 1:
         (g,) = r.read_bands([0])
         v = g.data[np.isfinite(g.data)]
@@ -45,9 +46,12 @@ def _optical(r: Raster, params: dict, notes: list[str]) -> tuple[np.ndarray, str
         _, note = apply_qa(r, grids, qa)
         notes.append(f"{r.meta.filename}: {note}")
     arrays = [g.data for g in grids]
-    if looks_landsat_c2(arrays):
-        arrays = [a * LANDSAT_C2_L2[0] + LANDSAT_C2_L2[1] for a in arrays]
-        notes.append(f"{r.meta.filename}: {LANDSAT_NOTE}")
+    scale, offset, scale_note, _ = reflectance_scale(arrays)
+    if scale_note:
+        notes.append(f"{r.meta.filename}: {scale_note}")
+    arrays = [a * scale + offset for a in arrays]
+    if scales is not None:
+        scales[r.meta.filename] = (scale, offset)
     v, name = wp.water_index(dict(zip(use, arrays, strict=True)))
     return v, name
 
@@ -147,7 +151,7 @@ def _threshold(params: dict, values: np.ndarray, plausible: tuple[float, float],
     return thr
 
 
-def _quality(r: Raster, params: dict, water: np.ndarray, notes: list[str]) -> dict[str, np.ndarray] | None:
+def _quality(r: Raster, params: dict, water: np.ndarray, notes: list[str], scale: tuple[float, float] = (1.0, 0.0)) -> dict[str, np.ndarray] | None:
     """NDTI (and NDCI with a red-edge band) of the image, NaN outside interior water; None without a red band."""
     roles = {k: int(v) for k, v in (params.get("bands") or guess_band_map(r.meta.bands)).items() if k in ("green", "red", "rededge") and v is not None}
     if r.meta.bands == 1 or "red" not in roles or "green" not in roles:
@@ -157,8 +161,7 @@ def _quality(r: Raster, params: dict, water: np.ndarray, notes: list[str]) -> di
         raise ToolError(f"{r.meta.filename} has {r.meta.bands} bands; choose band numbers between 1 and {r.meta.bands}.")
     use = [k for k in ("green", "red", "rededge") if k in roles]
     grids = dict(zip(use, (g.data for g in r.read_bands([roles[k] for k in use])), strict=True))
-    if looks_landsat_c2(list(grids.values())):  # the optical step already said so
-        grids = {k: a * LANDSAT_C2_L2[0] + LANDSAT_C2_L2[1] for k, a in grids.items()}
+    grids = {k: a * scale[0] + scale[1] for k, a in grids.items()}  # the image's reflectance scale (the optical step said which)
     core = wb.interior(water)
     out = {"ndti": np.where(core, wb.normalised_difference(grids["red"], grids["green"]), np.nan)}
     if "rededge" in grids:
@@ -169,7 +172,7 @@ def _quality(r: Raster, params: dict, water: np.ndarray, notes: list[str]) -> di
                  + f". From {r.meta.filename}, on interior water pixels only (all 8 neighbours water), since shore pixels mix in land. Turning them into "
                  "turbidity (NTU) or chlorophyll-a (µg/L) needs water samples taken near the image date. Shallow clear water (the bottom shows), sun "
                  "glint, floating plants, haze and thin cloud change them; use atmospherically corrected surface reflectance. Sentinel-2 L2A digital "
-                 "numbers processed since January 2022 carry an offset of −1000 that must be removed first (TerraX's own downloads already are reflectance).")
+                 "numbers processed since January 2022 carry an offset of −1000; TerraX removes it when the image's darkest values show it (see above).")
     return out
 
 
@@ -228,10 +231,11 @@ def run(ctx: ToolContext, inputs: dict, params: dict) -> dict:
         raise ToolError("The two images must be on the same grid (same area, pixel size and CRS) to be compared pixel by pixel.")
     bnd = boundary(params)
     notes: list[str] = []
+    scales: dict[str, tuple[float, float]] = {}
     ctx.progress(0.2, "Reading the images")
     if mode == "optical":
-        va, name = _optical(a, params, notes)
-        vb = _optical(b, params, notes)[0] if b is not None else None
+        va, name = _optical(a, params, notes, scales)
+        vb = _optical(b, params, notes, scales)[0] if b is not None else None
         unit, plausible, default = "", wp.INDEX_RANGE, wp.INDEX_DEFAULT
     else:
         band = int(number(params, "band", 0, 0, 100, "Choose the VV band (1 for Sentinel-1 files from TerraX)."))
@@ -294,7 +298,7 @@ def run(ctx: ToolContext, inputs: dict, params: dict) -> dict:
     q_vals: dict[str, np.ndarray] = {}
     if mode == "optical" and params.get("quality", True) is not False:
         ctx.progress(0.7, "Water quality")
-        q_vals = _quality(later, params, water_now, notes) or {}
+        q_vals = _quality(later, params, water_now, notes, scales.get(later.meta.filename, (1.0, 0.0))) or {}
     stem = a.meta.filename.rsplit(".", 1)[0]
     downloads: list[dict[str, Any]] = []
     bodies = None
