@@ -10,7 +10,7 @@ import numpy as np
 
 from ..processing import water as wp
 from ..processing import waterbodies as wb
-from ..processing.indices import LANDSAT_C2_L2, LANDSAT_NOTE, guess_band_map, looks_landsat_c2
+from ..processing.indices import guess_band_map, reflectance_scale
 from ..processing.patches import label_patches, patch_areas, patches_to_geojson
 from ..processing.radar import PLAUSIBLE_MEDIAN_DB, detect_scale, lee_filter, median_db, to_linear
 from ..processing.rio import Raster, apply_qa, ground_geometry, same_grid, warp_to_grid
@@ -19,12 +19,18 @@ from . import tool
 from .common import boundary, class_geotiff, class_overlay, clean, display_grid, distinct_dates, grid_crs, number, raster
 from .context import ToolContext, ToolError
 
+#: Green surface reflectance above which a cell is too bright to be water. Open water is dark in green light, under
+#: about 0.2 even when turbid with sediment, while snow (about 0.8) and thick cloud (about 0.4–0.5) are bright; MNDWI
+#: is the same ratio as the snow index NDSI, so both read as water without a cloud mask. A TerraX working limit, set
+#: between the two and adjustable ("brightMax"); sun glint on water can exceed it.
+BRIGHT_MAX_DEFAULT = 0.3
 HAND_MAX_DEFAULT = 15.0  # m; TerraX's default, to be set from the terrain and the flood heights expected there
 STREAM_KM2_DEFAULT = 0.5  # km² draining to a cell for it to start a channel: the hydrology tool's default
 
 
-def _optical(r: Raster, params: dict, notes: list[str]) -> tuple[np.ndarray, str]:
-    """The water index of one image (NaN where cloudy or no data)."""
+def _optical(r: Raster, params: dict, notes: list[str], scales: dict[str, tuple[float, float]] | None = None) -> tuple[np.ndarray, str]:
+    """The water index of one image (NaN where cloudy or no data). The reflectance scale found for the image goes into
+    `scales` (by file name), so its other bands are read on the same scale."""
     if r.meta.bands == 1:
         (g,) = r.read_bands([0])
         v = g.data[np.isfinite(g.data)]
@@ -45,10 +51,22 @@ def _optical(r: Raster, params: dict, notes: list[str]) -> tuple[np.ndarray, str
         _, note = apply_qa(r, grids, qa)
         notes.append(f"{r.meta.filename}: {note}")
     arrays = [g.data for g in grids]
-    if looks_landsat_c2(arrays):
-        arrays = [a * LANDSAT_C2_L2[0] + LANDSAT_C2_L2[1] for a in arrays]
-        notes.append(f"{r.meta.filename}: {LANDSAT_NOTE}")
+    scale, offset, scale_note, _ = reflectance_scale(arrays)
+    if scale_note:
+        notes.append(f"{r.meta.filename}: {scale_note}")
+    arrays = [a * scale + offset for a in arrays]
+    if scales is not None:
+        scales[r.meta.filename] = (scale, offset)
     v, name = wp.water_index(dict(zip(use, arrays, strict=True)))
+    limit = number(params, "brightMax", BRIGHT_MAX_DEFAULT, 0.05, 2, "Set the brightness limit as a green reflectance between 0.05 and 2.")
+    with np.errstate(invalid="ignore"):
+        bright = (arrays[0] > limit) & np.isfinite(v)  # arrays[0] is green, in reflectance
+    if bright.any():
+        share = float(bright.sum() / max(int(np.isfinite(v).sum()), 1))
+        notes.append(f"{r.meta.filename}: {int(bright.sum()):,} pixels ({share * 100:.2g} % of the observed area) are too bright to be water (green reflectance above "
+                     f"{fmt_unit(limit, '')}: probably cloud or snow, which a water index reads as water) and were left out as unobserved. The limit is a setting; "
+                     "sun glint on water can exceed it.")
+        v = np.where(bright, np.nan, v)
     return v, name
 
 
@@ -143,6 +161,15 @@ def _hand_note(hand_max: float, amount: str, later: bool) -> str:
             "the flood heights expected locally; it also removes real water on hilltops and terraces, such as ponds and reservoirs.")
 
 
+def _mask_note(params: dict) -> str | None:
+    """A reminder when an optical image is used without its cloud mask."""
+    qa = params.get("qa")
+    if qa and isinstance(qa, dict) and qa.get("kind") in ("scl", "landsat"):
+        return None
+    return ("No cloud mask was named: bright cloud and snow are left out by their brightness, but cloud shadows are dark and can read as water. "
+            "Name the scene's mask band (Sentinel-2 SCL or Landsat QA_PIXEL) to remove them.")
+
+
 def _method_note(mode: str, name: str) -> str:
     if mode == "optical":
         return (f"{name}: positive over open water (McFeeters 1996; Xu 2006). Shadows of terrain and buildings, dark asphalt and turbid or "
@@ -162,7 +189,7 @@ def _threshold(params: dict, values: np.ndarray, plausible: tuple[float, float],
     return thr
 
 
-def _quality(r: Raster, params: dict, water: np.ndarray, notes: list[str]) -> dict[str, np.ndarray] | None:
+def _quality(r: Raster, params: dict, water: np.ndarray, notes: list[str], scale: tuple[float, float] = (1.0, 0.0)) -> dict[str, np.ndarray] | None:
     """NDTI (and NDCI with a red-edge band) of the image, NaN outside interior water; None without a red band."""
     roles = {k: int(v) for k, v in (params.get("bands") or guess_band_map(r.meta.bands)).items() if k in ("green", "red", "rededge") and v is not None}
     if r.meta.bands == 1 or "red" not in roles or "green" not in roles:
@@ -172,8 +199,7 @@ def _quality(r: Raster, params: dict, water: np.ndarray, notes: list[str]) -> di
         raise ToolError(f"{r.meta.filename} has {r.meta.bands} bands; choose band numbers between 1 and {r.meta.bands}.")
     use = [k for k in ("green", "red", "rededge") if k in roles]
     grids = dict(zip(use, (g.data for g in r.read_bands([roles[k] for k in use])), strict=True))
-    if looks_landsat_c2(list(grids.values())):  # the optical step already said so
-        grids = {k: a * LANDSAT_C2_L2[0] + LANDSAT_C2_L2[1] for k, a in grids.items()}
+    grids = {k: a * scale[0] + scale[1] for k, a in grids.items()}  # the image's reflectance scale (the optical step said which)
     core = wb.interior(water)
     out = {"ndti": np.where(core, wb.normalised_difference(grids["red"], grids["green"]), np.nan)}
     if "rededge" in grids:
@@ -184,7 +210,7 @@ def _quality(r: Raster, params: dict, water: np.ndarray, notes: list[str]) -> di
                  + f". From {r.meta.filename}, on interior water pixels only (all 8 neighbours water), since shore pixels mix in land. Turning them into "
                  "turbidity (NTU) or chlorophyll-a (µg/L) needs water samples taken near the image date. Shallow clear water (the bottom shows), sun "
                  "glint, floating plants, haze and thin cloud change them; use atmospherically corrected surface reflectance. Sentinel-2 L2A digital "
-                 "numbers processed since January 2022 carry an offset of −1000 that must be removed first (TerraX's own downloads already are reflectance).")
+                 "numbers processed since January 2022 carry an offset of −1000; TerraX removes it when the image's darkest values show it (see above).")
     return out
 
 
@@ -243,10 +269,11 @@ def run(ctx: ToolContext, inputs: dict, params: dict) -> dict:
     if b is not None and not same_grid(a.meta, b.meta):
         b = _align(ctx, a, b, "later", notes)
     bnd = boundary(params)
+    scales: dict[str, tuple[float, float]] = {}
     ctx.progress(0.2, "Reading the images")
     if mode == "optical":
-        va, name = _optical(a, params, notes)
-        vb = _optical(b, params, notes)[0] if b is not None else None
+        va, name = _optical(a, params, notes, scales)
+        vb = _optical(b, params, notes, scales)[0] if b is not None else None
         unit, plausible, default = "", wp.INDEX_RANGE, wp.INDEX_DEFAULT
     else:
         band = int(number(params, "band", 0, 0, 100, "Choose the VV band (1 for Sentinel-1 files from TerraX)."))
@@ -285,6 +312,8 @@ def run(ctx: ToolContext, inputs: dict, params: dict) -> dict:
     legend = wp.TWO_DATES if two else wp.ONE_DATE
     summary = wp.summarise(cls, geo.cell_area if geo else None, two)
     notes.append(_method_note(mode, name))
+    if mode == "optical" and a.meta.bands > 1 and (mask_note := _mask_note(params)):
+        notes.append(mask_note)
     if geo:
         notes.append(geo.note)
     hand_removed = None
@@ -309,7 +338,7 @@ def run(ctx: ToolContext, inputs: dict, params: dict) -> dict:
     q_vals: dict[str, np.ndarray] = {}
     if mode == "optical" and params.get("quality", True) is not False:
         ctx.progress(0.7, "Water quality")
-        q_vals = _quality(later, params, water_now, notes) or {}
+        q_vals = _quality(later, params, water_now, notes, scales.get(later.meta.filename, (1.0, 0.0))) or {}
     stem = a.meta.filename.rsplit(".", 1)[0]
     downloads: list[dict[str, Any]] = []
     bodies = None
@@ -483,6 +512,8 @@ def _series(ctx: ToolContext, inputs: dict, params: dict, mode: str) -> dict:
     if few:
         notes.append(f"{few:,} pixels had fewer than {min_obs} valid observations and are left out (shown as no data).")
     notes.append(_method_note(mode, name))
+    if mode == "optical" and a.meta.bands > 1 and (mask_note := _mask_note(params)):
+        notes.append(mask_note)
     if too_high_or_none is not None:
         notes.append(_hand_note(hand_max, "on every date", False))
     if geo:

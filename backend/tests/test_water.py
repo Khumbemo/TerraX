@@ -344,3 +344,66 @@ def test_aligning_by_nearest_neighbour_keeps_mask_classes(tmp_path):
         assert set(np.unique(d.read(1))) <= {0, 4, 9}  # 0: outside the source
     with rasterio.open(tmp_path / "bilin.tif") as d:
         assert set(np.unique(d.read(1))) - {0, 4, 9}  # in-between codes
+
+
+def test_sentinel2_numbers_with_and_without_the_2022_offset_give_the_same_water_and_quality(client, tmp_path):
+    """Reflectance, reflectance × 10,000, and × 10,000 + 1000 (L2A processing baseline 04.00, from January 2022) of one
+    scene: the same water and the same NDTI, since the offset is found from the darkest values and removed."""
+    n = 60
+    green, red, nir, swir1 = (np.full((n, n), v) for v in (0.08, 0.06, 0.35, 0.20))  # vegetation
+    lake = np.zeros((n, n), bool)
+    lake[10:40, 10:40] = True  # 900 cells: water, with a 28 × 28 interior
+    for band, v in ((green, 0.06), (red, 0.035), (nir, 0.03), (swir1, 0.012)):
+        band[lake] = v
+    want_ndti = (0.035 - 0.06) / (0.035 + 0.06)
+    params = {"mode": "optical", "bands": {"green": 0, "red": 1, "nir": 2, "swir1": 3}}
+    for name, f in (("refl.tif", lambda b: b), ("dn.tif", lambda b: np.round(b * 1e4)), ("dn_offset.tif", lambda b: np.round(b * 1e4) + 1000)):
+        r = run(client, "water", {"a": _tif(tmp_path, client, name, [f(b) for b in (green, red, nir, swir1)], 10)}, params)["result"]
+        water = next(c for c in r["summary"]["classes"] if c["label"] == "Water")
+        assert water["pixels"] == 900, name
+        assert r["quality"]["ndti"]["median"] == pytest.approx(want_ndti, abs=1e-3), name
+        notes = " ".join(r["notes"])
+        if name == "dn_offset.tif":
+            assert "reflectance = (DN − 1000) / 10,000" in notes
+        elif name == "dn.tif":
+            assert "carry no processing-baseline offset" in notes
+
+
+def test_reflectance_scale_cannot_tell_without_dark_surfaces():
+    from terrax.processing.indices import reflectance_scale
+
+    bright = [np.full((50, 50), v) for v in (2500.0, 3100.0)]  # desert: nothing near 1000
+    scale, offset, note, kind = reflectance_scale(bright)
+    assert (scale, offset, kind) == (1e-4, 0.0, "s2-unknown") and "cannot be told" in note
+    assert reflectance_scale([np.full((50, 50), 0.3)])[3] == "reflectance"
+    assert reflectance_scale([np.full((50, 50), 9000.0)])[3] == "landsat"  # Collection 2 Level-2: darkest 1 % above 5,000
+
+
+def test_snow_and_cloud_are_too_bright_to_be_water(client, tmp_path):
+    """MNDWI is the snow index NDSI, and thick cloud also scores above 0: without a mask both read as water. Green
+    reflectance above the brightness limit (0.3) leaves them out as unobserved, so a cloud on the later date is not
+    "water gone"."""
+    n = 60
+    green, nir, swir1 = (np.full((n, n), v) for v in (0.08, 0.35, 0.20))  # vegetation
+    lake = np.zeros((n, n), bool)
+    lake[10:30, 10:30] = True  # 400 cells of water
+    snow = np.zeros((n, n), bool)
+    snow[40:50, 5:45] = True  # 400 cells of snow
+    for band, w, s in ((green, 0.06, 0.80), (nir, 0.03, 0.75), (swir1, 0.012, 0.10)):
+        band[lake], band[snow] = w, s
+    params = {"mode": "optical", "bands": {"green": 0, "nir": 1, "swir1": 2}}
+    r = run(client, "water", {"a": _tif(tmp_path, client, "snow.tif", [green, nir, swir1], 10)}, params)["result"]
+    by = {c["label"]: c["pixels"] for c in r["summary"]["classes"]}
+    assert by["Water"] == 400 and by["Land"] == n * n - 800  # the snow is neither
+    notes = " ".join(r["notes"])
+    assert "400 pixels (11 % of the observed area) are too bright to be water" in notes and "No cloud mask was named" in notes
+    # A higher limit keeps the snow, which then reads as water.
+    assert next(c for c in run(client, "water", {"a": _tif(tmp_path, client, "snow2.tif", [green, nir, swir1], 10)}, {**params, "brightMax": 0.9})["result"]["summary"]["classes"]
+                if c["label"] == "Water")["pixels"] == 800
+    # Two dates: thick cloud over the lake on the later image.
+    later = [b.copy() for b in (green, nir, swir1)]
+    for band, v in zip(later, (0.45, 0.45, 0.30), strict=True):
+        band[5:25, 5:25] = v
+    r2 = run(client, "water", {"a": _tif(tmp_path, client, "d1.tif", [green, nir, swir1], 10), "b": _tif(tmp_path, client, "d2.tif", later, 10)}, params)["result"]
+    by2 = {c["label"]: c["pixels"] for c in r2["summary"]["classes"]}
+    assert by2["Water gone"] == 0 and by2["Water both dates"] == 400 - 15 * 15  # the clouded part of the lake is unobserved

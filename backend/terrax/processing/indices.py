@@ -125,6 +125,48 @@ def looks_landsat_c2(samples: list[np.ndarray]) -> bool:
     return seen
 
 
+#: Sentinel-2 L2A digital numbers are reflectance × 10,000; from processing baseline 04.00 (25 January 2022) ESA adds
+#: BOA_ADD_OFFSET = −1000, i.e. reflectance = (DN − 1000) / 10,000.
+S2_SCALE, S2_OFFSET_DN = 10_000.0, 1000.0
+#: The darkest natural surfaces (clear water in the NIR and SWIR, deep shadow) reflect under about 0.02, so with the
+#: offset a scene's darkest values sit between 1000 and about 1200.
+S2_DARK_DN = 200.0
+
+
+def reflectance_scale(samples: list[np.ndarray]) -> tuple[float, float, str | None, str]:
+    """(scale, offset) turning these bands into surface reflectance (reflectance = DN × scale + offset), a note, and the
+    kind: "landsat" (Collection 2 Level-2), "s2-offset" or "s2" (Sentinel-2-like reflectance × 10,000, with or without
+    the 2022 offset), "s2-unknown" (× 10,000, offset undecidable), or "reflectance" (already 0–1, unchanged).
+
+    The offset is judged from the data, since a GeoTIFF exported from an L2A product keeps no metadata: a value below
+    1000 would be negative reflectance with the offset, so it proves there is none; darkest values just above 1000 (below
+    1000 + S2_DARK_DN) are what dark surfaces give with it. A scene without dark surfaces (a desert) cannot tell."""
+    if looks_landsat_c2(samples):
+        return LANDSAT_C2_L2[0], LANDSAT_C2_L2[1], LANDSAT_NOTE, "landsat"
+    tops, floors = [], []
+    for a in samples:
+        s = _sorted_sample(a)
+        s = s[s > 0]  # 0 is the fill value of L2A products
+        if s.size:
+            tops.append(quantile_sorted(s, 0.99))
+            floors.append(quantile_sorted(s, 0.001))
+    if not tops or max(tops) <= 2:
+        return 1.0, 0.0, None, "reflectance"
+    floor = min(floors)
+    if floor < S2_OFFSET_DN:
+        return 1 / S2_SCALE, 0.0, ("Band values look like reflectance × 10,000 (as in Sentinel-2 L2A) and were divided by 10,000; values below 1000 occur, "
+                                   "so they carry no processing-baseline offset."), "s2"
+    if floor < S2_OFFSET_DN + S2_DARK_DN:
+        return 1 / S2_SCALE, -S2_OFFSET_DN / S2_SCALE, (
+            f"Band values look like Sentinel-2 L2A digital numbers with the processing-baseline offset (products since January 2022): the darkest "
+            f"surfaces sit at {floor:,.0f}, just above 1000, where water and shadow fall once 1000 is added, so reflectance = (DN − 1000) / 10,000. "
+            "Without removing it, normalised-difference indices shrink towards 0."), "s2-offset"
+    return 1 / S2_SCALE, 0.0, (
+        f"Band values look like reflectance × 10,000 and were divided by 10,000. Whether they carry the 2022 processing-baseline offset (−1000) cannot "
+        f"be told from this scene (its darkest values are {floor:,.0f}: no water or deep shadow); if the file comes from a Sentinel-2 L2A product "
+        "processed since January 2022, subtract 1000 before uploading, or index values will be shrunk towards 0."), "s2-unknown"
+
+
 @dataclass
 class IndexPlan:
     """A spectral index ready to compute on any rows of a raster."""

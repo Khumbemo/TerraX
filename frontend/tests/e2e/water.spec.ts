@@ -49,6 +49,7 @@ scene(${JSON.stringify(after)}, slice(30, 60), True)
 test('water: lakes listed with their turbidity and chlorophyll indices (synthetic 6-band sample)', async ({ page }) => {
   const errors = await start(page);
   await openTool(page, 'Water & floods');
+  await expect(page.locator('#water-bright')).toHaveValue('0.3'); // cells brighter than this are cloud or snow, not water
   await page.click('#water-sample');
   // Nine water bodies, 430.92 ha of UTM grid = 431.15 ha of ground (the clear lake alone 243.09 ha of grid, 243.22 ha of ground); the river along the eastern edge is cut by the image edge.
   await expect(page.locator('.stat', { hasText: 'Water bodies' })).toContainText('9');
