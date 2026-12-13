@@ -220,3 +220,95 @@ def test_survey_geometry_without_coordinates_is_a_readable_error():
     fc = {"type": "FeatureCollection", "features": [{"type": "Feature", "properties": {}, "geometry": {"type": "Polygon"}}]}
     with pytest.raises(ValueError, match="no measurable"):
         survey.measure_survey("plot.geojson", "GeoJSON", fc, [])
+
+
+def _textured(seed: int = 7, size: int = 160) -> np.ndarray:
+    """A plot-sized scene with 2-D detail (bushes, paths, roofs) and a wall along the east boundary in both dates."""
+    rng = np.random.default_rng(seed)
+    yy, xx = np.mgrid[0:size, 0:size]
+    a = np.zeros((3, size, size)) + np.array([90, 120, 70])[:, None, None]
+    for _ in range(60):
+        cy, cx, r = rng.integers(0, size), rng.integers(0, size), rng.integers(2, 7)
+        a[:, (yy - cy) ** 2 + (xx - cx) ** 2 < r * r] = rng.integers(40, 200, 3)[:, None]
+    a[:, 38:82, 78:82] = np.array([170, 165, 160])[:, None, None]
+    return a
+
+
+def _pair_stack(a: np.ndarray, b: np.ndarray, cell: float = 0.5) -> dict:
+    rng = np.random.default_rng(3)
+    layer = lambda x, lab: {"label": lab, "date": None, "rgb": [(x[k] + rng.normal(0, 3, x[k].shape)).astype(np.float32) for k in range(3)]}
+    prop = enc._rasterize_rings([[(40, 40), (80, 40), (80, 80), (40, 80)]], a.shape[2], a.shape[1])
+    return {"width": a.shape[2], "height": a.shape[1], "cellM": cell, "layers": [layer(a, "2020"), layer(b, "2024")], "property": prop, "grid": None, "notes": [], "epsg": None}
+
+
+def _shifted(x: np.ndarray, dy: float, dx: float) -> np.ndarray:
+    from scipy import ndimage
+
+    return np.stack([ndimage.shift(c, (dy, dx), order=1, mode="nearest") for c in x])
+
+
+def test_phase_correlation_recovers_known_shifts():
+    """Kuglin & Hines (1975): the normalised cross-power spectrum peaks at the translation; parabolic refinement gives sub-cell."""
+    a = _textured()
+    for dy, dx in ((0, -4), (0, -6.5), (2.4, 3.5)):
+        st = _pair_stack(a, _shifted(a, dy, dx))
+        _, info = enc.register(st, 0, 1)
+        assert info["confident"] and info.get("candidate") is not None  # applied by compare_layers if it reduces apparent change
+        assert info["east"] == approx(dx * 0.5, abs=0.1) and info["north"] == approx(-dy * 0.5, abs=0.1)
+
+
+def test_misregistered_wall_is_not_a_crossing_but_a_real_extension_is():
+    a = _textured()
+    for dy, dx in ((0, -2), (0, -4), (0, -6.5), (2.4, 3.5)):  # the later image shifted 1, 2 and 3.25 m into the plot, and diagonally
+        cmp = enc.compare_layers(_pair_stack(a, _shifted(a, dy, dx)), 0, 1, enc.DEFAULT_PARAMS)
+        assert not [p for p in cmp["patches"] if p["zone"] in ("crossing", "edge")], (dy, dx)
+        assert cmp["registration"]["applied"] and "moved back by whole cells" in cmp["registration"]["text"]
+    b = 1.2 * a + 10
+    b[:, 44:56, 72:84] = np.array([200, 60, 50])[:, None, None]  # 6 m × 6 m roof, 4 m of it inside: 24 m²
+    cmp = enc.compare_layers(_pair_stack(a, _shifted(b, 0, -4)), 0, 1, enc.DEFAULT_PARAMS)
+    crossing = [p for p in cmp["patches"] if p["zone"] == "crossing"]
+    assert len(crossing) == 1 and crossing[0]["areaInside"] == approx(24) and crossing[0]["depthInside"] == approx(4, abs=0.01)
+    st = _pair_stack(a, b)
+    cmp = enc.compare_layers(st, 0, 1, enc.DEFAULT_PARAMS)
+    assert not cmp["registration"]["applied"] and "already aligned" in cmp["registration"]["text"]
+    assert "Alignment: The two images were already aligned" in enc.encroachment_markdown(st, cmp, [cmp], enc.DEFAULT_PARAMS)
+
+
+def test_featureless_scene_is_compared_as_placed_with_a_warning():
+    a = np.zeros((3, 160, 160)) + np.array([90, 120, 70])[:, None, None]
+    st = _pair_stack(a, _shifted(a, 0, -2))
+    cmp = enc.compare_layers(st, 0, 1, enc.DEFAULT_PARAMS)
+    reg = cmp["registration"]
+    assert reg["psr"] < enc.PSR_MIN and not reg["applied"] and "could not be aligned reliably" in reg["warning"]
+    assert "> **Alignment warning.**" in enc.encroachment_markdown(st, cmp, [cmp], enc.DEFAULT_PARAMS)
+
+
+def test_fence_moved_by_a_whole_cell_is_still_detected():
+    """Registration leaves at most half a cell, so the tolerance is half a cell: a one-cell move of a boundary feature stays."""
+    a = _textured()
+    b = a.copy()
+    b[:, 38:82, 78:82] = np.array([90, 120, 70])[:, None, None]
+    b[:, 38:82, 77:81] = np.array([170, 165, 160])[:, None, None]  # the wall rebuilt 0.5 m into the plot; the rest of the scene unmoved
+    cmp = enc.compare_layers(_pair_stack(a, b), 0, 1, enc.DEFAULT_PARAMS)
+    assert not cmp["registration"]["applied"]
+    moved = [p for p in cmp["patches"] if p["zone"] in ("alignment", "crossing", "edge")]
+    assert moved and sum(p["area"] for p in moved) == approx(2 * 44 * 0.25)  # a one-cell strip each side of the wall, 22 m long
+
+
+def test_a_real_extension_does_not_pass_for_misalignment():
+    """Flat scene: an extension built against the neighbour's house of the same colour draws the correlation peak to a false
+    7 m offset. Moving the image by it would make everything else disagree, so the shift is rejected and the crossing stays."""
+    a = np.zeros((3, 300, 400)) + np.array([79, 122, 58])[:, None, None]
+    a[:, 90:150, 90:170] = np.array([155, 75, 60])[:, None, None]  # own house
+    a[:, 80:170, 300:380] = np.array([143, 150, 163])[:, None, None]  # neighbour's house
+    b = a.copy()
+    b[:, 100:150, 230:300] = np.array([143, 150, 163])[:, None, None]  # extension 30 px past the boundary at x = 260
+    prop = enc._rasterize_rings([[(40, 40), (260, 40), (260, 260), (40, 260)]], 400, 300)
+    st = {"width": 400, "height": 300, "cellM": 0.1, "property": prop, "grid": None, "notes": [], "epsg": None,
+          "layers": [{"label": "2020", "date": None, "rgb": [x.astype(np.float32) for x in a]}, {"label": "2024", "date": None, "rgb": [x.astype(np.float32) for x in b]}]}
+    cmp = enc.compare_layers(st, 0, 1, enc.DEFAULT_PARAMS)
+    reg = cmp["registration"]
+    assert reg["confident"] and reg.get("rejected") and not reg["applied"] and reg["changedShare"]["shifted"] > reg["changedShare"]["asPlaced"]
+    assert "compared as placed" in reg["text"]
+    crossing = [p for p in cmp["patches"] if p["zone"] == "crossing"]
+    assert len(crossing) == 1 and crossing[0]["areaInside"] == approx(15) and crossing[0]["depthInside"] == approx(3, abs=0.01)

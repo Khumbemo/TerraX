@@ -3,11 +3,17 @@
 1. Images of different dates are put on one grid: for GeoTIFFs, a UTM grid
    around the property boundary (plus a buffer); for plain photos, a common
    pixel grid (the photos must show the same framing).
+1b. Co-registration: the shift between the two dates is measured by phase correlation (Kuglin & Hines 1975) of their
+   brightness, refined to a fraction of a cell, and the later image is moved back by whole cells (interpolating would blur
+   its edges into false change). Its reliability is the peak-to-sidelobe ratio of the correlation surface; an unreliable
+   or implausibly large shift is not applied, with a warning. A large real change can pull the peak, so the shift is also
+   kept only if it leaves less of the overlap flagged as changed than the images as placed.
 2. Relative radiometric normalisation: for each band the later image is
    regressed on the earlier one, and the fit is repeated on pixels with small
    residuals (pseudo-invariant features; Schott, Salvaggio & Volchok 1988).
 3. Change magnitude = RMS of the per-band residuals, each divided by its robust
-   SD (a normalised change vector, cf. Malila 1980). Cells are "changed" above
+   SD (a normalised change vector, cf. Malila 1980). Each later value is compared with the range the earlier image takes
+   within half a cell (what registration leaves), so edges displaced by up to half a cell are not change. Cells are "changed" above
    median + k × 1.4826 × MAD.
 4. Changed cells form 8-connected patches (small gaps bridged); patches below a
    minimum area are dropped and the rest are placed relative to the property:
@@ -244,7 +250,8 @@ def _chamfer(source):
     return d / 3
 
 
-def normalised_residuals(a: np.ndarray, b: np.ndarray, valid: np.ndarray) -> np.ndarray:
+def band_fit(a: np.ndarray, b: np.ndarray, valid: np.ndarray) -> tuple[float, float, float]:
+    """Gain and offset taking band `a` to band `b` on pseudo-invariant pixels, and the robust SD of the residuals."""
     af, bf = a.ravel().astype(np.float64), b.ravel().astype(np.float64)
     vf = valid.ravel()
     use = vf.copy()
@@ -266,7 +273,40 @@ def normalised_residuals(a: np.ndarray, b: np.ndarray, valid: np.ndarray) -> np.
         use = vf & (np.abs(bf - gain * af - offset - med) < 2.5 * sigma)
     rng = float(bf[vf].max() - bf[vf].min()) if vf.any() else 0.0
     sd = max(sigma, rng * 0.01, 1e-6)  # a floor keeps near-noiseless images from flagging tiny differences
-    return np.where(vf, (bf - gain * af - offset) / sd, 0).reshape(a.shape)
+    return gain, offset, sd
+
+
+def _neighbour(a: np.ndarray, dy: int, dx: int) -> np.ndarray:
+    """a[y + dy, x + dx], NaN off the edge."""
+    h, w = a.shape
+    out = np.full((h, w), np.nan)
+    out[max(0, -dy) : h - max(0, dy), max(0, -dx) : w - max(0, dx)] = a[max(0, dy) : h + min(0, dy), max(0, dx) : w + min(0, dx)]
+    return out
+
+
+def tolerant_magnitude(A: dict, B: dict, valid: np.ndarray) -> np.ndarray:
+    """Change magnitude with a half-cell spatial tolerance, matching what registration leaves (it moves the later image by
+    whole cells, so up to half a cell of offset remains). For each band the earlier image, mapped by the pseudo-invariant
+    fit, gives an envelope: the lowest and highest value it takes when resampled anywhere within half a cell. Bilinear
+    resampling over a quarter-cell square peaks at its corners, so these are the cell, the four edge midpoints and the four
+    2 × 2 means. Only the part of the later value outside the envelope counts, divided by the robust SD; the magnitude is
+    the RMS over the bands. An edge displaced by up to half a cell drops out; a fence moved by a whole cell, or a new roof,
+    stays detected."""
+    h, w = valid.shape
+    ss = np.zeros((h, w))
+    for k in range(3):
+        gain, offset, sd = band_fit(A["rgb"][k], B["rgb"][k], valid)
+        a = gain * np.asarray(A["rgb"][k], dtype=np.float64) + offset
+        n = {(dy, dx): _neighbour(a, dy, dx) for dy in (-1, 0, 1) for dx in (-1, 0, 1) if dy or dx}
+        cands = [a] + [(a + n[d]) / 2 for d in ((0, -1), (0, 1), (-1, 0), (1, 0))]
+        cands += [(a + n[(dy, 0)] + n[(0, dx)] + n[(dy, dx)]) / 4 for dy in (-1, 1) for dx in (-1, 1)]
+        lo, hi = a.copy(), a.copy()
+        for c in cands[1:]:
+            lo, hi = np.fmin(lo, c), np.fmax(hi, c)
+        b = np.asarray(B["rgb"][k], dtype=np.float64)
+        ss += ((np.maximum(lo - b, 0) + np.maximum(b - hi, 0)) / sd) ** 2
+    mag = np.sqrt(ss / 3)
+    return np.where(valid & np.isfinite(mag), mag, 0)
 
 
 GREEN_EXG = 0.05  # working threshold: plants score well above it, grey roofs, paving and soil near 0 (Woebbecke et al. 1995 chromatic ExG)
@@ -288,22 +328,118 @@ def _exg(layer) -> np.ndarray:
         return np.where(t > 0, (2 * g - r - b) / np.where(t > 0, t, 1), 0)
 
 
+#: Peak-to-sidelobe ratio of the phase correlation above which the measured shift is trusted (pure noise stays well below).
+PSR_MIN = 10.0
+#: A shift larger than this share of the grid's shorter side is not believed (the images probably show different places).
+MAX_SHIFT_SHARE = 0.25
+
+
+def _brightness(layer: dict) -> np.ndarray:
+    g = np.mean(np.stack(layer["rgb"]).astype(np.float64), axis=0)
+    ok = np.isfinite(g)
+    return np.where(ok, g, np.nanmean(g) if ok.any() else 0.0)
+
+
+def estimate_shift(a: np.ndarray, b: np.ndarray) -> dict:
+    """The displacement (rows, columns) of image `b`'s content relative to `a` (b(x) ≈ a(x − d)), by phase correlation with a
+    Hann window and a parabolic sub-cell peak, and its peak-to-sidelobe ratio (PSR: peak height above the surface's mean, in
+    standard deviations of the surface outside the peak)."""
+    h, w = a.shape
+    win = np.outer(np.hanning(h), np.hanning(w))
+    fa = np.fft.fft2((a - a.mean()) * win)
+    fb = np.fft.fft2((b - b.mean()) * win)
+    cross = fb * np.conj(fa)
+    surf = np.fft.ifft2(cross / np.maximum(np.abs(cross), 1e-12)).real
+    py, px = np.unravel_index(int(np.argmax(surf)), surf.shape)
+
+    def sub(c_m: float, c_0: float, c_p: float) -> float:
+        den = c_m - 2 * c_0 + c_p
+        return 0.5 * (c_m - c_p) / den if abs(den) > 1e-12 else 0.0
+
+    dy = py + sub(surf[(py - 1) % h, px], surf[py, px], surf[(py + 1) % h, px])
+    dx = px + sub(surf[py, (px - 1) % w], surf[py, px], surf[py, (px + 1) % w])
+    dy = dy - h if dy > h / 2 else dy
+    dx = dx - w if dx > w / 2 else dx
+    mask = np.ones_like(surf, bool)
+    for yy in range(-5, 6):
+        for xx in range(-5, 6):
+            mask[(py + yy) % h, (px + xx) % w] = False
+    side = surf[mask]
+    psr = float((surf[py, px] - side.mean()) / max(side.std(), 1e-12))
+    return {"dy": float(dy), "dx": float(dx), "psr": psr}
+
+
+def register(stack: dict, i_from: int, i_to: int) -> tuple[dict, dict]:
+    """The later layer moved onto the earlier one, and what was measured and done."""
+    from scipy import ndimage
+
+    A, B = stack["layers"][i_from], stack["layers"][i_to]
+    est = estimate_shift(_brightness(A), _brightness(B))
+    h, w = stack["property"].shape
+    cell = stack.get("cellM")
+    shift_cells = math.hypot(est["dy"], est["dx"])
+    plausible = shift_cells <= MAX_SHIFT_SHARE * min(h, w)
+    confident = est["psr"] >= PSR_MIN and plausible
+    info: dict[str, Any] = {"psr": est["psr"], "confident": confident, "applied": False, "cellM": cell,
+                            # east and north on a geo grid (rows grow southwards); right and up for photos
+                            "east": est["dx"] * (cell or 1.0), "north": -est["dy"] * (cell or 1.0), "shift": shift_cells * (cell or 1.0)}
+    if not confident:
+        why = "the images share too little unchanged detail" if plausible else "the measured shift is implausibly large (the images may not show the same place)"
+        info["warning"] = (f"The two images could not be aligned reliably ({why}), so they were compared as placed. Misalignment between dates is the commonest "
+                           f"cause of false change along a boundary: treat changes near the line with caution and check them on the images.")
+        return B, info
+    # Whole cells only: interpolating a fraction of a cell blurs the later image's edges, and the blur itself reads as change.
+    # The rest (at most half a cell each way) stays within the misalignment tolerance.
+    sy, sx = round(est["dy"]), round(est["dx"])
+    info["residual"] = math.hypot(est["dy"] - sy, est["dx"] - sx) * (cell or 1.0)
+    if sy == 0 and sx == 0:
+        return B, info
+    moved = {**B, "rgb": [ndimage.shift(np.asarray(x, dtype=np.float64), (-sy, -sx), order=0, mode="constant", cval=np.nan).astype(np.float32) for x in B["rgb"]]}
+    # Only a candidate: compare_layers keeps it if it leaves less apparent change than the images as placed.
+    info["candidate"] = moved
+    return B, info
+
+
+def _shift_text(info: dict) -> str:
+    unit, (east, west, north, south) = ("m", ("east", "west", "north", "south")) if info["cellM"] else ("pixels", ("right", "left", "up", "down"))
+    ew = f"{fmt(abs(info['east']), 3)} {unit} {east if info['east'] >= 0 else west}"
+    ns = f"{fmt(abs(info['north']), 3)} {unit} {north if info['north'] >= 0 else south}"
+    return f"{ew} and {ns}"
+
+
+def _detect(A: dict, B: dict, sensitivity: float) -> tuple[np.ndarray, np.ndarray, float, np.ndarray]:
+    """Where both images have data, the change magnitude, its robust threshold and the changed cells."""
+    valid = np.all(np.isfinite(np.stack([*A["rgb"], *B["rgb"]])), axis=0)
+    mag = tolerant_magnitude(A, B, valid)
+    n = valid.size
+    take = (np.arange(n) % 3 == 0) | (n < 30_000)
+    sample = mag.ravel()[valid.ravel() & take]
+    med = float(np.median(sample)) if sample.size else 0.0
+    mad = float(np.median(np.abs(sample - med))) * 1.4826 if sample.size else 0.0
+    threshold = max(2.5, med + sensitivity * max(mad, 0.25))
+    return valid, mag, threshold, valid & (mag > threshold)
+
+
 def compare_layers(stack: dict, i_from: int, i_to: int, p: dict) -> dict:
     p = {**DEFAULT_PARAMS, **p}
     prop = stack["property"]
     h, w = prop.shape
-    A, B = stack["layers"][i_from], stack["layers"][i_to]
-    valid = np.all(np.isfinite(np.stack([*A["rgb"], *B["rgb"]])), axis=0)
-    res = [normalised_residuals(A["rgb"][k], B["rgb"][k], valid) for k in range(3)]
-    mag = np.where(valid, np.sqrt((res[0] ** 2 + res[1] ** 2 + res[2] ** 2) / 3), 0)
-    flat_valid = valid.ravel()
-    n = h * w
-    take = (np.arange(n) % 3 == 0) | (n < 30_000)
-    sample = mag.ravel()[flat_valid & take]
-    med = float(np.median(sample))
-    mad = float(np.median(np.abs(sample - med))) * 1.4826
-    threshold = max(2.5, med + p["sensitivity"] * max(mad, 0.25))
-    changed = valid & (mag > threshold)
+    A = stack["layers"][i_from]
+    B, registration = register(stack, i_from, i_to)
+    valid, _, threshold, changed = _detect(A, B, p["sensitivity"])
+    moved = registration.pop("candidate", None)
+    if moved is not None:
+        # A large real change (an extension built against a house of the same colour) can pull the correlation peak to a
+        # false offset. Misalignment shows up as spurious change, so the shift is kept only if it leaves a smaller share of
+        # the overlap flagged as changed than the images as placed.
+        alt = _detect(A, moved, p["sensitivity"])
+        share = (int(changed.sum()) / max(int(valid.sum()), 1), int(alt[3].sum()) / max(int(alt[0].sum()), 1))
+        registration["changedShare"] = {"asPlaced": share[0], "shifted": share[1]}
+        if share[1] < share[0]:
+            B, (valid, _, threshold, changed) = moved, alt
+            registration["applied"] = True
+        else:
+            registration["rejected"] = True
     unit = stack["cellM"] ** 2 if stack["cellM"] else 1.0
     len_unit = stack["cellM"] or 1.0
     depth = _chamfer(np.ascontiguousarray(~prop))
@@ -383,7 +519,16 @@ def compare_layers(stack: dict, i_from: int, i_to: int, p: dict) -> dict:
         by_zone[z] = float((classes == c).sum() * unit)
     changed_inside = float(((classes > 0) & prop).sum() * unit)
     patches.sort(key=lambda x: (ZONE_ORDER.index(x["zone"]), -x["areaInside"]))
-    return {"from": A["label"], "to": B["label"], "threshold": threshold, "changedInside": changed_inside, "propertyArea": float(prop.sum() * unit),
+    if registration["applied"]:
+        left = f"; {fmt(registration['residual'], 2)} {'m' if registration['cellM'] else 'pixels'} remains, less than half a cell" if registration.get("residual") else ""
+        registration["text"] = (f"The later image was offset by {_shift_text(registration)} from the earlier one (phase correlation, PSR {registration['psr']:.0f}); "
+                                f"it was moved back by whole cells before comparing{left}.")
+    elif registration.get("rejected"):
+        registration["text"] = (f"Phase correlation suggested an offset of {_shift_text(registration)} (PSR {registration['psr']:.0f}), but moving the later image by it "
+                                f"flagged more change, not less, so the images were compared as placed; large changes between the dates can pull the estimate.")
+    elif registration["confident"]:
+        registration["text"] = f"The two images were already aligned to within half a cell (phase correlation, PSR {registration['psr']:.0f})."
+    return {"from": A["label"], "to": B["label"], "registration": registration, "threshold": threshold, "changedInside": changed_inside, "propertyArea": float(prop.sum() * unit),
             "byZone": by_zone, "patches": patches, "classes": classes, "patchLabels": np.where(changed & (code_lut[labels] > 0), labels, 0).astype(np.int32)}
 
 
@@ -410,6 +555,8 @@ def encroachment_markdown(stack: dict, cmp: dict, timeline: list[dict], p: dict)
     share = f"{cmp['changedInside'] / cmp['propertyArea'] * 100:.1f}" if cmp["propertyArea"] else "—"
     lines = ["## Dataset", "", *[f"- Image {i + 1}: {l['label']}{_date_suffix(l)}" for i, l in enumerate(stack["layers"])],
              f"- Property area on the grid: {at(cmp['propertyArea'])}", "", "## Results", "", f"Comparison: **{cmp['from']} → {cmp['to']}**.", "",
+             *([f"> **Alignment warning.** {cmp['registration']['warning']}", ""] if cmp.get("registration", {}).get("warning") else
+               [f"Alignment: {cmp['registration']['text']}", ""] if cmp.get("registration", {}).get("text") else []),
              "| Measure | Value |", "|---|---|", f"| Changed area inside the property | {at(cmp['changedInside'])} ({share} %) |",
              f"| Patches crossing the boundary | {len(crossing)} ({at(sum(x['areaInside'] for x in crossing))} of them inside) |",
              f"| Change along the inside edge ({_len_text(p['stripWidth'], stack)} strip) | {at(cmp['byZone']['edge'])} in {len(edge)} patch{'' if len(edge) == 1 else 'es'} |",
