@@ -282,4 +282,8 @@ def accuracy_markdown(a: dict, unit: str, missing: int) -> str:
               "own pixel counts for its errors. Report these estimates with their confidence intervals rather than the mapped areas."]
     if a["unsampled"]:
         lines.append(f"- No sample points in: {', '.join(a['unsampled'])}; their accuracy and area cannot be estimated.")
+    lines.append("- Producer’s accuracy is a ratio of two estimates, so for rare classes with small samples it runs slightly high "
+                 "(about 2 points for a class of 1–2 % of the map with 80 points per class, in simulation); its interval is the less reliable one.")
+    if a.get("warnings"):
+        lines[5:5] = [*(f"> **Interval warning.** {w}" for w in a["warnings"]), ""]  # after the overall accuracy line
     return "\n".join(lines)

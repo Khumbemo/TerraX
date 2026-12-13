@@ -43,6 +43,8 @@ export interface AccuracyResult {
   overallAccuracy: number;
   overallCi: number | null;
   classes: AccuracyClass[];
+  /** Classes whose area interval rests on 0–2 sample points in a large stratum, and how many more points would help. */
+  warnings?: string[];
   markdown: string;
   /** Forest loss with emissions: the emissions summary (activity data, emission factor, emissions, uncertainty). */
   reddSummary?: { markdown: string; download: Download };
@@ -235,6 +237,11 @@ export default function MapValidation({ jobId, idPrefix, labels, classes, intro,
             <Stat label="Overall accuracy" value={pct(accuracy.overallAccuracy, accuracy.overallCi)} />
             <Stat label="Reference points" value={`${accuracy.samples}${accuracy.unlabelled ? ` (${accuracy.unlabelled} unlabelled)` : ''}`} />
           </div>
+          {accuracy.warnings?.map((w, i) => (
+            <p key={i} className="notice" id={`${idPrefix}-interval-warning-${i + 1}`} role="status">
+              {w}
+            </p>
+          ))}
           {accuracy.reddSummary && (
             <div className="button-row">
               <span className="field-hint">
