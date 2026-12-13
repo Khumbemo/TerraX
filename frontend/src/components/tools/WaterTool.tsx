@@ -259,6 +259,7 @@ export default function WaterTool({ onOutput, boundary }: { onOutput: (out: Tool
   const [dropDb, setDropDb] = useState('3');
   const [threshold, setThreshold] = useState('');
   const [mmuHa, setMmuHa] = useState('0');
+  const [brightMax, setBrightMax] = useState('0.3');
   const [minObs, setMinObs] = useState('3');
   const [almostPct, setAlmostPct] = useState('90');
   const [view, setView] = useState<'classes' | 'ndti' | 'ndci'>('classes');
@@ -347,6 +348,9 @@ export default function WaterTool({ onOutput, boundary }: { onOutput: (out: Tool
       params.streamKm2 = sk;
     }
     if (mode === 'optical') {
+      const bm = Number(brightMax);
+      if (!(bm >= 0.05 && bm <= 2)) return fail('Set the brightness limit as a green reflectance between 0.05 and 2.');
+      params.brightMax = bm;
       params.bands = Object.fromEntries(Object.entries(override?.roles ?? roles).filter(([, v]) => v !== undefined));
       const qa = qaOf((many ? list[0] : first!).meta);
       if (qa) params.qa = qa;
@@ -569,6 +573,12 @@ export default function WaterTool({ onOutput, boundary }: { onOutput: (out: Tool
               <input id="water-almost" type="number" min="50" max="100" step="5" value={almostPct} onChange={e => setAlmostPct(e.target.value)} />
             </label>
           </>
+        )}
+        {mode === 'optical' && (
+          <label className="param" title="Cells brighter than this in green reflectance are left out as cloud or snow (water is dark; MNDWI reads snow and cloud as water)">
+            <span>Too bright for water (green refl.)</span>
+            <input id="water-bright" type="number" min="0.05" max="2" step="0.05" value={brightMax} onChange={e => setBrightMax(e.target.value)} />
+          </label>
         )}
         <label className="param" title="Water bodies smaller than this are left out of the inventory (0 = keep all)">
           <span>Min. water body (ha)</span>

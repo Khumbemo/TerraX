@@ -19,6 +19,11 @@ from . import tool
 from .common import boundary, class_geotiff, class_overlay, clean, display_grid, distinct_dates, grid_crs, number, raster
 from .context import ToolContext, ToolError
 
+#: Green surface reflectance above which a cell is too bright to be water. Open water is dark in green light, under
+#: about 0.2 even when turbid with sediment, while snow (about 0.8) and thick cloud (about 0.4–0.5) are bright; MNDWI
+#: is the same ratio as the snow index NDSI, so both read as water without a cloud mask. A TerraX working limit, set
+#: between the two and adjustable ("brightMax"); sun glint on water can exceed it.
+BRIGHT_MAX_DEFAULT = 0.3
 HAND_MAX_DEFAULT = 15.0  # m; TerraX's default, to be set from the terrain and the flood heights expected there
 STREAM_KM2_DEFAULT = 0.5  # km² draining to a cell for it to start a channel: the hydrology tool's default
 
@@ -53,6 +58,15 @@ def _optical(r: Raster, params: dict, notes: list[str], scales: dict[str, tuple[
     if scales is not None:
         scales[r.meta.filename] = (scale, offset)
     v, name = wp.water_index(dict(zip(use, arrays, strict=True)))
+    limit = number(params, "brightMax", BRIGHT_MAX_DEFAULT, 0.05, 2, "Set the brightness limit as a green reflectance between 0.05 and 2.")
+    with np.errstate(invalid="ignore"):
+        bright = (arrays[0] > limit) & np.isfinite(v)  # arrays[0] is green, in reflectance
+    if bright.any():
+        share = float(bright.sum() / max(int(np.isfinite(v).sum()), 1))
+        notes.append(f"{r.meta.filename}: {int(bright.sum()):,} pixels ({share * 100:.2g} % of the observed area) are too bright to be water (green reflectance above "
+                     f"{fmt_unit(limit, '')}: probably cloud or snow, which a water index reads as water) and were left out as unobserved. The limit is a setting; "
+                     "sun glint on water can exceed it.")
+        v = np.where(bright, np.nan, v)
     return v, name
 
 
@@ -130,6 +144,15 @@ def _hand_note(hand_max: float, amount: str, later: bool) -> str:
     return (f"Water more than {wp.fmt(hand_max, 3)} m above its nearest channel was removed ({amount}{' on the later date' if later else ''}): "
             "dark terrain shadow and steep slopes that look like water. The limit is a setting, not a calibrated value: set it from "
             "the flood heights expected locally; it also removes real water on hilltops and terraces, such as ponds and reservoirs.")
+
+
+def _mask_note(params: dict) -> str | None:
+    """A reminder when an optical image is used without its cloud mask."""
+    qa = params.get("qa")
+    if qa and isinstance(qa, dict) and qa.get("kind") in ("scl", "landsat"):
+        return None
+    return ("No cloud mask was named: bright cloud and snow are left out by their brightness, but cloud shadows are dark and can read as water. "
+            "Name the scene's mask band (Sentinel-2 SCL or Landsat QA_PIXEL) to remove them.")
 
 
 def _method_note(mode: str, name: str) -> str:
@@ -274,6 +297,8 @@ def run(ctx: ToolContext, inputs: dict, params: dict) -> dict:
     legend = wp.TWO_DATES if two else wp.ONE_DATE
     summary = wp.summarise(cls, geo.cell_area if geo else None, two)
     notes.append(_method_note(mode, name))
+    if mode == "optical" and a.meta.bands > 1 and (mask_note := _mask_note(params)):
+        notes.append(mask_note)
     if geo:
         notes.append(geo.note)
     hand_removed = None
@@ -465,6 +490,8 @@ def _series(ctx: ToolContext, inputs: dict, params: dict, mode: str) -> dict:
     if few:
         notes.append(f"{few:,} pixels had fewer than {min_obs} valid observations and are left out (shown as no data).")
     notes.append(_method_note(mode, name))
+    if mode == "optical" and a.meta.bands > 1 and (mask_note := _mask_note(params)):
+        notes.append(mask_note)
     if too_high_or_none is not None:
         notes.append(_hand_note(hand_max, "on every date", False))
     if geo:
