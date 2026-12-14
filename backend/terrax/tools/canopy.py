@@ -201,6 +201,7 @@ def run(ctx: ToolContext, inputs: dict, params: dict) -> dict:
         transform = from_origin(x0, y1, c, c)
         cell_area = np.full(chm.shape[0], cell * cell)
         cell_m = cell
+        cell_dx = cell_dy = None  # square cells
         source = f"{g['points']:,} points, {g['groundPoints']:,} ground (class 2), gridded at {cell:g} m"
         notes.append(f"DSM: highest first return per {cell:g} m cell; DTM: lowest ground return, {g['filledGround']:,} empty cells filled from a TIN of ground cells (nearest outside it). CHM = DSM − DTM, negatives set to 0.")
         if not g["returns"]:
@@ -241,6 +242,7 @@ def run(ctx: ToolContext, inputs: dict, params: dict) -> dict:
         if geo is None:
             raise ToolError("The raster has no coordinate reference system, so its cell sizes are unknown.")
         cell_area, cell_m = geo.cell_area, float(np.sqrt(np.mean(geo.dx * geo.dy)))
+        cell_dx, cell_dy = geo.dx, geo.dy
         transform, crs = ref.transform, ref.crs
         notes.append(geo.note)
         if ref.resample_factor > 1:
@@ -255,7 +257,7 @@ def run(ctx: ToolContext, inputs: dict, params: dict) -> dict:
         notes.insert(0, height_warning)
     ctx.progress(0.6, "Finding tree tops")
     try:
-        res = analyze_canopy(chm, cell_area, cell_m, threshold, min_tree)
+        res = analyze_canopy(chm, cell_area, cell_m, threshold, min_tree, dx=cell_dx, dy=cell_dy)
     except ValueError as e:
         raise ToolError(str(e)) from None
     if cloud is not None:

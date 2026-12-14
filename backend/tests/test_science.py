@@ -812,3 +812,26 @@ def test_a_click_on_a_tributary_stays_on_the_tributary():
     assert cells * 100 == pytest.approx(f["acc"][60, 43])
     assert snap_outlet(f["acc"], 38, 50, 3, channel) == (50, 40)  # two cells off the main stream: onto it
     assert snap_outlet(f["acc"], 30, 50, 3, channel) == (50, 30)  # no channel within reach: the clicked cell
+
+
+def test_tree_top_window_is_a_circle_on_the_ground_for_non_square_cells():
+    """Cells 0.5 m wide and 1 m high (as on a latitude–longitude grid at 60°): two trees 3.5 m apart, beyond the
+    ~2.55 m window, are both found whether they stand east–west or north–south. A circle in cells (radius 4 cells of
+    √(0.5 × 1) m) reached 4 m north–south and lost the lower tree."""
+    from terrax.processing.canopy import analyze_canopy
+
+    def scene(dx, dy, along_x):
+        h, w = int(20 / dy), int(20 / dx)
+        yy, xx = np.mgrid[0:h, 0:w] + 0.5
+        x, y = xx * dx, yy * dy
+        z = np.zeros((h, w))
+        for k, ht in enumerate((20.0, 19.0)):
+            tx, ty = (8 + 3.5 * k, 10) if along_x else (10, 8 + 3.5 * k)
+            d2 = (x - tx) ** 2 + (y - ty) ** 2
+            z = np.maximum(z, np.where(d2 < 4, ht * (1 - 0.6 * d2 / 4), 0))
+        return z.astype(np.float32)
+
+    for along_x in (True, False):
+        z = scene(0.5, 1.0, along_x)
+        res = analyze_canopy(z, np.full(z.shape[0], 0.5), float(np.sqrt(0.5)), dx=np.full(z.shape[0], 0.5), dy=np.full(z.shape[0], 1.0))
+        assert res["trees"]["count"] == 2, along_x
