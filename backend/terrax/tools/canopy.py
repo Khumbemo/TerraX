@@ -151,6 +151,11 @@ def _check_heights(chm: np.ndarray, name: str) -> str | None:
     return None
 
 
+#: Canopy cover above which crowns touch over much of the area and tree counts warrant a warning. A TerraX working value:
+#: the synthetic stands where counts fell to 50–60 % had 74–81 % cover; the one where every tree was found had 12 %.
+DENSE_COVER = 0.6
+
+
 @tool("canopy")
 def run(ctx: ToolContext, inputs: dict, params: dict) -> dict:
     threshold = number(params, "threshold", 2.0, 0.1, 50, "Set the canopy height threshold between 0.1 and 50 m.")
@@ -234,10 +239,17 @@ def run(ctx: ToolContext, inputs: dict, params: dict) -> dict:
                          "the share of height-model cells is also given and reads higher, because each cell takes its highest return, so crown edges spread by up to one cell.")
     notes += [
         f"Tree tops: local maxima of the CHM (Gaussian σ 0.67 cells) at least {min_tree:g} m tall and highest within half the crown width expected for their height, "
-        "CW = 3.75 − 0.179 H + 0.0124 H² m (Popescu & Wynne 2004). Suppressed trees under taller crowns are missed, so counts in dense stands are a lower bound.",
+        "CW = 3.75 − 0.179 H + 0.0124 H² m, attributed to Popescu & Wynne (2004) for pines and hardwoods together (which of the paper's tree groups these "
+        "coefficients belong to has not been checked against it; the equation only sets the search window). Where crowns are closer than that window, or "
+        "suppressed trees stand under taller crowns, trees are missed: on synthetic stands TerraX found every tree with crowns apart (72 trees/ha), but about "
+        "half at 400 trees/ha and 60 % at 625 trees/ha with touching crowns. Counts in dense stands are a lower bound; field plots with counted trees "
+        "calibrate them (ratio estimate).",
         ("" if res.get("coverCells") is not None else "Canopy cover is the share of cells at or above the height threshold seen from above. ")
         + "FAO’s forest definition uses trees of at least 5 m and more than 10 % cover.",
     ]
+    if res["cover"] >= DENSE_COVER and not inputs.get("plots"):
+        notes.insert(0, f"Canopy cover is {res['cover'] * 100:.0f} %: crowns touch over much of the area, where local maxima miss many trees (about half at 400 trees/ha "
+                        "in TerraX's tests), so the tree count is likely well below the true number. Add field plots with counted trees to calibrate it.")
     trees = res.pop("trees")
     rows, cols, heights = trees.pop("rows"), trees.pop("cols"), trees.pop("heights")
     res["trees"] = trees
