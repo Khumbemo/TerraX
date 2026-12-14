@@ -78,3 +78,34 @@ def test_comparison_names_the_flagged_photo(tmp_path):
     q = analyze_photo(_png(tmp_path, _scene(1.0), "b.png"), "b.png")
     md = photo_markdown(p, q)
     assert f"- b.png: {q['coverWarning']}" in md and md.count("may be all vegetation") == 1
+
+
+def test_vari_reports_the_pixels_it_leaves_out(tmp_path):
+    img = np.zeros((10, 10, 3))
+    img[:, :4] = LEAF  # VARI 60/140 = 0.4286
+    img[:, 4:6] = (30, 60, 85)  # G + R − B = 5: VARI 6, outside −1…1 (2·30 < 85 < 2·60)
+    img[:, 6:8] = (200, 20, 50)  # strongly red: VARI −180/170 = −1.06 (2·20 < 50 < 2·200)
+    img[:, 8:] = (50, 60, 110)  # G + R − B = 0: undefined
+    p = analyze_photo(_png(tmp_path, img), "mix.png")
+    assert p["variLeftOut"] == {"undefined": 20, "outOfRange": 40, "of": 100}
+    assert p["vari"]["n"] == 40 and p["vari"]["mean"] == pytest.approx(60 / 140)
+    md = photo_markdown(p, None)
+    assert "(40 of 100 pixels; see Method)" in md
+    assert "VARI statistics leave out 60 of 100 pixels (60.0 %): 20 where G + R − B is within ±1" in md and "40 where it falls outside" in md
+
+
+def test_vari_out_of_range_condition():
+    # VARI = (G − R)/(G + R − B) leaves −1…1 exactly when 2·min(G, R) < B < 2·max(G, R); the note relies on it.
+    R, G, B = np.random.default_rng(0).integers(0, 256, (3, 200_000)).astype(float)
+    d = G + R - B
+    ok = np.abs(d) >= 1
+    with np.errstate(divide="ignore", invalid="ignore"):
+        v = (G - R) / d
+    out = ok & ((v < -1) | (v > 1))
+    assert np.array_equal(out, ok & (B > 2 * np.minimum(G, R)) & (B < 2 * np.maximum(G, R)))
+
+
+def test_clean_photo_has_no_vari_note(tmp_path):
+    p = analyze_photo(_png(tmp_path, _scene(0.5)), "clean.png")
+    assert p["variLeftOut"]["undefined"] + p["variLeftOut"]["outOfRange"] == 0
+    assert not any(n.startswith("VARI statistics leave out") for n in p["notes"])

@@ -125,6 +125,16 @@ def _stats(values: np.ndarray) -> dict | None:
     return s.dict() if s else None
 
 
+def vari_note(left: dict) -> str:
+    n = left["undefined"] + left["outOfRange"]
+    parts = [f"{left['undefined']:,} where G + R − B is within ±1, so the index is undefined" if left["undefined"] else "",
+             f"{left['outOfRange']:,} where it falls outside −1 to 1 (TerraX leaves these out)" if left["outOfRange"] else ""]
+    # Outside −1…1 exactly when 2·min(G, R) < B < 2·max(G, R): bluish pixels, but also strongly red or magenta ones.
+    return (f"VARI statistics leave out {n:,} of {left['of']:,} pixels ({n / left['of'] * 100:.1f} %): {'; '.join(x for x in parts if x)}. "
+            "VARI leaves −1 to 1 exactly when blue lies between twice the smaller and twice the larger of green and red: often bluish water, "
+            "sky or shadow, but also strongly red or magenta surfaces. The VARI mean describes the rest of the image.")
+
+
 def analyze_photo(path: Path, filename: str) -> dict:
     try:
         im: Image.Image = ImageOps.exif_transpose(Image.open(path))
@@ -146,7 +156,10 @@ def analyze_photo(path: Path, filename: str) -> dict:
     d = G + R - B
     with np.errstate(divide="ignore", invalid="ignore"):
         v = (G - R) / d
-    vari = v[(np.abs(d) >= 1) & (v >= -1) & (v <= 1)]
+    defined = np.abs(d) >= 1
+    in_range = defined & (v >= -1) & (v <= 1)
+    vari = v[in_range]
+    vari_left_out = {"undefined": int((~defined).sum()), "outOfRange": int((defined & ~in_range).sum()), "of": int(v.size)}
     otsu_thr = otsu(exg)
     thr = max(0.0, otsu_thr)
     quality = split_quality(exg, thr)
@@ -157,11 +170,12 @@ def analyze_photo(path: Path, filename: str) -> dict:
     return {
         "filename": filename, "sizeBytes": path.stat().st_size, "width": width, "height": height, "aw": aw, "ah": ah,
         "channels": {"r": _stats(R), "g": _stats(G), "b": _stats(B)},
-        "vari": _stats(vari), "exgThreshold": thr, "vegetationFraction": veg, "separation": quality["separation"], "coverWarning": warning,
+        "vari": _stats(vari), "variLeftOut": vari_left_out, "exgThreshold": thr, "vegetationFraction": veg, "separation": quality["separation"], "coverWarning": warning,
         "brightness": _stats(L), "exif": read_exif(path),
         "notes": [
             *([warning] if warning else []),
             "VARI = (G − R) / (G + R − B) (Gitelson et al. 2002); ExG = 2g − r − b on chromatic coordinates (Woebbecke et al. 1995).",
+            *([vari_note(vari_left_out)] if vari_left_out["undefined"] or vari_left_out["outOfRange"] else []),
             f"Vegetation cover: pixels with ExG above an Otsu (1979) threshold of {thr:.3f} (never below 0)"
             + (f"; the two classes are {quality['separation']:.1f} within-class SDs apart ({SEPARATION_MIN} for two equal classes that only just form two peaks)."
                if quality["separation"] is not None else "."),
@@ -189,8 +203,14 @@ def exif_line(e: dict | None) -> str | None:
     return f"- EXIF: {'; '.join(parts)}" if parts else None
 
 
+def _vari_share(x: dict) -> str:
+    left = x.get("variLeftOut") or {}
+    n = left.get("undefined", 0) + left.get("outOfRange", 0)
+    return f" ({left['of'] - n:,} of {left['of']:,} pixels; see Method)" if n else ""
+
+
 def photo_markdown(p: dict, q: dict | None) -> str:
-    vari = lambda x: f"{fmt(x['vari']['mean'])} ± {fmt(x['vari']['sd'])}" if x["vari"] else "—"
+    vari = lambda x: (f"{fmt(x['vari']['mean'])} ± {fmt(x['vari']['sd'])}" + _vari_share(x)) if x["vari"] else "—"
     lines = ["## Dataset", "", f"- File: {p['filename']} ({format_bytes(p['sizeBytes'])}, {p['width']} × {p['height']} px, RGB image without georeferencing)",
              *[x for x in [exif_line(p["exif"])] if x], "", "## Results", "", "| Measure | Value |", "|---|---|",
              f"| Vegetation cover (ExG + Otsu) | {p['vegetationFraction'] * 100:.1f} % of the image |", f"| VARI mean ± SD | {vari(p)} |",
