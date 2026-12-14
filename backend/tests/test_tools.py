@@ -591,6 +591,32 @@ def test_dem_with_an_undeclared_fill_value(client, tmp_path):
     assert d["terrain"]["elevation"]["min"] == pytest.approx(-10090) and "declares no no-data value" not in d["markdown"]
 
 
+def test_canopy_warns_that_counts_fall_short_where_crowns_touch(client, tmp_path):
+    import numpy as np
+    import rasterio
+    from rasterio.transform import from_origin
+
+    def chm_of(spacing, radius):
+        n = 200
+        yy, xx = np.mgrid[0:n, 0:n] + 0.5
+        z = np.zeros((n, n))
+        for gx in np.arange(spacing / 2, n, spacing):
+            for gy in np.arange(spacing / 2, n, spacing):
+                d2 = (xx - gx) ** 2 + (yy - gy) ** 2
+                z = np.maximum(z, np.where(d2 < radius**2, 20 * (1 - 0.6 * d2 / radius**2), 0))
+        p = tmp_path / f"chm_{spacing}.tif"
+        with rasterio.open(p, "w", driver="GTiff", width=n, height=n, count=1, dtype="float32", crs="EPSG:32646", transform=from_origin(600000, 2850000, 1, 1)) as d:
+            d.write(z.astype(np.float32), 1)
+        with p.open("rb") as fh:
+            return client.post("/api/files", files={"file": (p.name, fh, "image/tiff")}).json()["id"]
+
+    open_stand = run(client, "canopy", {"chm": chm_of(15, 2.5)})
+    dense = run(client, "canopy", {"chm": chm_of(5, 3.0)})  # crowns overlap
+    assert open_stand["canopy"]["cover"] < 0.6 and "crowns touch over much of the area" not in open_stand["markdown"]
+    assert dense["canopy"]["cover"] >= 0.6 and "crowns touch over much of the area" in dense["markdown"]
+    assert "about half at 400 trees/ha" in open_stand["markdown"]  # the method note, always
+
+
 def test_canopy_raster_heights_in_feet(client, tmp_path):
     """A CHM in a US-feet CRS stores feet: read as metres, 20 m trees became 62.5 m and the tree-top window, sized
     from height, swallowed the stand (1 tree of 169). Heights now take the CRS's unit unless set otherwise."""
