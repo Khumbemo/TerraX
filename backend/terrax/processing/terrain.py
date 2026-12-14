@@ -506,14 +506,30 @@ def height_above_drainage(dem: np.ndarray, geo: Ground, threshold_m2: float) -> 
     return hand.astype(np.float32), f
 
 
-def snap_outlet(acc: np.ndarray, col: int, row: int, radius: int = 3) -> tuple[int, int]:
-    """The highest-accumulation cell within `radius` cells of a click (first in scan order on ties)."""
+def snap_outlet(acc: np.ndarray, col: int, row: int, radius: int = 3, channel: np.ndarray | None = None) -> tuple[int, int]:
+    """The outlet (row, col) for a click.
+
+    With the channel cells given: a click on a channel stays where it is; otherwise it moves to the nearest channel cell
+    within `radius` cells (the larger accumulation on equal distance), or stays if there is none. Moving to the largest
+    accumulation nearby instead, as without `channel`, always goes downstream along a channel, and next to a junction
+    it jumps onto the main stream: a click on a tributary then returns the main stream's much larger basin."""
     h, w = acc.shape
+    row, col = min(h - 1, max(0, row)), min(w - 1, max(0, col))
     r0, r1 = max(0, row - radius), min(h - 1, row + radius)
     c0, c1 = max(0, col - radius), min(w - 1, col + radius)
     win = acc[r0 : r1 + 1, c0 : c1 + 1]
-    k = int(np.argmax(win))
-    return r0 + k // win.shape[1], c0 + k % win.shape[1]
+    if channel is None:
+        k = int(np.argmax(win))
+        return r0 + k // win.shape[1], c0 + k % win.shape[1]
+    if channel[row, col]:
+        return row, col
+    ch = channel[r0 : r1 + 1, c0 : c1 + 1]
+    if not ch.any():
+        return row, col
+    rr, cc = np.nonzero(ch)
+    d2 = (rr + r0 - row) ** 2 + (cc + c0 - col) ** 2
+    best = np.lexsort((-win[rr, cc], d2))[0]  # nearest first, then the larger accumulation
+    return int(rr[best] + r0), int(cc[best] + c0)
 
 
 @njit(cache=True)
