@@ -38,9 +38,10 @@ test('place card: what is here, and tools opened at the clicked point', async ({
   await expect(page.getByText('click the map to add points (1 so far)')).toBeVisible();
   await page.locator('.tool-workspace button', { hasText: 'Cancel' }).click();
 
-  // Set as telemetry target.
+  // Set as telemetry target, once the card has named the place (the name is looked up after the card opens).
   await backToTools(page);
   await clickMapCentre(page);
+  await expect(card.locator('#place-nearest')).toContainText('Kohima');
   await page.click('#place-target');
   await expect(page.locator('.toast')).toContainText('Telemetry target set to');
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('terrax_target')!).name)).toBe('Kohima');
