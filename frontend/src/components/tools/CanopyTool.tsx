@@ -67,6 +67,7 @@ export default function CanopyTool({ onOutput }: Props) {
   const [cell, setCell] = useState('1');
   const [threshold, setThreshold] = useState('2');
   const [minTree, setMinTree] = useState('5');
+  const [heightUnits, setHeightUnits] = useState('auto');
   const [out, setOut] = useState<CanopyJob | null>(null);
   const fail = (m: string) => notify(m, 'error');
 
@@ -87,7 +88,7 @@ export default function CanopyTool({ onOutput }: Props) {
     const params = { cell: Number(cell), threshold: Number(threshold), minTree: Number(minTree) };
     const withPlots = plots ? { ...inputs, plots: plots.id } : inputs;
     if (Object.values(params).some(v => !Number.isFinite(v) || v <= 0)) return fail('Cell size and heights must be positive numbers of metres.');
-    const res = await job.run('run', (signal, onProgress) => runJob<CanopyJob>('canopy', withPlots, { ...params, ...(countField.trim() ? { countField: countField.trim() } : {}), ...(agbField.trim() ? { agbField: agbField.trim() } : {}) }, { signal, onProgress }), fail);
+    const res = await job.run('run', (signal, onProgress) => runJob<CanopyJob>('canopy', withPlots, { ...params, ...(src !== 'cloud' ? { heightUnits } : {}), ...(countField.trim() ? { countField: countField.trim() } : {}), ...(agbField.trim() ? { agbField: agbField.trim() } : {}) }, { signal, onProgress }), fail);
     if (!res) return;
     setOut(res);
     onOutput({ tool: 'canopy', name: res.name, markdown: res.markdown, map: res.map ?? undefined, summary: res.canopy, figures: [{ title: 'Canopy height', url: res.layer }] });
@@ -115,6 +116,17 @@ export default function CanopyTool({ onOutput }: Props) {
             <input id="canopy-cell" type="number" min="0.1" step="0.5" value={cell} onChange={e => setCell(e.target.value)} />
           </label>
         )}
+        {source !== 'cloud' && (
+          <label className="param" title="The unit of the raster's heights. Automatic: the CRS's vertical unit, else its horizontal unit (feet for state plane rasters), else metres.">
+            <span>Height units</span>
+            <select id="canopy-height-units" value={heightUnits} onChange={e => setHeightUnits(e.target.value)}>
+              <option value="auto">Automatic</option>
+              <option value="m">Metres</option>
+              <option value="ft">Feet</option>
+              <option value="usft">US survey feet</option>
+            </select>
+          </label>
+        )}
         <label className="param" title="Cells at least this tall count as canopy.">
           <span>Canopy from (m)</span>
           <input id="canopy-threshold" type="number" min="0.1" step="0.5" value={threshold} onChange={e => setThreshold(e.target.value)} />
@@ -127,7 +139,7 @@ export default function CanopyTool({ onOutput }: Props) {
       {source === 'cloud' && (
         <FileDrop id="canopy-cloud" label="Point cloud" accept=".las,.laz" hint="LAS or LAZ · projected CRS · ground classified" busy={job.busy === 'upload'} loaded={files.cloud?.name} onFile={f => load(f, 'cloud')} />
       )}
-      {source === 'chm' && <FileDrop id="canopy-chm" label="Canopy height model" accept=".tif,.tiff" hint="GeoTIFF · heights in metres" busy={job.busy === 'upload'} loaded={files.chm?.name} onFile={f => load(f, 'chm')} />}
+      {source === 'chm' && <FileDrop id="canopy-chm" label="Canopy height model" accept=".tif,.tiff" hint="GeoTIFF · heights in metres or feet" busy={job.busy === 'upload'} loaded={files.chm?.name} onFile={f => load(f, 'chm')} />}
       {source === 'dsm' && (
         <>
           <FileDrop id="canopy-dsm" label="Surface model (DSM)" accept=".tif,.tiff" hint="GeoTIFF · first-return or photogrammetric heights" busy={job.busy === 'upload'} loaded={files.dsm?.name} onFile={f => load(f, 'dsm')} />
