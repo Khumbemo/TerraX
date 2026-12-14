@@ -91,16 +91,35 @@ def _stats(values: np.ndarray) -> dict | None:
     return s.dict() if s else None
 
 
-def analyze_photo(path: Path, filename: str) -> dict:
+def _load_rgba(path: Path, filename: str) -> tuple[np.ndarray, int, int]:
+    """The image as RGBA at most MAX_SIDE pixels on a side, upright per its EXIF orientation, and its full upright size.
+
+    Memory stays small for large drone photos: a JPEG is decoded straight at a reduced scale (libjpeg DCT scaling, never
+    below the analysis size) and every image is shrunk in its own mode before the RGBA copy is made.
+    """
     try:
-        im: Image.Image = ImageOps.exif_transpose(Image.open(path))
+        im: Image.Image = Image.open(path)
+        sw, sh = im.size  # stored size, before any EXIF rotation
+        s = min(1.0, MAX_SIDE / max(sw, sh))
+        aw, ah = max(1, round(sw * s)), max(1, round(sh * s))
+        if im.format == "JPEG" and s < 1:
+            im.draft(im.mode, (aw, ah))
         im.load()
+        if im.mode not in ("RGB", "RGBA"):
+            im = im.convert("RGBA")
+        if im.size != (aw, ah):
+            im = im.resize((aw, ah), Image.Resampling.BILINEAR)
+        turned = im.getexif().get(0x0112) in (5, 6, 7, 8)  # EXIF orientations that swap width and height
+        im = ImageOps.exif_transpose(im.convert("RGBA"))
     except Exception:
         raise ValueError(f"{filename} could not be decoded as an image. Use JPG, PNG or WebP (for GeoTIFFs use the Satellite imagery tool).") from None
-    width, height = im.size
-    s = min(1.0, MAX_SIDE / max(width, height))
-    aw, ah = max(1, round(width * s)), max(1, round(height * s))
-    rgba = np.asarray(im.convert("RGBA").resize((aw, ah), Image.Resampling.BILINEAR) if (aw, ah) != (width, height) else im.convert("RGBA"))
+    width, height = (sh, sw) if turned else (sw, sh)
+    return np.asarray(im), width, height
+
+
+def analyze_photo(path: Path, filename: str) -> dict:
+    rgba, width, height = _load_rgba(path, filename)
+    ah, aw = rgba.shape[:2]
     opaque = rgba[..., 3] >= 128
     px = rgba[opaque][:, :3].astype(np.float64)
     if not px.size:
