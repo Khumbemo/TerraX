@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import math
+
 import numpy as np
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import Response
@@ -101,7 +103,9 @@ def watershed(job_id: str, req: OutletRequest, request: Request, p: Principal = 
     acc, direction = d["acc"], d["dir"]
     h, w = acc.shape
     radius = max(3, round(0.02 * max(w, h)))
-    outlet = snap_outlet(acc, int(req.col), int(req.row), radius)
+    clicked = (min(h - 1, max(0, int(req.row))), min(w - 1, max(0, int(req.col))))
+    outlet = snap_outlet(acc, clicked[1], clicked[0], radius, d["order"] > 0)
+    moved = math.hypot(outlet[0] - clicked[0], outlet[1] - clicked[1])
     mask, cells = basin_mask(direction, outlet)
     cell = d["cell"]
     area = float(mask.sum(axis=1) @ cell)
@@ -120,8 +124,12 @@ def watershed(job_id: str, req: OutletRequest, request: Request, p: Principal = 
     mean_z = float(np.nanmean(z)) if np.isfinite(z).any() else None
     mean_s = float(np.nanmean(s)) if np.isfinite(s).any() else None
     out_d: dict = {
-        "outlet": [int(outlet[1]), int(outlet[0])], "cells": cells, "areaM2": area, "meanElevation": mean_z, "meanSlope": mean_s,
-        "markdown": watershed_line(area, mean_z, mean_s),
+        "outlet": [int(outlet[1]), int(outlet[0])], "clicked": [clicked[1], clicked[0]], "movedCells": moved, "cells": cells, "areaM2": area,
+        "meanElevation": mean_z, "meanSlope": mean_s,
+        "markdown": watershed_line(area, mean_z, mean_s) + (
+            f" The click was {moved:.3g} cell{'s' if moved != 1 else ''} from the nearest stream, so the outlet was moved onto it." if moved > 0 else
+            " Outlet: the clicked cell, on a stream." if bool(d["order"][outlet] > 0) else
+            " No stream within reach of the click, so the outlet is the clicked cell (a hillslope basin)."),
         "layer": sign_urls(f"/api/jobs/{job_id}/artifacts/{name}", job_id), "geojson": fc,
     }
     if "facet" in d:  # a D∞ run: the share of each cell's flow that reaches the outlet
