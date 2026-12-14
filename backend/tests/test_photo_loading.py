@@ -65,3 +65,35 @@ def test_undecodable_file(tmp_path):
     (tmp_path / "x.jpg").write_bytes(b"not an image")
     with pytest.raises(ValueError, match="could not be decoded"):
         photo.analyze_photo(tmp_path / "x.jpg", "x.jpg")
+
+
+def _png_raw(path, w, h, depth, colour, rows=None):
+    """A PNG written by hand: Pillow cannot save 16-bit colour, and a header alone is enough to declare a huge size."""
+    import struct
+    import zlib
+
+    def chunk(kind, data):
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
+
+    idat = chunk(b"IDAT", zlib.compress(b"".join(b"\x00" + r for r in rows))) if rows is not None else b""
+    path.write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, depth, colour, 0, 0, 0)) + idat + chunk(b"IEND", b""))
+    return path
+
+
+def test_sixteen_bit_grey_png_is_scaled_not_clipped(tmp_path):
+    g = np.linspace(0, 65535, 64 * 64).reshape(64, 64).astype(">u2")
+    p = analyze_photo(_png_raw(tmp_path / "g16.png", 64, 64, 16, 0, [r.tobytes() for r in g]), "g16.png")
+    # Clipping at 255 made almost every pixel white (mean about 255); scaled, the ramp averages half of 255.
+    assert p["brightness"]["mean"] == pytest.approx(np.rint(g / 257).mean(), abs=1e-9) == pytest.approx(127.5, abs=0.1)
+
+
+def test_sixteen_bit_colour_png_keeps_its_colours(tmp_path):
+    rows = [np.array([[60, 120, 40]] * 8, dtype=">u2").ravel().__mul__(257).astype(">u2").tobytes()] * 8
+    p = analyze_photo(_png_raw(tmp_path / "rgb16.png", 8, 8, 16, 2, rows), "rgb16.png")
+    assert (p["channels"]["r"]["mean"], p["channels"]["g"]["mean"], p["channels"]["b"]["mean"]) == (60, 120, 40)
+
+
+def test_too_many_pixels_says_so(tmp_path):
+    path = _png_raw(tmp_path / "huge.png", 15000, 13000, 8, 2)  # 195 megapixels declared in the header
+    with pytest.raises(ValueError, match=r"huge.png is 195 megapixels, which is more than the 179 megapixels TerraX opens"):
+        analyze_photo(path, "huge.png")
