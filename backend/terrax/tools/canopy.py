@@ -9,7 +9,7 @@ import numpy as np
 from ..config import settings
 from ..processing.canopy import analyze_canopy, calibrate_count, canopy_markdown, chm_from_las, first_return_cover
 from ..processing.render import ramp_rgba
-from ..processing.rio import Raster, grid_to_lonlat_arrays, ground_geometry, same_grid
+from ..processing.rio import Raster, grid_to_lonlat_arrays, ground_geometry, same_grid, warp_to_grid
 from . import tool
 from .common import begin_tiles, clean, display_grid, finish_tiles, number
 from .context import ToolContext, ToolError
@@ -230,8 +230,14 @@ def run(ctx: ToolContext, inputs: dict, params: dict) -> dict:
             assert dsm_r is not None and dtm_r is not None
             if inputs.get("dsm") == inputs.get("dtm"):
                 raise ToolError("The surface (DSM) and terrain (DTM) models are the same file. The DSM is the top of the canopy, the DTM the bare ground.")
-            if not same_grid(dsm_r.meta, dtm_r.meta):
-                raise ToolError("The DSM and DTM are not on the same grid. Export both with the same extent, cell size and CRS.")
+            if not same_grid(dsm_r.meta, dtm_r.meta) or (dsm_r.gw, dsm_r.gh) != (dtm_r.gw, dtm_r.gh):
+                out = ctx.dir / "dtm_on_dsm_grid.tif"
+                if not warp_to_grid(dtm_r.path, dsm_r.path, out):
+                    raise ToolError("The DSM and DTM are on different grids and could not be lined up: both need a coordinate reference system, and they must overlap.")
+                notes.append(f"The DTM ({dtm_r.meta.filename}, {dtm_r.meta.width}×{dtm_r.meta.height} pixels) was on a different grid from the DSM "
+                             f"({dsm_r.meta.width}×{dsm_r.meta.height}), so it was resampled onto the DSM's grid by bilinear interpolation, which suits a smooth "
+                             "ground surface; the DSM, whose crown peaks matter, was left as it was.")
+                dtm_r = Raster(out, dtm_r.meta.filename, max_pixels=settings().dem_pixels)
             (dsm,), (dtm,) = dsm_r.read_bands([0]), dtm_r.read_bands([0])
             chm = np.where(np.isfinite(dsm.data) & np.isfinite(dtm.data), np.maximum(dsm.data - dtm.data, 0), np.nan).astype(np.float32)
             name, source = f"{dsm_r.meta.filename} − {dtm_r.meta.filename}", "DSM − DTM rasters"

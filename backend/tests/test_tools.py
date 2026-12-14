@@ -650,3 +650,34 @@ def test_canopy_raster_heights_in_feet(client, tmp_path):
     assert mixed["canopy"]["height"]["max"] == pytest.approx(metres["height"]["max"], rel=1e-5) and "vertical unit (metre)" in mixed["markdown"]
     forced = run(client, "canopy", {"chm": upload("ft2.tif", chm / ft, "EPSG:32646", 1.0)}, {"heightUnits": "usft"})
     assert forced["canopy"]["height"]["max"] == pytest.approx(metres["height"]["max"], rel=1e-5)
+
+
+def test_canopy_lines_up_a_dtm_on_another_grid(client, tmp_path):
+    """DSM at 1 m, DTM of the same sloping ground at 2 m with its corner 3 m off: the DTM is resampled onto the DSM's
+    grid (bilinear, exact on a plane) instead of the pair being refused."""
+    import numpy as np
+    import rasterio
+    from rasterio.transform import from_origin
+
+    def upload(name, arr, x0, y0, cell):
+        p = tmp_path / name
+        with rasterio.open(p, "w", driver="GTiff", width=arr.shape[1], height=arr.shape[0], count=1, dtype="float32", crs="EPSG:32646", transform=from_origin(x0, y0, cell, cell)) as d:
+            d.write(arr.astype(np.float32), 1)
+        with p.open("rb") as fh:
+            return client.post("/api/files", files={"file": (name, fh, "image/tiff")}).json()["id"]
+
+    n = 200
+    yy, xx = np.mgrid[0:n, 0:n] + 0.5
+    chm = np.zeros((n, n))
+    for gx in np.arange(10, 200, 15):
+        for gy in np.arange(10, 200, 15):
+            d2 = (xx - gx) ** 2 + (yy - gy) ** 2
+            chm = np.maximum(chm, np.where(d2 < 6.25, 20 * (1 - 0.6 * d2 / 6.25), 0))
+    dsm = upload("dsm.tif", 100 + 0.2 * xx + chm, 600000, 2850000, 1.0)
+    same = run(client, "canopy", {"dsm": dsm, "dtm": upload("dtm.tif", 100 + 0.2 * xx, 600000, 2850000, 1.0)})["canopy"]
+    _, gx2 = np.mgrid[0:104, 0:104] + 0.5
+    moved = run(client, "canopy", {"dsm": dsm, "dtm": upload("dtm2.tif", 100 + 0.2 * (gx2 * 2 - 3), 600000 - 3, 2850000 + 3, 2.0)})
+    assert moved["canopy"]["trees"]["count"] == same["trees"]["count"] == 169
+    assert moved["canopy"]["height"]["max"] == pytest.approx(same["height"]["max"], abs=1e-3) and "resampled onto the DSM's grid" in moved["markdown"]
+    far = upload("far.tif", np.full((50, 50), 100.0), 700000, 2850000, 1.0)
+    assert "could not be lined up" in run_err(client, "canopy", {"dsm": dsm, "dtm": far}, {})
