@@ -155,7 +155,10 @@ def crown_width(h: np.ndarray | float) -> np.ndarray | float:
 
 
 @njit(cache=True)
-def _tree_tops(chm, min_h, cell):
+def _tree_tops(chm, min_h, dx, dy):
+    """Local maxima within half the expected crown width on the ground. `dx`, `dy` are each row's cell width and
+    height (m): on a latitude–longitude grid cells are narrower east–west, so the window is an ellipse in cells (a
+    circle on the ground); on square cells it is the circle of radius round(CW / 2 / cell)."""
     h, w = chm.shape
     rows, cols = [], []
     for r in range(h):
@@ -164,15 +167,16 @@ def _tree_tops(chm, min_h, cell):
             if not v >= min_h:
                 continue
             cw = 3.75105 - 0.17919 * v + 0.01241 * v * v
-            rad = max(1, int(cw / 2 / cell + 0.5))  # crown radius in cells, rounded (cw > 0)
+            ry = max(1, int(cw / 2 / dy[r] + 0.5))  # crown radius in cells along each axis, rounded (cw > 0)
+            rx = max(1, int(cw / 2 / dx[r] + 0.5))
             top = True
-            for dr in range(-rad, rad + 1):
+            for dr in range(-ry, ry + 1):
                 rr = r + dr
                 if rr < 0 or rr >= h:
                     continue
-                for dc in range(-rad, rad + 1):
+                for dc in range(-rx, rx + 1):
                     cc = c + dc
-                    if cc < 0 or cc >= w or (dr == 0 and dc == 0) or dr * dr + dc * dc > rad * rad:
+                    if cc < 0 or cc >= w or (dr == 0 and dc == 0) or (dr * dr) * (rx * rx) + (dc * dc) * (ry * ry) > (rx * rx) * (ry * ry):
                         continue
                     u = chm[rr, cc]
                     # Ties go to the first cell in scan order, so a flat top gives one tree.
@@ -187,8 +191,10 @@ def _tree_tops(chm, min_h, cell):
     return np.array(rows, dtype=np.int64), np.array(cols, dtype=np.int64)
 
 
-def analyze_canopy(chm: np.ndarray, cell_area: np.ndarray, cell_m: float, threshold: float = 2.0, min_tree: float = 5.0, smooth: float = 0.67) -> dict:
-    """Height statistics, cover and tree tops of a CHM (metres); cell_area is the ground area per row (m²)."""
+def analyze_canopy(chm: np.ndarray, cell_area: np.ndarray, cell_m: float, threshold: float = 2.0, min_tree: float = 5.0, smooth: float = 0.67,
+                   dx: np.ndarray | None = None, dy: np.ndarray | None = None) -> dict:
+    """Height statistics, cover and tree tops of a CHM (metres); cell_area is the ground area per row (m²); dx, dy each
+    row's cell width and height (m), for grids whose cells are not square (cell_m on both axes when not given)."""
     if threshold <= 0 or min_tree <= 0:
         raise ValueError("Set positive height thresholds in metres.")
     valid = np.isfinite(chm)
@@ -205,7 +211,10 @@ def analyze_canopy(chm: np.ndarray, cell_area: np.ndarray, cell_m: float, thresh
     # Tree tops on a lightly smoothed CHM (σ ≈ 0.67 cells), which removes single-cell spikes without merging crowns.
     s = gaussian_filter(np.where(valid, chm, 0.0), smooth) if smooth > 0 else np.where(valid, chm, 0.0)
     s[~valid] = np.nan
-    tr, tc = _tree_tops(s.astype(np.float64), float(min_tree), float(cell_m))
+    h = chm.shape[0]
+    dxr = np.full(h, float(cell_m)) if dx is None else np.asarray(dx, dtype=np.float64)
+    dyr = np.full(h, float(cell_m)) if dy is None else np.asarray(dy, dtype=np.float64)
+    tr, tc = _tree_tops(s.astype(np.float64), float(min_tree), dxr, dyr)
     tree_h = chm[tr, tc] if tr.size else np.empty(0)
     area_ha = float(area_rows) / 1e4
 

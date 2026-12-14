@@ -332,6 +332,7 @@ json.dump({'type': 'FeatureCollection', 'features': feats}, open(${JSON.stringif
 `]);
   await openTool(page, 'Canopy height');
   await page.selectOption('#canopy-source', 'chm');
+  await expect(page.locator('#canopy-height-units')).toHaveValue('auto'); // the CRS's unit unless set
   await page.setInputFiles('#canopy-chm', chm);
   await page.setInputFiles('#canopy-plots', plots);
   await expect(page.locator('#canopy-agb-field')).toBeVisible();
@@ -339,6 +340,7 @@ json.dump({'type': 'FeatureCollection', 'features': feats}, open(${JSON.stringif
   await expect(page.locator('.stat', { hasText: 'Above-ground biomass (30 plots)' })).toContainText('95 % CI');
   await expect(page.locator('.stat', { hasText: 'Carbon' })).toContainText('Mg CO₂e');
   await expect(page.locator('.report-card')).toContainText('Asner & Mascaro');
+  await expect(page.locator('.report-card')).toContainText('Heights read as metres (the CRS is in metres)');
   expect(errors).toEqual([]);
 });
 

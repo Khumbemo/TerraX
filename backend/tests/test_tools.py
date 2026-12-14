@@ -615,3 +615,38 @@ def test_canopy_warns_that_counts_fall_short_where_crowns_touch(client, tmp_path
     assert open_stand["canopy"]["cover"] < 0.6 and "crowns touch over much of the area" not in open_stand["markdown"]
     assert dense["canopy"]["cover"] >= 0.6 and "crowns touch over much of the area" in dense["markdown"]
     assert "about half at 400 trees/ha" in open_stand["markdown"]  # the method note, always
+
+
+def test_canopy_raster_heights_in_feet(client, tmp_path):
+    """A CHM in a US-feet CRS stores feet: read as metres, 20 m trees became 62.5 m and the tree-top window, sized
+    from height, swallowed the stand (1 tree of 169). Heights now take the CRS's unit unless set otherwise."""
+    import numpy as np
+    import rasterio
+    from rasterio.transform import from_origin
+
+    n = 200
+    yy, xx = np.mgrid[0:n, 0:n] + 0.5
+    chm = np.zeros((n, n))
+    for gx in np.arange(10, 200, 15):
+        for gy in np.arange(10, 200, 15):
+            d2 = (xx - gx) ** 2 + (yy - gy) ** 2
+            chm = np.maximum(chm, np.where(d2 < 6.25, 20 * (1 - 0.6 * d2 / 6.25), 0))
+    ft = 1200 / 3937
+
+    def upload(name, arr, crs, cell):
+        p = tmp_path / name
+        with rasterio.open(p, "w", driver="GTiff", width=n, height=n, count=1, dtype="float32", crs=crs, transform=from_origin(2_000_000 * cell, 10_000_000 * cell, cell, cell)) as d:
+            d.write(arr.astype(np.float32), 1)
+        with p.open("rb") as fh:
+            return client.post("/api/files", files={"file": (name, fh, "image/tiff")}).json()["id"]
+
+    metres = run(client, "canopy", {"chm": upload("m.tif", chm, "EPSG:32646", 1.0)})["canopy"]
+    feet = run(client, "canopy", {"chm": upload("ft.tif", chm / ft, "EPSG:2277", 1 / ft)})
+    assert feet["canopy"]["trees"]["count"] == metres["trees"]["count"] == 169
+    assert feet["canopy"]["height"]["max"] == pytest.approx(metres["height"]["max"], rel=1e-5)
+    assert "Heights read in US survey foot" in feet["markdown"]
+    # A compound CRS gives the vertical unit (feet horizontally, metres vertically); the setting overrides everything.
+    mixed = run(client, "canopy", {"chm": upload("mixed.tif", chm, "EPSG:2277+5703", 1 / ft)})
+    assert mixed["canopy"]["height"]["max"] == pytest.approx(metres["height"]["max"], rel=1e-5) and "vertical unit (metre)" in mixed["markdown"]
+    forced = run(client, "canopy", {"chm": upload("ft2.tif", chm / ft, "EPSG:32646", 1.0)}, {"heightUnits": "usft"})
+    assert forced["canopy"]["height"]["max"] == pytest.approx(metres["height"]["max"], rel=1e-5)
