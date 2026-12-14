@@ -560,3 +560,32 @@ def test_landcover_random_forest_with_radar_separates_spectral_twins(client, tmp
     assert vh_means["Forest"] == pytest.approx(-14, abs=0.5) and vh_means["Plantation"] == pytest.approx(-20, abs=0.5)
     assert any("read as linear power" in n for n in fused["notes"]) and any("reprojected onto the optical grid" in n and "read as dB" in n for n in other["notes"])
     assert "random forest only" in run_err(client, "landcover", {"file": optical, "radar": radar_same}, {"method": "kmeans", "bands": [0, 1, 2, 3], "k": 2})
+
+
+def test_dem_with_an_undeclared_fill_value(client, tmp_path):
+    """A DEM that stores −9999 in its gaps without declaring it: read as heights, the gaps made 89.9° cliffs. A standard
+    fill value far below every other height is treated as no data, with a warning; a real depth near it is not."""
+    import numpy as np
+    import rasterio
+    from rasterio.transform import from_origin
+
+    def upload(name, z):
+        p = tmp_path / name
+        with rasterio.open(p, "w", driver="GTiff", width=z.shape[1], height=z.shape[0], count=1, dtype="float32", crs="EPSG:32646", transform=from_origin(600000, 2850000, 10, 10)) as d:
+            d.write(z.astype(np.float32), 1)
+        with p.open("rb") as fh:
+            return client.post("/api/files", files={"file": (name, fh, "image/tiff")}).json()["id"]
+
+    yy, xx = np.mgrid[0:60, 0:60].astype(float)
+    plane = 200 + 0.1 * xx * 10  # 5.71°
+    gappy = upload("gappy.tif", np.where(yy < 10, -9999, plane))
+    t = run(client, "terrain", {"dem": gappy})
+    assert t["terrain"]["elevation"]["min"] == pytest.approx(200) and t["terrain"]["slope"]["max"] == pytest.approx(5.7106, abs=1e-3)
+    assert "declares no no-data value, but contains -9999" in t["markdown"]
+    h = run(client, "hydrology", {"dem": gappy}, {"thresholdKm2": 0.01})
+    c = run(client, "contours", {"dem": gappy}, {"interval": 10})
+    assert any("-9999" in n for n in h["notes"]) and any("-9999" in n for n in c["notes"])
+    # Ocean depths around −9,999 m: a real value, not a fill value (the others are not 1,000 m above it).
+    deep = upload("deep.tif", np.where(yy < 10, -9999, -9500 - 10 * xx))
+    d = run(client, "terrain", {"dem": deep})
+    assert d["terrain"]["elevation"]["min"] == pytest.approx(-10090) and "declares no no-data value" not in d["markdown"]

@@ -126,12 +126,45 @@ def watershed_line(area_m2: float, mean_elevation: float | None, mean_slope: flo
     return f"- Watershed: {fmt(area_m2 / 1e6, 4)} km² ({fmt(area_m2 / 1e4, 4)} ha), mean elevation {fmt(mean_elevation)} m, mean slope {fmt(mean_slope, 3)}°."
 
 
+#: Values DEM software writes for "no data". A file that does not declare one can still contain them; read as heights
+#: they make cliffs of thousands of metres at every gap and ruin every statistic.
+FILL_VALUES = (-9999.0, -99999.0, -32768.0, -32767.0, -3.4028234663852886e38)
+#: A fill value is only taken as such when every real height is at least this far above it (m).
+FILL_GAP_M = 1000.0
+
+
+def undeclared_fill(r: Raster) -> float | None:
+    """The standard fill value found in a DEM that declares no nodata: present, and far below every other value."""
+    if r.meta.nodata is not None:
+        return None
+    (v,) = r.overview([0])
+    v = v[np.isfinite(v)]
+    for fv in FILL_VALUES:
+        hit = v == np.float32(fv)
+        if hit.any() and not hit.all() and float(v[~hit].min()) >= fv + FILL_GAP_M:
+            return fv
+    return None
+
+
+FILL_NOTE = "declares no no-data value, but contains"
+
+
+def _fill_notes(r: Raster) -> list[str]:
+    return [w for w in r.meta.warnings if FILL_NOTE in w]
+
+
 def _dem(ctx: ToolContext, inputs: dict) -> Raster:
-    """The elevation model; an image with three or more bands is refused (a DEM has one elevation band)."""
+    """The elevation model; an image with three or more bands is refused (a DEM has one elevation band). A standard
+    fill value the file does not declare is treated as no data, with a warning."""
     r = raster(ctx, inputs, "dem", pixels=settings().dem_pixels)
     if r.meta.bands >= 3:
         raise ToolError(f"{r.meta.filename} has {r.meta.bands} bands, so it looks like an image rather than an elevation model, which has one band of heights. "
                         "Use a DEM such as SRTM, Copernicus GLO-30 or a LiDAR terrain model.")
+    fv = undeclared_fill(r)
+    if fv is not None:
+        r.meta.nodata = fv
+        r.meta.warnings.append(f"{r.meta.filename} {FILL_NOTE} {fv:g}, a standard fill value at least {FILL_GAP_M:,.0f} m below every "
+                               f"other height; those cells were treated as no data. If {fv:g} is a real height here, set the file's no-data value to something else.")
     return r
 
 
@@ -147,6 +180,7 @@ def _index_like(e: dict) -> str | None:
 def run(ctx: ToolContext, inputs: dict, params: dict) -> dict:
     r = _dem(ctx, inputs)
     t = analyze_terrain(r, boundary(params))
+    t["notes"][:0] = _fill_notes(r)
     ctx.progress(0.6, "Rendering layers")
     e = t["elevation"]
     layers = {
@@ -232,7 +266,7 @@ def run_hydrology(ctx: ToolContext, inputs: dict, params: dict) -> dict:
     flow_url = ctx.url("flow.png")
     stats = {k: f[k] for k in ("width", "height", "thresholdM2", "maxOrder", "lengthByOrder", "raisedCells", "maxRaise")}
     valid_km2 = float(np.isfinite(t["_dem"]).sum(axis=1) @ geo.cell_area) / 1e6
-    notes = []
+    notes = _fill_notes(r)
     if streams is not None:
         streams, note = map_streams(streams)
         notes += [note] if note else []
@@ -261,6 +295,6 @@ def run_contours(ctx: ToolContext, inputs: dict, params: dict) -> dict:
     name = f"{r.meta.filename.rsplit('.', 1)[0]}_contours_{interval:g}m.geojson"
     url = ctx.json(name, out["fc"])
     grid = f"the DEM resampled, each cell = {r.resample_factor:.3g} original pixels; TERRAX_DEM_PIXELS sets the limit" if r.resample_factor > 1 else "full resolution"
-    notes = [f"Contours were traced on a {dem.width}×{dem.height} grid ({grid}) and simplified to within {CONTOUR_TOLERANCE:g} cell of the traced line (Douglas–Peucker)."]
+    notes = [*_fill_notes(r), f"Contours were traced on a {dem.width}×{dem.height} grid ({grid}) and simplified to within {CONTOUR_TOLERANCE:g} cell of the traced line (Douglas–Peucker)."]
     return clean({"tool": "terrain", "name": r.meta.filename, "contours": {"levels": out["levels"], "lines": len(out["fc"]["features"]), "interval": interval, "points": out["points"]},
                   "geojson": out["fc"], "notes": notes, "downloads": [ctx.download("Export contours (GeoJSON)", name, url, "application/geo+json")]})
