@@ -418,3 +418,20 @@ def test_land_cover_on_synthetic_scene():
     assert len(st) == 4 and sum(c["share"] for c in st) == approx(1) and sum(c["ha"] for c in st) == approx(ground(240 * 200 * 0.09, SAMPLES / "satellite_4band_synthetic.tif"), rel=REL)
     assert st[0]["ndvi"] < 0 and st[0]["suggestion"] == "Water" and st[3]["ndvi"] > 0.5  # sorted by NDVI: the river first
     assert int((res["classes"] == 0).sum()) == 0
+
+
+def test_geographic_cell_spacing_matches_geodesic_distances():
+    """One arc-second cells from the equator to 75°: the spacing (used for slopes) is the ellipsoid's, within 1e-6 of
+    pyproj's geodesic distance; a sphere of the authalic radius was off by up to 0.6 % (0.36 % east–west at 60°)."""
+    from pyproj import Geod
+
+    from terrax.processing.rio import Meta
+
+    g = Geod(ellps="WGS84")
+    d = 1 / 3600
+    for lat in (0.0, 30.0, 60.0, 75.0):
+        meta = Meta("t.tif", 0, 3, 3, 1, None, (10.0, lat - 1.5 * d, 10.0 + 3 * d, lat + 1.5 * d), 4326, True, None, None, (d, d), [], "float32")
+        geo = ground_geometry(meta, 3, 3)
+        _, _, ew = g.inv(10.0, lat, 10.0 + d, lat)
+        _, _, ns = g.inv(10.0, lat - d / 2, 10.0, lat + d / 2)
+        assert geo.dx[1] == approx(ew, rel=1e-6) and geo.dy[1] == approx(ns, rel=1e-6), lat

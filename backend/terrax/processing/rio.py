@@ -20,6 +20,7 @@ from ..config import settings
 #: Mean radius of the WGS84 authalic sphere (equal-area), metres.
 R_AUTHALIC = 6371007.1809
 RAD = math.pi / 180
+WGS84_A = 6378137.0  # semi-major axis (m)
 WGS84_E2 = 0.00669437999014
 WGS84_E = math.sqrt(WGS84_E2)
 
@@ -30,6 +31,14 @@ def _q(sin_phi):
 
 
 Q_POLE = float(_q(1.0))
+
+
+def ellipsoid_radii(lat_deg):
+    """(M, N): the WGS84 meridian radius of curvature and the prime-vertical radius at geodetic latitude φ (m). A degree
+    of latitude is M·π/180 of ground, a degree of longitude N·cos φ·π/180 (e.g. Snyder 1987, eqs. 4-18, 4-20)."""
+    s2 = np.sin(np.asarray(lat_deg, dtype=np.float64) * RAD) ** 2
+    w = 1 - WGS84_E2 * s2
+    return WGS84_A * (1 - WGS84_E2) / w**1.5, WGS84_A / np.sqrt(w)
 
 
 def sin_authalic(lat_deg):
@@ -299,8 +308,9 @@ def ground_geometry(meta: Meta, width: int, height: int) -> Ground | None:
         bottom = maxy - (rows + 1) * ch
         lat = maxy - (rows + 0.5) * ch
         area = R_AUTHALIC * R_AUTHALIC * cw * RAD * np.abs(sin_authalic(top) - sin_authalic(bottom))
-        return Ground(area, R_AUTHALIC * cw * RAD * np.cos(lat * RAD), np.full(height, R_AUTHALIC * ch * RAD),
-                      "Pixel areas are exact WGS84 ellipsoid cell areas (authalic latitude), varying with latitude.")
+        m_rad, n_rad = ellipsoid_radii(lat)  # spacing on the ellipsoid (a sphere would be up to 0.6 % off, so slopes too)
+        return Ground(area, n_rad * np.cos(lat * RAD) * cw * RAD, m_rad * ch * RAD,
+                      "Pixel areas are exact WGS84 ellipsoid cell areas (authalic latitude), and pixel spacing uses the ellipsoid's radii of curvature, both varying with latitude.")
     if meta.epsg in (3857, 900913):
         y = maxy - (rows + 0.5) * ch
         lat = 2 * np.arctan(np.exp(y / 6378137)) - math.pi / 2
