@@ -23,6 +23,8 @@ interface PhotoResult {
   channels: Record<'r' | 'g' | 'b', Summary>;
   vari: Summary | null;
   vegetationFraction: number;
+  separation: number | null;
+  coverWarning: string | null;
   brightness: Summary;
   exif: { make: string | null; model: string | null; dateTime: string | null; lat: number | null; lon: number | null; altitude: number | null } | null;
   notes: string[];
@@ -99,6 +101,11 @@ export default function PhotoTool({ onOutput }: Props) {
             <p className="field-hint" id="photo-exif">
               {result.exif.lat !== null && result.exif.lon !== null ? `Location from EXIF: ${toDms(result.exif.lat, 'N', 'S')}, ${toDms(result.exif.lon, 'E', 'W')} (shown on the map). ` : 'No GPS position in the file. '}
               {result.exif.dateTime ? `Taken ${result.exif.dateTime.replace(/^(\d{4}):(\d{2}):(\d{2})/, '$1-$2-$3')} (camera clock).` : ''}
+            </p>
+          )}
+          {other?.coverWarning && (
+            <p className="notice" id="photo-other-warning" role="status">
+              {other.filename}: {other.coverWarning}
             </p>
           )}
           {other && (
