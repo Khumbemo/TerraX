@@ -151,6 +151,34 @@ def _check_heights(chm: np.ndarray, name: str) -> str | None:
     return None
 
 
+#: Height units a raster can be declared in (metres per unit). US survey feet and international feet differ by 2 ppm.
+HEIGHT_UNITS = {"m": 1.0, "ft": 0.3048, "usft": 1200 / 3937}
+
+
+def raster_height_unit(ref: Raster, choice: str | None) -> tuple[float, str]:
+    """Metres per height unit of a raster, and how it was decided: the user's choice; else the vertical axis of a
+    compound CRS; else the horizontal unit (a CRS in feet nearly always comes with heights in feet, as LiDAR products
+    in US state plane coordinates do); else metres."""
+    if choice and choice != "auto":
+        if choice not in HEIGHT_UNITS:
+            raise ToolError("Choose the height units: auto, m, ft or usft.")
+        return HEIGHT_UNITS[choice], f"Heights read as {'metres' if choice == 'm' else 'international feet' if choice == 'ft' else 'US survey feet'}, as set."
+    if not ref.meta.crs_wkt:
+        return 1.0, "Heights read as metres (the raster has no CRS to say otherwise)."
+    from pyproj import CRS
+
+    crs = CRS.from_wkt(ref.meta.crs_wkt)
+    vert = next((s for s in (crs.sub_crs_list or []) if s.is_vertical), None)
+    if vert is not None and vert.axis_info:
+        k, unit = vert.axis_info[0].unit_conversion_factor or 1.0, vert.axis_info[0].unit_name
+        return k, f"Heights read in the CRS's vertical unit ({unit})."
+    k = crs.axis_info[0].unit_conversion_factor if crs.axis_info else 1.0
+    if k and abs(k - 1.0) > 1e-9:
+        return k, (f"Heights read in {crs.axis_info[0].unit_name} ({k:.7g} m), the unit of the raster's CRS, as its heights carry no unit of their own. "
+                   "If they are metres, set the height units to metres.")
+    return 1.0, "Heights read as metres (the CRS is in metres). If they are feet, set the height units to feet."
+
+
 @tool("canopy")
 def run(ctx: ToolContext, inputs: dict, params: dict) -> dict:
     threshold = number(params, "threshold", 2.0, 0.1, 50, "Set the canopy height threshold between 0.1 and 50 m.")
@@ -205,6 +233,10 @@ def run(ctx: ToolContext, inputs: dict, params: dict) -> dict:
         else:
             (grid,) = chm_r.read_bands([0])
             chm, name, source = grid.data.astype(np.float32), chm_r.meta.filename, "canopy height raster"
+        k, unit_note = raster_height_unit(ref, params.get("heightUnits"))
+        if k != 1.0:
+            chm = (chm * np.float32(k)).astype(np.float32)
+        notes.append(unit_note)
         geo = ground_geometry(ref.meta, ref.gw, ref.gh)
         if geo is None:
             raise ToolError("The raster has no coordinate reference system, so its cell sizes are unknown.")
