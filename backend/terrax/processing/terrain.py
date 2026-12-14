@@ -812,17 +812,25 @@ CONTOUR_TOLERANCE = 0.25
 CONTOUR_MAX_POINTS = 3_000_000
 
 
-def contours_geojson(z: np.ndarray, to_lonlat_arrays, interval: float, max_levels: int = 60, tol: float = CONTOUR_TOLERANCE) -> dict:
-    """Contour lines every `interval` (at most `max_levels`) as GeoJSON; to_lonlat_arrays: vectorised grid → lon/lat."""
+#: Contour levels traced at most; a finer interval is refused with the interval that fits (levels used to be cut off
+#: silently at 60 from the bottom, leaving high ground without contours). The vertex limit still bounds the output.
+CONTOUR_MAX_LEVELS = 1000
+
+
+def contours_geojson(z: np.ndarray, to_lonlat_arrays, interval: float, max_levels: int = CONTOUR_MAX_LEVELS, tol: float = CONTOUR_TOLERANCE) -> dict:
+    """Contour lines at every multiple of `interval` within the DEM's range, as GeoJSON; to_lonlat_arrays: vectorised grid → lon/lat."""
     v = z[np.isfinite(z)]
     if not interval > 0 or not v.size:
         return {"fc": {"type": "FeatureCollection", "features": []}, "levels": 0, "points": 0}
     lo, hi = float(v.min()), float(v.max())
-    levels: list[float] = []
-    x = math.ceil(lo / interval) * interval
-    while x <= hi and len(levels) < max_levels:
-        levels.append(round(x * 1e6) / 1e6)
-        x += interval
+    k0, k1 = math.ceil(lo / interval - 1e-9), math.floor(hi / interval + 1e-9)
+    if k1 - k0 + 1 > max_levels:
+        fit = nice_interval(hi - lo, max_levels // 2)
+        raise ValueError(f"A {interval:g} m interval would give {k1 - k0 + 1:,} contour levels over the DEM's {hi - lo:,.4g} m of relief (the limit is {max_levels:,}); "
+                         f"choose an interval of at least {(hi - lo) / max_levels:.3g} m (for example {fit:g} m).")
+    # Multiples of the interval (not repeated sums, which drift), rounded to a micrometre.
+    levels: list[float] = [round(k * interval * 1e6) / 1e6 for k in range(k0, k1 + 1)]
+    levels = [lv for lv in levels if lo <= lv <= hi]
     zz = np.ascontiguousarray(z, dtype=np.float64)
     with ThreadPoolExecutor() as pool:  # the kernels release the GIL
         per_level = list(pool.map(lambda lv: _level_lines(zz, lv, tol), levels))
