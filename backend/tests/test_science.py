@@ -777,3 +777,22 @@ def test_canopy_height_from_a_point_cloud(tmp_path, unit, crs):
     crown = sum(math.pi * (0.25 * th) ** 2 for _, _, th in trees)
     assert res["cover"] == pytest.approx(crown / 1e4, abs=0.02)
     assert res["height"]["max"] == pytest.approx(max(t[2] for t in trees), abs=0.6)
+
+
+def test_a_click_on_a_tributary_stays_on_the_tributary():
+    """A main valley (column 40, draining south) and a tributary from the east joining it at row 60. Snapping to the
+    largest accumulation nearby jumped from the tributary onto the main stream below the junction (a basin 4.2 times
+    too large); a click on a channel now stays, and one off the channels moves to the nearest channel cell."""
+    rows, cols = 120, 81
+    yy, xx = np.mgrid[0:rows, 0:cols].astype(float)
+    main = 0.1 * np.abs(xx - 40) * 10 + 0.02 * (rows - 1 - yy) * 10 + 100
+    trib = 0.1 * np.abs(yy - 60) * 10 + 0.02 * (xx - 40) * 10 + 0.02 * (rows - 1 - 60) * 10 + 100.5
+    z = np.where(xx > 40, np.minimum(main, trib), main).astype(np.float32)
+    f = flow_routing(z, unit_ground(rows), 10_000)
+    channel = f["order"] > 0
+    assert snap_outlet(f["acc"], 43, 60, 3) == (63, 40)  # the old rule: onto the main stream
+    assert snap_outlet(f["acc"], 43, 60, 3, channel) == (60, 43)  # on the tributary: stays
+    _, cells = watershed(f["dir"], (60, 43))
+    assert cells * 100 == pytest.approx(f["acc"][60, 43])
+    assert snap_outlet(f["acc"], 38, 50, 3, channel) == (50, 40)  # two cells off the main stream: onto it
+    assert snap_outlet(f["acc"], 30, 50, 3, channel) == (50, 30)  # no channel within reach: the clicked cell

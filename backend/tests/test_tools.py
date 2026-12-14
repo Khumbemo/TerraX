@@ -131,9 +131,20 @@ def test_terrain_hydrology_watershed_contours(client):
     wd = client.post(f"/api/terrain/{d['layer'].split('/')[3]}/watershed", json=click).json()
     assert wd["areaM2"] == ws["areaM2"] and "dinf" not in ws
     dd = wd["dinf"]
-    # On this smooth surface D8 gathers flow into single-cell lines (46,800 m² at the outlet) where D∞ spreads it
-    # across the slope (23,460 m², its own upslope area at that cell: the identity is checked in test_science).
-    assert dd["contributingM2"] == pytest.approx(23460, rel=1e-3) and 0 < dd["majorityM2"] <= ws["areaM2"] and dd["geojson"]["features"]
+    # The click is on a hillside with no channel within reach (channels start at 0.5 km²), so the outlet is the clicked
+    # cell: its D8 basin is its D8 upslope area, and the D∞ flow reaching it is its D∞ upslope area (computed here directly).
+
+    from terrax.processing.rio import Raster
+    from terrax.processing.terrain import analyze_terrain, dinf_flow, fill_depressions, flow_routing
+
+    from .conftest import SAMPLES
+
+    tt = analyze_terrain(Raster(SAMPLES / "terrain_dem_synthetic.tif"))
+    r0, c0 = click["row"], click["col"]
+    assert ws["outlet"] == [c0, r0] and ws["movedCells"] == 0 and "a hillslope basin" in ws["markdown"]
+    assert ws["areaM2"] == pytest.approx(float(flow_routing(tt["_dem"], tt["_geo"], 0.5e6)["acc"][r0, c0]), rel=1e-5)
+    d_acc = dinf_flow(fill_depressions(tt["_dem"])[0], tt["_geo"])["acc"]
+    assert dd["contributingM2"] == pytest.approx(float(d_acc[r0, c0]), rel=1e-3) and 0 < dd["majorityM2"] <= ws["areaM2"] and dd["geojson"]["features"]
     assert "D∞ (Tarboton 1997)" in wd["markdown"]
 
 
