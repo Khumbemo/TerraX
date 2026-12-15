@@ -125,6 +125,27 @@ def _stats(values: np.ndarray) -> dict | None:
     return s.dict() if s else None
 
 
+#: Single-channel modes Pillow uses for 16-bit greyscale PNGs. Converting them straight to RGB clips every value above 255
+#: to white, so they are first scaled from 0–65535 to 0–255.
+SIXTEEN_BIT = ("I;16", "I;16B", "I;16L", "I;16N", "I")
+
+
+def _sixteen_to_8(im: Image.Image) -> Image.Image:
+    a = np.asarray(im, dtype=np.float64) / 257.0  # 65535 / 255 = 257
+    return Image.fromarray(np.clip(np.rint(a), 0, 255).astype(np.uint8), "L")
+
+
+def _too_large(filename: str, message: str) -> str:
+    import re
+
+    limit = 2 * (Image.MAX_IMAGE_PIXELS or 0) / 1e6
+    m = re.search(r"\((\d+) pixels\)", message)
+    size = f" is {int(m.group(1)) / 1e6:,.0f} megapixels, which" if m else ""
+    return (f"{filename}{size} is more than the {limit:,.0f} megapixels TerraX opens, a guard against files that expand to fill memory. "
+            "Save a smaller copy (half the width and height is a quarter of the pixels) and upload that; vegetation cover is measured at "
+            f"{MAX_SIDE} pixels on the longer side in any case.")
+
+
 def _load_rgba(path: Path, filename: str) -> tuple[np.ndarray, int, int]:
     """The image as RGBA at most MAX_SIDE pixels on a side, upright per its EXIF orientation, and its full upright size.
 
@@ -133,12 +154,19 @@ def _load_rgba(path: Path, filename: str) -> tuple[np.ndarray, int, int]:
     """
     try:
         im: Image.Image = Image.open(path)
+    except Image.DecompressionBombError as e:
+        raise ValueError(_too_large(filename, str(e))) from None
+    except Exception:
+        raise ValueError(f"{filename} could not be decoded as an image. Use JPG, PNG or WebP (for GeoTIFFs use the Satellite imagery tool).") from None
+    try:
         sw, sh = im.size  # stored size, before any EXIF rotation
         s = min(1.0, MAX_SIDE / max(sw, sh))
         aw, ah = max(1, round(sw * s)), max(1, round(sh * s))
         if im.format == "JPEG" and s < 1:
             im.draft(im.mode, (aw, ah))
         im.load()
+        if im.mode in SIXTEEN_BIT:
+            im = _sixteen_to_8(im)
         if im.mode not in ("RGB", "RGBA"):
             im = im.convert("RGBA")
         if im.size != (aw, ah):
