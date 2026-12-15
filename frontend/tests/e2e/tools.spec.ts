@@ -1,3 +1,7 @@
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
 import { geotiffU16 } from '../fixtures/geotiff-builder';
 import { backToTools, chat, mapState, openTool, shapefileZip, start } from './helpers';
@@ -199,6 +203,18 @@ test('terrain and photo samples', async ({ page }) => {
   await page.click('button:has-text("Try synthetic photo")');
   await expect(page.locator('.result-block .stat-grid').first()).toContainText('Vegetation cover');
   await page.check('#photo-mask');
+  await expect(page.locator('#photo-other-warning')).toHaveCount(0);
+  // A photo that is all leaves: Otsu still splits it in two, so the app must say the cover may be near 100 %.
+  const leaves = join(mkdtempSync(join(tmpdir(), 'terrax-photo-')), 'leaves.png');
+  execFileSync('python3', ['-c', `
+import numpy as np
+from PIL import Image
+a = np.zeros((120, 120, 3)) + (60, 120, 40) + np.random.default_rng(1).normal(0, 8, (120, 120, 3))
+Image.fromarray(np.clip(a, 0, 255).astype('uint8')).save(${JSON.stringify(leaves)})
+`]);
+  await page.setInputFiles('#photo-compare', leaves);
+  await expect(page.locator('#photo-other-warning')).toContainText('leaves.png: Warning: the pixels below the threshold');
+  await expect(page.locator('#photo-other-warning')).toContainText('near 100 %');
   expect(errors).toEqual([]);
 });
 

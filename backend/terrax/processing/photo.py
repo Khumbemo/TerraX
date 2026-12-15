@@ -22,6 +22,40 @@ from .stats import fmt, summarize
 
 MAX_SIDE = 1024
 
+#: Class separation D = (mean above − mean below the threshold) / pooled within-class SD, which unlike Otsu's η does not
+#: fall when one class is small. Two equal normal classes 2 SD apart, the point below which their mixture has a single
+#: peak, split at the midpoint give D = 2.919 (computed); one normal class split at its mean gives 2.647. A TerraX rule:
+#: below this value the photo shows no clearer two-class structure than that boundary case.
+SEPARATION_MIN = 2.919
+
+
+def split_quality(values: np.ndarray, thr: float) -> dict:
+    """Class means of ExG and their separation D for the split at ``thr`` (pixels above it are vegetation)."""
+    lo, hi = values[values <= thr].astype(np.float64), values[values > thr].astype(np.float64)
+    out = {"separation": None, "lowerMean": float(lo.mean()) if lo.size else None, "upperMean": float(hi.mean()) if hi.size else None}
+    if lo.size and hi.size:
+        within = (lo.size * lo.var() + hi.size * hi.var()) / values.size
+        if within > 0:
+            out["separation"] = float((hi.mean() - lo.mean()) / np.sqrt(within))
+    return out
+
+
+def cover_warning(values: np.ndarray, otsu_thr: float, q: dict) -> str | None:
+    """Explain when ExG + Otsu cannot be trusted: Otsu always splits a photo in two, even one with a single cover type."""
+    if not float(values.max()) > float(values.min()):
+        return "Warning: every pixel has the same colour index, so there is nothing to split. The cover figure is not meaningful; check the photo by eye."
+    if otsu_thr < 0:
+        return (f"Warning: the photo shows no clear green class. Otsu put the split at ExG {otsu_thr:.3f}, below neutral grey (0), so it was raised to 0 "
+                "and the cover counts pixels only slightly greener than grey. If the photo is bare ground, roads or roofs, the true cover is near 0 %.")
+    lower, upper = q["lowerMean"], q["upperMean"]
+    if lower is not None and upper is not None and lower > upper / 2:
+        return (f"Warning: the pixels below the threshold (mean ExG {lower:.3f}) are closer in colour to the vegetation class ({upper:.3f}) than to neutral "
+                "grey (0). The photo may be all vegetation, split into lighter and darker leaves; if so, the true cover is near 100 %.")
+    if q["separation"] is not None and q["separation"] < SEPARATION_MIN:
+        return (f"Warning: the colour index has no clear two-class structure (class separation {q['separation']:.2f} within-class SDs, below "
+                f"{SEPARATION_MIN}). The photo may hold a single cover type; Otsu splits it anyway, so the cover figure may be far from the truth.")
+    return None
+
 
 def otsu(values: np.ndarray, bins: int = 256) -> float:
     lo, hi = float(values.min()), float(values.max())
@@ -113,18 +147,24 @@ def analyze_photo(path: Path, filename: str) -> dict:
     with np.errstate(divide="ignore", invalid="ignore"):
         v = (G - R) / d
     vari = v[(np.abs(d) >= 1) & (v >= -1) & (v <= 1)]
-    thr = max(0.0, otsu(exg))
+    otsu_thr = otsu(exg)
+    thr = max(0.0, otsu_thr)
+    quality = split_quality(exg, thr)
+    warning = cover_warning(exg, otsu_thr, quality)
     mask = np.zeros((ah, aw), dtype=bool)
     mask[opaque] = exg > thr
     veg = float((exg > thr).sum() / exg.size)
     return {
         "filename": filename, "sizeBytes": path.stat().st_size, "width": width, "height": height, "aw": aw, "ah": ah,
         "channels": {"r": _stats(R), "g": _stats(G), "b": _stats(B)},
-        "vari": _stats(vari), "exgThreshold": thr, "vegetationFraction": veg,
+        "vari": _stats(vari), "exgThreshold": thr, "vegetationFraction": veg, "separation": quality["separation"], "coverWarning": warning,
         "brightness": _stats(L), "exif": read_exif(path),
         "notes": [
+            *([warning] if warning else []),
             "VARI = (G − R) / (G + R − B) (Gitelson et al. 2002); ExG = 2g − r − b on chromatic coordinates (Woebbecke et al. 1995).",
-            f"Vegetation cover: pixels with ExG above an Otsu (1979) threshold of {thr:.3f} (never below 0).",
+            f"Vegetation cover: pixels with ExG above an Otsu (1979) threshold of {thr:.3f} (never below 0)"
+            + (f"; the two classes are {quality['separation']:.1f} within-class SDs apart ({SEPARATION_MIN} for two equal classes that only just form two peaks)."
+               if quality["separation"] is not None else "."),
             "Ordinary images have no calibrated reflectance, georeferencing or near-infrared band: haze, shadows, white balance and JPEG compression change the result. Treat it as a relative estimate; use the Satellite imagery tool with multispectral GeoTIFFs for NDVI.",
             f"Analysed at {aw}×{ah} (downsampled from {width}×{height})." if width != aw else "Analysed at full resolution.",
         ],
@@ -155,7 +195,7 @@ def photo_markdown(p: dict, q: dict | None) -> str:
              *[x for x in [exif_line(p["exif"])] if x], "", "## Results", "", "| Measure | Value |", "|---|---|",
              f"| Vegetation cover (ExG + Otsu) | {p['vegetationFraction'] * 100:.1f} % of the image |", f"| VARI mean ± SD | {vari(p)} |",
              f"| Mean brightness, Rec. 709 luma (0–255) | {fmt(p['brightness']['mean'])} |",
-             f"| Mean R / G / B | {fmt(p['channels']['r']['mean'])} / {fmt(p['channels']['g']['mean'])} / {fmt(p['channels']['b']['mean'])} |", ""]
+             f"| Mean R / G / B | {fmt(p['channels']['r']['mean'])} / {fmt(p['channels']['g']['mean'])} / {fmt(p['channels']['b']['mean'])} |", "", *([f"- {p['coverWarning']}", ""] if p.get("coverWarning") else [])]
     if q:
         vm = lambda x: fmt(x["vari"]["mean"]) if x["vari"] else "—"
         dv = fmt(q["vari"]["mean"] - p["vari"]["mean"]) if p["vari"] and q["vari"] else "—"
@@ -164,8 +204,9 @@ def photo_markdown(p: dict, q: dict | None) -> str:
                   f"| VARI mean | {vm(p)} | {vm(q)} | {dv} |",
                   f"| Mean brightness | {fmt(p['brightness']['mean'])} | {fmt(q['brightness']['mean'])} | {fmt(q['brightness']['mean'] - p['brightness']['mean'])} |", "",
                   *[x for x in [exif_line(q["exif"])] if x],
+                  *([f"- {q['filename']}: {q['coverWarning']}"] if q.get("coverWarning") else []),
                   "- The comparison is of whole-image fractions; the photos are not co-registered. It is meaningful only for the same scene and framing, similar light and camera settings. A large brightness change is a warning sign.", ""]
-    lines += ["## Method and limits", "", *[f"- {n}" for n in p["notes"]]]
+    lines += ["## Method and limits", "", *[f"- {n}" for n in p["notes"] if n != p.get("coverWarning")]]
     return "\n".join(lines)
 
 
