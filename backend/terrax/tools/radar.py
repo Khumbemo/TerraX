@@ -51,8 +51,8 @@ def run(ctx: ToolContext, inputs: dict, params: dict) -> dict:
     if vv == vh:
         raise ToolError("Choose different bands for VV and VH.")
     scale = params.get("scale") or "auto"
-    if scale not in ("auto", "db", "linear"):
-        raise ToolError("Units must be auto, dB or linear.")
+    if scale not in ("auto", "db", "linear", "amplitude"):
+        raise ToolError("Units must be auto, dB, linear power or amplitude.")
     enl = number(params, "enl", ENL_IW_GRD, 1, 100, "Set the equivalent number of looks between 1 and 100.")
     thr = number(params, "thresholdDb", 3.0, 0.1, 20, "Set the change threshold between 0.1 and 20 dB.")
     lo, hi = PLAUSIBLE_MEDIAN_DB

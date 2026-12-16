@@ -1,7 +1,7 @@
 """Sentinel-1 (C-band SAR) backscatter: speckle filtering, polarisation indices and change between two dates.
 
 Inputs are VV and VH backscatter (σ⁰ or γ⁰) GeoTIFFs, in decibels (as exported from Earth Engine's
-COPERNICUS/S1_GRD) or in linear power (as in ASF's RTC products). Speckle is multiplicative, so every
+COPERNICUS/S1_GRD), in linear power, or in amplitude (√power); ASF's RTC products come in any of the three. Speckle is multiplicative, so every
 average is taken in linear power and only the results are shown in dB.
 
 - Lee (1980) filter: x̂ = x̄ + b (z − x̄), b = var(x) / var(z), var(x) = (var(z) − x̄² C_v²) / (1 + C_v²),
@@ -18,6 +18,8 @@ orbit, processed the same way.
 """
 
 from __future__ import annotations
+
+import re
 
 import numpy as np
 from scipy.ndimage import uniform_filter
@@ -132,8 +134,25 @@ class HistStats:
                 "exactQuartiles": self.exact()}
 
 
+#: ASF HyP3 RTC file names, e.g. S1A_IW_20180128T161201_DVP_RTC30_G_gpuned_FD6A_VV.tif: after the software letter come
+#: gamma-0/sigma-0 (g/s), then the scale, power (p), decibel (d) or amplitude (a), then u/w, n/f, e/c and d/m
+#: (ASF Sentinel-1 RTC Product Guide, "Naming Convention").
+ASF_RTC = re.compile(r"_RTC\d+_[A-Z]_[gs]([pda])[uw][nf][ec][dm]", re.IGNORECASE)
+ASF_SCALE = {"p": "linear", "d": "db", "a": "amplitude"}
+SCALE_TEXT = {"db": "dB", "linear": "linear power", "amplitude": "amplitude (squared to power)"}
+
+
+def scale_from_name(filename: str) -> str | None:
+    m = ASF_RTC.search(filename)
+    return ASF_SCALE[m.group(1).lower()] if m else None
+
+
 def detect_scale(r: Raster, band: int) -> str:
-    """"db" when the band looks logarithmic (land backscatter in dB is mostly negative), else "linear"."""
+    """The band's scale: from an ASF RTC file name when it has one, else "db" when the band looks logarithmic (land
+    backscatter in dB is mostly negative), else "linear". Amplitude cannot be told from power by the values alone."""
+    named = scale_from_name(r.meta.filename)
+    if named:
+        return named
     (o,) = r.overview([band], max_side=256)
     v = o[np.isfinite(o)]
     return "db" if v.size and float(np.median(v)) < 0 else "linear"
@@ -145,7 +164,8 @@ def median_db(r: Raster, band: int, scale: str) -> float | None:
     (o,) = r.overview([band], max_side=256)
     v = o[np.isfinite(o)].astype(np.float64)
     if sc != "db":
-        v = v[v > 0]
+        v = to_linear(v, sc)
+        v = v[np.isfinite(v)]
         v = 10 * np.log10(v) if v.size else v
     return float(np.median(v)) if v.size else None
 
@@ -156,11 +176,12 @@ PLAUSIBLE_MEDIAN_DB = (-40.0, 10.0)
 
 
 def to_linear(a: np.ndarray, scale: str) -> np.ndarray:
+    """Linear power from dB, linear power or amplitude (power = amplitude²)."""
     if scale == "db":
         return np.power(10.0, a / 10.0, dtype=np.float64)
     out = a.astype(np.float64)
-    out[out <= 0] = np.nan  # power cannot be zero or negative
-    return out
+    out[out <= 0] = np.nan  # power and amplitude cannot be zero or negative
+    return out * out if scale == "amplitude" else out
 
 
 def lee_filter(z: np.ndarray, size: int = 5, enl: float = ENL_IW_GRD) -> np.ndarray:
@@ -286,7 +307,11 @@ def analyze_radar(images: list[Raster], vv: int, vh: int, boundary=None, size: i
                             "logRatio": ratio_buf.dict()}
     notes = [
         f"Speckle: Lee (1980) filter, {size} × {size} window, ENL {fmt(enl, 3)} (Sentinel-1 IW GRDH ≈ 4.4), computed in linear power; statistics are reported in dB.",
-        "Inputs were read as " + ", ".join(f"{d['name']}: {'dB' if d['scale'] == 'db' else 'linear power'}" for d in dates) + (" (detected from the values)." if scale == "auto" else "."),
+        "Inputs were read as " + ", ".join(
+            f"{r.meta.filename}: {SCALE_TEXT[sc]}" + ((" (from the ASF file name)" if scale_from_name(r.meta.filename) else " (from the values)") if scale == "auto" else "")
+            for r, sc in zip(images, scales, strict=True)) + "."
+        + (" Amplitude cannot be told from linear power by the values; if a file holds amplitude, choose that unit." if scale == "auto" and any(
+            sc == "linear" and not scale_from_name(r.meta.filename) for r, sc in zip(images, scales, strict=True)) else ""),
         "RVI = 4 σ⁰VH / (σ⁰VV + σ⁰VH), a dual-polarisation vegetation index: higher where volume scattering from canopies is strong.",
     ]
     if not all(b.exact() for b in stats if b.n):

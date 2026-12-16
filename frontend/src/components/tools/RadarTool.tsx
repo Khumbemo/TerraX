@@ -32,7 +32,7 @@ interface RadarJob {
   radar: {
     width: number;
     height: number;
-    dates: { name: string; scale: 'db' | 'linear'; vv: Quartiles | null; vh: Quartiles | null; ratio: Quartiles | null; rvi: Quartiles | null }[];
+    dates: { name: string; scale: 'db' | 'linear' | 'amplitude'; vv: Quartiles | null; vh: Quartiles | null; ratio: Quartiles | null; rvi: Quartiles | null }[];
     change?: { ha: Record<'1' | '2' | '3', number> | null; counts: Record<'1' | '2' | '3', number>; share: Record<'1' | '2' | '3', number> };
     notes: string[];
   };
@@ -55,6 +55,7 @@ export default function RadarTool({ onOutput, boundary, target }: Props) {
   const [vv, setVv] = useState('');
   const [vh, setVh] = useState('');
   const [win, setWin] = useState('5');
+  const [scale, setScale] = useState('auto');
   const [threshold, setThreshold] = useState('3');
   const [out, setOut] = useState<RadarJob | null>(null);
   const [view, setView] = useState<View>('composite');
@@ -85,7 +86,7 @@ export default function RadarTool({ onOutput, boundary, target }: Props) {
     const thr = Number(threshold);
     if (!Number.isFinite(thr) || thr <= 0) return fail('Set the change threshold as a positive number of dB, for example 3.');
     const inputs = b ? { before: a.id, after: b.id } : { before: a.id };
-    const res = await job.run('run', (signal, onProgress) => runJob<RadarJob>('radar', inputs, { vv, vh, window: Number(win), thresholdDb: thr, boundary }, { signal, onProgress }), fail);
+    const res = await job.run('run', (signal, onProgress) => runJob<RadarJob>('radar', inputs, { vv, vh, window: Number(win), thresholdDb: thr, scale, boundary }, { signal, onProgress }), fail);
     if (!res) return;
     setOut(res);
     setView(res.layers.change ? 'change' : 'composite');
@@ -107,7 +108,7 @@ export default function RadarTool({ onOutput, boundary, target }: Props) {
   return (
     <div className="tool-body">
       <p className="tool-intro">
-        Upload Sentinel-1 backscatter with VV and VH bands (for example COPERNICUS/S1_GRD exported from Earth Engine in dB, or ASF RTC in linear power). Radar sees
+        Upload Sentinel-1 backscatter with VV and VH bands (for example COPERNICUS/S1_GRD exported from Earth Engine in dB, or ASF RTC in power, amplitude or dB). Radar sees
         through cloud. Add a second image from the same relative orbit to map change: a drop in VH is the usual sign of clearing.
       </p>
       <Suspense fallback={null}>
@@ -155,6 +156,15 @@ export default function RadarTool({ onOutput, boundary, target }: Props) {
             </label>
           </>
         )}
+        <label className="param" title="How the files store backscatter. Auto reads ASF RTC file names, else tells dB from linear power by the values; amplitude must be chosen.">
+          <span>Units</span>
+          <select id="radar-scale" value={scale} onChange={e => setScale(e.target.value)}>
+            <option value="auto">Auto</option>
+            <option value="db">dB</option>
+            <option value="linear">Linear power</option>
+            <option value="amplitude">Amplitude</option>
+          </select>
+        </label>
         <label className="param" title="Lee speckle filter window (pixels); 1 switches the filter off.">
           <span>Filter window</span>
           <select id="radar-window" value={win} onChange={e => setWin(e.target.value)}>
