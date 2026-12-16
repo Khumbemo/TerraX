@@ -290,6 +290,9 @@ test('radar: speckle-filtered Sentinel-1 pair maps the clearing', async ({ page 
   expect(ha).toBeLessThan(35); // the 600 m × 500 m clearing is 30 ha
   await expect(page.locator('#radar-vh')).toHaveValue('1');
   await expect(page.locator('.report-card')).toContainText('Lee (1980)');
+  // Units: auto tells dB from linear power by the values (ASF file names would give the scale, amplitude included).
+  await expect(page.locator('#radar-scale')).toHaveValue('auto');
+  await expect(page.locator('.report-card')).toContainText('(from the values)');
   await page.click('[role="tab"]:has-text("False colour")');
   await expect(page.locator('img.raster-canvas')).toHaveAttribute('src', /composite\.png/);
   expect(errors).toEqual([]);
