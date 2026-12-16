@@ -138,13 +138,15 @@ def metric_section(ds: Table, a: MetricAnalysis) -> str:
     return "\n".join(lines)
 
 
-def table_report(ds: Table, focus: str | None) -> str:
+def table_report(ds: Table, focus: str | None, analyses: dict[str, MetricAnalysis] | None = None) -> str:
+    """The Weather & climate report. ``analyses`` are columns already analysed, reused instead of computed again."""
     cols = ds.numeric_columns()
+    done = analyses or {}
     ordered = [focus, *[c for c in cols if c != focus]] if focus in cols else cols
     parts = ["## Dataset", "", f"- File: {ds.filename} ({ds.format}, {format_bytes(ds.size_bytes)})",
              f"- Records: {len(ds.rows)}; numeric columns: {', '.join(cols) or 'none'}",
              f"- Time column: {ds.time_column}; sampling {interval_text(ds.interval_days, ds.min_interval_days)}" if ds.time_column else "- No time column",
-             "", "## Results", "", *[metric_section(ds, analyze_metric(ds, c)) for c in ordered[:6]]]
+             "", "## Results", "", *[metric_section(ds, done.get(c) or analyze_metric(ds, c)) for c in ordered[:6]]]
     if len(ordered) > 6:
         parts += [f"({len(ordered) - 6} further columns not summarised.)", ""]
     return "\n".join(parts)
