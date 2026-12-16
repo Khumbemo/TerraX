@@ -37,7 +37,7 @@ export interface MetricAnalysis {
   start: string | null;
   end: string | null;
   climate: {
-    seasonalKendall: { s: number; varS: number; z: number; p: number; slope: number; seasons: number; n: number; direction: string } | null;
+    seasonalKendall: { s: number; varS: number; z: number; p: number; slope: number; seasons: number; n: number; direction: string; serialCorrection?: boolean } | null;
     anomalies: { year: number; month: number; anomaly: number }[];
     spi: { scale: number; rows: { year: number; month: number; spi: number | null }[]; reliable: boolean; notes: string[] }[] | null;
     spiNote: string | null;
@@ -246,6 +246,7 @@ export default function CoreAnalysisDashboard({ dataset, analyses, metric, onMet
                 <strong>{analysis.climate.seasonalKendall.direction === 'no trend' ? 'no significant trend' : `${analysis.climate.seasonalKendall.direction} trend`}</strong>, slope{' '}
                 {fmt(analysis.climate.seasonalKendall.slope)}/yr, p {fmtP(analysis.climate.seasonalKendall.p)}. It compares each month with the same month in other years, so the
                 seasonal cycle is not mistaken for a trend.
+                {analysis.climate.seasonalKendall.serialCorrection ? ' The p-value is corrected for correlation between months (Hirsch & Slack 1984).' : ''}
               </p>
             )}
             <ResponsiveContainer width="100%" height={280}>
