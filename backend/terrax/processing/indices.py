@@ -173,13 +173,24 @@ class IndexPlan:
     kind: str = "reflectance"  # how the band values were turned into reflectance (reflectance_scale)
 
     def compute(self, arrays: list[np.ndarray]) -> np.ndarray:
+        return self.compute_counted(arrays)[0]
+
+    def compute_counted(self, arrays: list[np.ndarray]) -> tuple[np.ndarray, int]:
+        """The index, and how many cells were fill: every band it uses exactly 0, as Sentinel-2 L2A and Landsat
+        products write outside the swath. Without a declared no-data value such cells would read as real values
+        (EVI and SAVI give 0 there), so they are no data."""
+        fill = np.all(np.stack([a == 0 for a in arrays]), axis=0)
         b = {r: a.astype(np.float64) * self.scale + self.offset for r, a in zip(self.d.needs, arrays, strict=True)}
         with np.errstate(all="ignore"):
             out = self.d.compute(b)
-        return np.where(np.isfinite(out), out, np.nan).astype(np.float32)
+        out = np.where(np.isfinite(out) & ~fill, out, np.nan).astype(np.float32)
+        return out, int(fill.sum())
 
     def rows(self, raster: Raster, r0: int, r1: int) -> np.ndarray:
         return self.compute(raster.read_rows(self.idx, r0, r1))
+
+    def rows_counted(self, raster: Raster, r0: int, r1: int) -> tuple[np.ndarray, int]:
+        return self.compute_counted(raster.read_rows(self.idx, r0, r1))
 
 
 def plan_index(raster: Raster, index: str, bands: dict, sample: list[np.ndarray] | None = None) -> IndexPlan:

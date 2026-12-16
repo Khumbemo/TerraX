@@ -3,6 +3,7 @@ preview and report; plus multi-date series with a trend test."""
 
 from __future__ import annotations
 
+import threading
 from typing import Any
 
 import numpy as np
@@ -29,6 +30,8 @@ class _Layer:
         self.r = r
         self.qa = _valid_qa(view, r.meta.bands)
         self.notes: list[str] = []
+        self.fill = 0  # cells where every band of the index is 0 (fill), counted as strips are read
+        self._lock = threading.Lock()
         if view.get("mode") == "index":
             self.index: IndexPlan | None = plan_index(r, view["index"], view.get("bands") or {})
             self.notes = list(self.index.notes)
@@ -41,7 +44,13 @@ class _Layer:
 
     def rows(self, r0: int, r1: int) -> tuple[np.ndarray, int]:
         """Values of rows r0..r1 and how many cells the quality mask removed."""
-        a = self.index.rows(self.r, r0, r1) if self.index else self.r.read_rows([self.band], r0, r1)[0]
+        if self.index:
+            a, fill = self.index.rows_counted(self.r, r0, r1)
+            if fill:
+                with self._lock:
+                    self.fill += fill
+        else:
+            a = self.r.read_rows([self.band], r0, r1)[0]
         masked = 0
         if self.qa:
             m = qa_masked(self.qa["kind"], self.r.read_rows([self.qa["band"]], r0, r1)[0])
@@ -101,6 +110,9 @@ def dataset(r: Raster, view: dict, boundary=None, sink=None) -> tuple[dict, np.n
         frac = masked / (w * h) if w * h else 0.0
         layer.notes.append(f"Quality mask from band {layer.qa['band'] + 1} ({QA_KINDS[layer.qa['kind']]['rule']}) removed {frac * 100:.1f} % of pixels.")
     hints += layer.notes
+    if layer.fill:
+        hints.append(f"{layer.fill:,} pixels ({layer.fill / (w * h) * 100:.1f} %) have every band the index uses at exactly 0, the fill value of "
+                     "Sentinel-2 and Landsat products outside the image, and were treated as no data.")
     s = summarize_large(vals)
     view = layer.view
     warnings = list(r.meta.warnings)
