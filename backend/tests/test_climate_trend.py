@@ -58,7 +58,7 @@ def test_known_trend_is_recovered(tmp_path):
     values = 15 + 6 * np.sin(2 * np.pi * k / 12) + 0.03 * k / 12 + rng.normal(0, 0.5, 360)
     head = analyze_metric(_table(tmp_path, dates, values), "temperature").headline()
     assert head["method"] == "seasonalKendall" and head["direction"] == "increasing"
-    assert head["slope"] == pytest.approx(0.03, abs=0.003) and head["p"] < 1e-6
+    assert head["slope"] == pytest.approx(0.03, abs=0.003) and head["p"] < 1e-4
 
 
 def test_short_record_keeps_mann_kendall_with_its_caution(tmp_path):
@@ -73,3 +73,59 @@ def test_record_without_dates_has_no_headline(tmp_path):
     path.write_text("temperature\n" + "".join(f"{math.sin(i)}\n" for i in range(20)))
     a = analyze_metric(read_table(path, "n.csv"), "temperature")
     assert a.headline() is None
+
+
+def _ar1_months(years, phi, rng, trend=0.0):
+    from terrax.processing.climate import MonthValue
+
+    n = 12 * years
+    e = np.zeros(n)
+    z = rng.normal(0, 1, n)
+    e[0] = z[0] / math.sqrt(1 - phi**2)
+    for i in range(1, n):
+        e[i] = phi * e[i - 1] + z[i]
+    e += trend * np.arange(n) / 12
+    return [MonthValue(1990 + k // 12, k % 12, float(e[k]), 1, 1.0) for k in range(n)]
+
+
+def test_hirsch_slack_covariance_reduces_to_mann_kendall_variance():
+    # cov(S_g, S_g) by the Hirsch & Slack (1984) formula is the usual Mann–Kendall variance n(n − 1)(2n + 5)/18.
+    from scipy.stats import rankdata
+
+    for n in (5, 12, 30):
+        r = rankdata(np.random.default_rng(n).normal(size=n))
+        i, j = np.triu_indices(n, k=1)
+        k = float(np.sign((r[i] - r[j]) ** 2).sum())
+        assert (k + 4 * float((r * r).sum()) - n * (n + 1) ** 2) / 3 == pytest.approx(n * (n - 1) * (2 * n + 5) / 18)
+
+
+def test_correlated_months_no_longer_produce_false_trends():
+    from terrax.processing.climate import seasonal_kendall
+
+    rng = np.random.default_rng(0)
+    runs = 150
+    corrected = independent = 0
+    for _ in range(runs):
+        r = seasonal_kendall(_ar1_months(20, 0.5, rng))
+        assert r["serialCorrection"]
+        corrected += r["p"] < 0.05
+        independent += r["pIndependent"] < 0.05
+    assert independent / runs > 0.12  # assuming independent months: about one false trend in five
+    assert corrected / runs < 0.09  # corrected: close to the nominal 5 %
+
+
+def test_correction_keeps_power_without_correlation():
+    from terrax.processing.climate import seasonal_kendall
+
+    rng = np.random.default_rng(1)
+    found = sum(seasonal_kendall(_ar1_months(20, 0.0, rng, trend=0.05))["p"] < 0.05 for _ in range(100))
+    assert found >= 90
+
+
+def test_report_states_the_correction(tmp_path):
+    rng = np.random.default_rng(3)
+    k = np.arange(240)
+    dates = [date(2000 + i // 12, i % 12 + 1, 15) for i in k]
+    values = 15 + 6 * np.sin(2 * np.pi * k / 12) + rng.normal(0, 0.5, 240)
+    md = table_report(_table(tmp_path, dates, values), "temperature")
+    assert "corrected for correlation between months (Hirsch & Slack 1984); assuming independent months it would be p" in md

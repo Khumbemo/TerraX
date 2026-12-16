@@ -74,11 +74,52 @@ def seasonal_kendall(monthly: list[MonthValue], alpha: float = 0.05) -> dict | N
         V += (k * (k - 1) * (2 * k + 5) - float((t * (t - 1) * (2 * t + 5)).sum())) / 18
     if not seasons or V <= 0 or n < 4:
         return None
-    z = (S - 1) / math.sqrt(V) if S > 0 else (S + 1) / math.sqrt(V) if S < 0 else 0.0
-    p = 2 * (1 - normal_cdf(abs(z)))
+    pz = lambda var: (lambda z: (z, 2 * (1 - normal_cdf(abs(z)))))((S - 1) / math.sqrt(var) if S > 0 else (S + 1) / math.sqrt(var) if S < 0 else 0.0)
+    z_ind, p_ind = pz(V)
+    cov = _season_covariance(monthly)
+    v_dep = V + 2 * cov
+    corrected = v_dep > 0
+    z, p = pz(v_dep) if corrected else (z_ind, p_ind)
     slope = float(np.median(slopes))
-    return {"s": S, "varS": V, "z": z, "p": p, "slope": slope, "seasons": seasons, "n": n,
+    return {"s": S, "varS": v_dep if corrected else V, "z": z, "p": p, "slope": slope, "seasons": seasons, "n": n,
+            "serialCorrection": corrected, "pIndependent": p_ind, "varSIndependent": V,
             "direction": ("increasing" if S > 0 else "decreasing") if p < alpha else "no trend"}
+
+
+def _season_covariance(monthly: list[MonthValue]) -> float:
+    """Sum over pairs of calendar months g < h of cov(S_g, S_h): Hirsch & Slack (1984), as implemented in the EnvStats R
+    package (kendallSeasonalTrendTest, independent.obs = FALSE):
+
+        cov(S_g, S_h) = [K_gh + 4 Σ_years R_g R_h − n (n_g + 1)(n_h + 1)] / 3
+
+    with R the ranks of each month's values across years (a missing year gets the mean rank, (n_g + 1)/2), K_gh the
+    Kendall S between the two months' ranks paired by year, n the number of years and n_g the values in month g.
+    For g = h it reduces to the usual Mann–Kendall variance n(n − 1)(2n + 5)/18, a check the tests make."""
+    from scipy.stats import rankdata
+
+    years = sorted({v.year for v in monthly})
+    row = {y: i for i, y in enumerate(years)}
+    ranks: list[tuple[np.ndarray, int]] = []
+    for m in range(12):
+        vals = np.full(len(years), np.nan)
+        for v in monthly:
+            if v.month == m:
+                vals[row[v.year]] = v.value
+        ok = np.isfinite(vals)
+        if ok.sum() < 2:
+            continue
+        r = np.full(len(years), (ok.sum() + 1) / 2)
+        r[ok] = rankdata(vals[ok])
+        ranks.append((r, int(ok.sum())))
+    n = len(years)
+    i, j = np.triu_indices(n, k=1)
+    total = 0.0
+    for a in range(len(ranks)):
+        for b in range(a + 1, len(ranks)):
+            (rg, ng), (rh, nh) = ranks[a], ranks[b]
+            k = float(np.sign((rg[i] - rg[j]) * (rh[i] - rh[j])).sum())
+            total += (k + 4 * float((rg * rh).sum()) - n * (ng + 1) * (nh + 1)) / 3
+    return total
 
 
 # Standardised anomalies need several years of each month: with n years the largest possible |z| is (n − 1)/√n, so two

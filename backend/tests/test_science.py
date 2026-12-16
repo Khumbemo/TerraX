@@ -138,7 +138,7 @@ def test_seasonal_kendall_separates_trend_from_cycle():
     assert up["direction"] == "increasing" and up["p"] < 0.001 and up["slope"] == approx(0.5, abs=0.1) and up["seasons"] == 12
     flat = seasonal_kendall(monthly_series(10, lambda y, m: 10 * math.sin(m / 12 * 2 * math.pi) + (r() - 0.5)))
     assert flat["direction"] == "no trend"
-    assert flat["varS"] == approx(12 * (10 * 9 * 25) / 18)
+    assert flat["varSIndependent"] == approx(12 * (10 * 9 * 25) / 18)  # Hirsch et al. (1982), months independent
 
 
 def test_monthly_aggregation_and_anomalies():
