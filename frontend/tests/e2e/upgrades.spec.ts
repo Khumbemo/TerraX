@@ -253,6 +253,26 @@ test('land cover: random forest from training shapes, validation sample and accu
   expect(errors).toEqual([]);
 });
 
+test('land cover: a run right after renaming a class is not replaced by the rename refresh', async ({ page }) => {
+  const errors = await start(page);
+  await openTool(page, 'Land cover');
+  await page.click('button:has-text("Try synthetic scene")');
+  await expect(page.locator('.tabular-view tbody tr')).toHaveCount(5);
+  // Hold the 3-class job for 1.5 s, past the 800 ms refresh that a rename schedules: that refresh must not cancel it
+  // and bring back 5 classes (it did, whenever the run fell inside its window: the flaky failure of the test below).
+  await page.route('**/api/jobs', async route => {
+    const body = route.request().postData() ?? '';
+    if (route.request().method() === 'POST' && body.includes('"k":3')) await new Promise(r => setTimeout(r, 1500));
+    await route.continue();
+  });
+  await page.fill('#landcover-label-1', 'River');
+  await page.fill('#landcover-k', '3');
+  await page.click('#landcover-run');
+  await page.waitForTimeout(2500);
+  await expect(page.locator('.tabular-view tbody tr')).toHaveCount(3);
+  expect(errors).toEqual([]);
+});
+
 test('land cover: classify, rename a class and export', async ({ page }) => {
   const errors = await start(page);
   await openTool(page, 'Land cover');

@@ -95,9 +95,14 @@ export default function LandCoverTool({ onOutput, boundary }: Props) {
       figures: [{ title: res.landcover.method === 'rf' ? 'Land-cover classes' : 'Land-cover clusters', url: res.map.image.url }],
     });
 
-  const run = async (r = raster, b = bands, names: string[] = [], m = method, shapes = training) => {
+  // The pending refresh after a rename. Any run supersedes it: left alone, it would cancel a run started meanwhile
+  // (with other settings) and bring back the classes it was scheduled for.
+  const relabel = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const run = async (r = raster, b = bands, names: string[] = [], m = method, shapes = training, kk = Number(k)) => {
+    if (relabel.current) clearTimeout(relabel.current);
+    relabel.current = null;
     if (!r) return;
-    const kk = Number(k);
     if (m === 'kmeans' && (!Number.isInteger(kk) || kk < 2 || kk > MAX_K)) return fail(`Choose a whole number of classes from 2 to ${MAX_K}.`);
     if (m === 'rf' && !shapes) return fail('Add training shapes first: polygons or points with a property naming each one’s class.');
     const inputs = m === 'rf' && shapes ? { file: r.id, training: shapes.id, ...(radar ? { radar: radar.id } : {}) } : { file: r.id };
@@ -123,7 +128,9 @@ export default function LandCoverTool({ onOutput, boundary }: Props) {
       serverLabels.current = false;
       return;
     }
-    const t = setTimeout(() => run(raster, out.landcover.bands, labels, out.landcover.method), 800);
+    // Same seed and the result's own number of classes (not the k box, which may have been edited since), so the classes stay as named.
+    const t = setTimeout(() => run(raster, out.landcover.bands, labels, out.landcover.method, training, out.landcover.k), 800);
+    relabel.current = t;
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [labels]);
