@@ -76,6 +76,23 @@ def parse_date_cell(value: Any, order: str = "DMY", year_column: bool = False) -
     return None
 
 
+CLOCK = re.compile(r"^\d{4}[-/.]\d{1,2}[-/.]\d{1,2}[T\s]+(\d{1,2}):(\d{2})(?::(\d{2}(?:\.\d+)?))?")
+
+
+def time_of_day(value: Any) -> float | None:
+    """Hours since midnight of a date-time cell (an ISO date followed by a clock time, or a spreadsheet date-time),
+    or None when the cell has no time of day. Any time-zone suffix is ignored: days are the days written in the file."""
+    if isinstance(value, datetime):
+        return value.hour + value.minute / 60 + value.second / 3600
+    if not isinstance(value, str):
+        return None
+    m = CLOCK.match(value.strip())
+    if not m:
+        return None
+    h, mi, sec = int(m[1]), int(m[2]), float(m[3] or 0)
+    return h + mi / 60 + sec / 3600 if h < 24 and mi < 60 and sec < 60 else None
+
+
 def decimal_year(d: date) -> float:
     start = date(d.year, 1, 1)
     end = date(d.year + 1, 1, 1)

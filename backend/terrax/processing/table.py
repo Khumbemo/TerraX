@@ -8,10 +8,11 @@ import math
 import re
 from dataclasses import dataclass, field
 from datetime import date, datetime
+from itertools import pairwise
 from pathlib import Path
 from typing import Any, TypedDict
 
-from .dates import date_spacing, detect_day_month_order, parse_date_cell
+from .dates import date_spacing, detect_day_month_order, parse_date_cell, time_of_day
 from .metrics import detect_metric, is_known_metric, tokenize
 
 MAX_ROWS = 200_000
@@ -94,6 +95,59 @@ def _unique_headers(raw: list[Any]) -> list[str]:
     return out
 
 
+#: A day keeps a daily value only with at least this share of its expected readings, as months do for monthly totals.
+DAY_COVERAGE = 0.8
+
+
+def _sub_daily(times: list[date | None], clock: list[float | None]) -> float | None:
+    """Hours between readings when the time column holds several readings a day, else None."""
+    stamps = sorted({t.toordinal() * 24 + h for t, h in zip(times, clock, strict=True) if t is not None and h is not None})
+    dated = sum(1 for t in times if t is not None)
+    if not dated or len(stamps) < 0.8 * dated or len(stamps) <= len({t for t in times if t is not None}):
+        return None
+    gaps = sorted(b - a for a, b in pairwise(stamps))
+    step = round(gaps[len(gaps) // 2], 6) if gaps else None  # hours; rounded off float noise from minutes and seconds
+    return step if step and step < 24 else None
+
+
+def _to_daily(rows: list[dict[str, Any]], times: list[date | None], clock: list[float | None], time_col: str, numeric_cols: list[Column],
+              step: float, warnings: list[str]) -> tuple[list[dict[str, Any]], list[date | None]]:
+    """Combine sub-daily readings into one row per day: rainfall summed, other quantities averaged."""
+    per_day = max(1, round(24 / step))
+    days: dict[date, list[dict[str, Any]]] = {}
+    for r, t, h in zip(rows, times, clock, strict=True):
+        if t is not None and h is not None:
+            days.setdefault(t, []).append(r)
+    summed = [c["name"] for c in numeric_cols if detect_metric(c["name"]) == "precip"]
+    out: list[dict[str, Any]] = []
+    short = dict.fromkeys((c["name"] for c in numeric_cols), 0)
+    for d in sorted(days):
+        row: dict[str, Any] = {time_col: d}
+        for c in numeric_cols:
+            vals = [x for r in days[d] if isinstance(x := r[c["name"]], float)]
+            if len(vals) < DAY_COVERAGE * per_day:
+                row[c["name"]] = None
+                short[c["name"]] += 1
+                continue
+            row[c["name"]] = float(sum(vals)) if c["name"] in summed else float(sum(vals) / len(vals))
+        out.append(row)
+    for c in numeric_cols:
+        c["filled"] = sum(1 for r in out if r[c["name"]] is not None)
+    every = f"{step:g} hour{'' if step == 1 else 's'}" if step >= 1 else f"{step * 60:g} minutes"
+    how = (f"rainfall ({', '.join(summed)}) summed and other columns averaged" if summed and len(summed) < len(numeric_cols)
+           else "rainfall summed" if summed else "values averaged")
+    msg = (f'"{time_col}" has readings every {every} ({per_day} a day by the most common spacing). They were combined into {len(out):,} daily values, '
+           f"{how}, so the trend, monthly and rainfall statistics describe days. Days are the calendar days written in the file, without time-zone conversion.")
+    incomplete = {k: v for k, v in short.items() if v}
+    if incomplete:
+        msg += " A day needs at least 80 % of its readings; " + "; ".join(f'"{k}" has {v} day{"" if v == 1 else "s"} left out' for k, v in incomplete.items()) + "."
+    warnings.append(msg)
+    unclocked = sum(1 for t, h in zip(times, clock, strict=True) if t is not None and h is None)
+    if unclocked:
+        warnings.append(f'{unclocked} row{"" if unclocked == 1 else "s"} in "{time_col}" had a date but no time of day and {"was" if unclocked == 1 else "were"} left out.')
+    return out, [r[time_col] for r in out]
+
+
 def build_table(filename: str, fmt_name: str, size: int, matrix: list[list[Any]]) -> Table:
     warnings: list[str] = []
     rows_raw = [r for r in matrix if any(not _empty(c) for c in r)]
@@ -142,6 +196,9 @@ def build_table(filename: str, fmt_name: str, size: int, matrix: list[list[Any]]
         raw = [r[time_col] for r in rows]
         order, ambiguous = detect_day_month_order(raw)
         times = [parse_date_cell(v, order, bool(year_col)) for v in raw]
+        col = headers.index(time_col)
+        clock = [time_of_day(r[col] if col < len(r) else None) for r in body]
+        sub_daily = _sub_daily(times, clock)
         bad = sum(1 for t, v in zip(times, raw, strict=True) if t is None and v is not None)
         if bad:
             warnings.append(f'{bad} value{"" if bad == 1 else "s"} in "{time_col}" are not valid calendar dates and were left off the time axis.')
@@ -149,7 +206,7 @@ def build_table(filename: str, fmt_name: str, size: int, matrix: list[list[Any]]
             warnings.append(f'Dates in "{time_col}" could be day-first or month-first; they were read as day-month-year.')
         dated = [t for t in times if t]
         dup = len(dated) - len(set(dated))
-        if dup:
+        if dup and not sub_daily:
             warnings.append(f'{dup} row{" has" if dup == 1 else "s have"} the same date as an earlier row in "{time_col}". Check for repeated records; '
                             "several stations or variables in one column should be split into separate columns.")
         sp = date_spacing(times)
@@ -175,6 +232,10 @@ def build_table(filename: str, fmt_name: str, size: int, matrix: list[list[Any]]
             c["filled"] -= len(bad_rows)
             limit = "negative" if hi == math.inf else f"outside {lo:g}–{hi:g}"
             warnings.append(f'{len(bad_rows)} value{"" if len(bad_rows) == 1 else "s"} in "{c["name"]}" {"is" if len(bad_rows) == 1 else "are"} {limit}, which is impossible for this quantity, and {"was" if len(bad_rows) == 1 else "were"} excluded. Check the data.')
+    if time_col and times and sub_daily:
+        rows, times = _to_daily(rows, times, clock, time_col, numeric_cols, sub_daily, warnings)
+        sp = date_spacing(times)
+        interval, min_interval = (sp if sp else (None, None))
     if not numeric_cols:
         warnings.append("No numeric columns were found to analyse.")
     id_like = lambda n: any(t in ("id", "fid", "index") for t in tokenize(n))
