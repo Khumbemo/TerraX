@@ -40,6 +40,18 @@ class MetricAnalysis:
     end: date | None
     climate: dict | None
 
+    def headline(self) -> dict | None:
+        """The trend verdict to lead with. A record of two or more years sampled monthly or more often has a seasonal
+        cycle, and the plain Mann–Kendall test reads that cycle as a trend (a noise-free cycle over exactly three years
+        tests as a significant increase), so such records lead with the Seasonal Kendall test on monthly means."""
+        sk = self.climate["seasonalKendall"] if self.climate else None
+        if sk:
+            return {"method": "seasonalKendall", "direction": sk["direction"], "slope": sk["slope"], "p": sk["p"], "n": sk["n"], "seasons": sk["seasons"]}
+        if self.trend:
+            t = self.trend
+            return {"method": "mannKendall", "direction": t.direction, "slope": t.sen_slope, "p": t.p, "n": t.n, "seasons": None}
+        return None
+
     def _point_public(self, p: Point) -> dict:
         t = p["time"]
         return {"label": p["label"], "time": format_date(t) if t else None, "value": p["value"],
@@ -50,16 +62,18 @@ class MetricAnalysis:
 
         idx = sample_indices(len(self.points), max_points)
         intercept = None
+        head = self.headline()
         dated = [(t, p["value"]) for p in self.points if (t := p["time"]) is not None]
-        if self.trend and dated:
-            # Theil–Sen intercept: median of y − slope·t over all values, for drawing the trend line.
-            intercept = quantile_sorted(sorted(v - self.trend.sen_slope * decimal_year(t) for t, v in dated), 0.5)
+        if head and dated:
+            # Theil–Sen intercept: median of y − slope·t over all values, for drawing the headline trend line.
+            intercept = quantile_sorted(sorted(v - head["slope"] * decimal_year(t) for t, v in dated), 0.5)
         return {
             "column": self.column,
             "points": [self._point_public(self.points[i]) for i in idx],
             "sampled": len(idx) < len(self.points),
             "pointCount": len(self.points),
             "trendIntercept": intercept,
+            "headline": head,
             "summary": self.summary.dict() if self.summary else None,
             "trend": self.trend.dict() if self.trend else None,
             "monthly": self.monthly,

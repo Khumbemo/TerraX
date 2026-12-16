@@ -55,6 +55,8 @@ test('weather: long monthly sample gives SPI and a seasonal trend', async ({ pag
   await page.click('button.chip:has-text("Monthly climate 1990–2024")');
   await expect(page.locator('#metric-select')).toBeVisible();
   await page.selectOption('#metric-select', 'temperature_c');
+  // Monthly values over 35 years have a seasonal cycle: the headline trend is the Seasonal Kendall test.
+  await expect(page.locator('#trend-method')).toHaveText('Trend (Seasonal Kendall)');
   await page.click('button[role=tab]:has-text("Anomalies")');
   await expect(page.locator('#seasonal-kendall')).toContainText('increasing trend');
   await page.selectOption('#metric-select', 'precipitation_mm');

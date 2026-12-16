@@ -48,10 +48,19 @@ def _unit(a: MetricAnalysis) -> str:
 
 
 def trend_sentence(a: MetricAnalysis) -> str:
-    t = a.trend
-    if not t:
+    head = a.headline()
+    if not head:
         return "Not enough dated observations for a trend test (at least 4 are needed)."
     unit = _unit(a)
+    if head["method"] == "seasonalKendall":
+        verdict = ("no statistically significant monotonic trend" if head["direction"] == "no trend"
+                   else f"a statistically significant {head['direction']} trend")
+        return (f"The series shows {verdict} (Seasonal Kendall test on {head['n']} monthly means, {_p_text(head['p'])}). "
+                f"Seasonal Theil–Sen slope: {fmt(head['slope'])}{unit} per year. The plain Mann–Kendall test on every value is not used "
+                "for this record: it reads the seasonal cycle as a trend.")
+    t = a.trend
+    if t is None:  # a Mann–Kendall headline always has its test; this satisfies the type checker
+        return "Not enough dated observations for a trend test (at least 4 are needed)."
     verdict = (f"no statistically significant monotonic trend (Mann–Kendall {_p_text(t.p)})" if t.direction == "no trend"
                else f"a statistically significant {t.direction} trend (Mann–Kendall {_p_text(t.p)})")
     s = f"The series shows {verdict}. Theil–Sen slope: {fmt(t.sen_slope)}{unit} per year (least-squares slope {fmt(t.ols_slope)}{unit} per year), n = {t.n}."
