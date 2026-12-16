@@ -174,18 +174,18 @@ def trend_test(x: Sequence[float], y: Sequence[float], alpha: float = 0.05) -> T
     ols = float(((xa - mx) * (ya - my)).sum() / sxx) if sxx > 0 else 0.0
     order = np.argsort(xa, kind="stable")
     xs, ys = xa[order], ya[order]
-    s = 0
+    s_int = 0
     m = 0  # pairs with distinct x, which give a slope
     lo, hi = math.inf, -math.inf
     for i0, i1 in _pair_blocks(n):
         dy, dx = _block_pairs(xs, ys, i0, i1)
-        s += int(np.sign(dy).sum())
+        s_int += int(np.sign(dy).sum())
         ok = dx != 0
         if ok.any():
             sl = dy[ok] / dx[ok]
             m += sl.size
             lo, hi = min(lo, float(sl.min())), max(hi, float(sl.max()))
-    s = float(s)
+    s = float(s_int)
     sen = _middle(lambda: _slope_chunks(xs, ys), m, lo, hi) if m else 0.0
     _, counts = np.unique(ys, return_counts=True)
     t = counts[counts > 1].astype(float)
