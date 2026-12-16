@@ -331,7 +331,9 @@ export default function TerrainTool({ onOutput, boundary, onBoundary }: Props) {
                 type="button"
                 id="terrain-export-contours"
                 className="btn btn-small"
-                disabled={busy}
+                // Stays enabled while the map's own contour job runs: loadContours waits for that job, while a disabled
+                // button would swallow a click made just as the job started (the map loads 400 ms after "Contours on map").
+                disabled={busy && job.busy !== 'contours'}
                 onClick={async () => {
                   const c = await loadContours(Number(interval));
                   if (!c) return;
