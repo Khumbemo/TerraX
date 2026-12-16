@@ -99,12 +99,6 @@ def _sorted_sample(g: Grid | np.ndarray) -> np.ndarray:
     return np.sort(s[np.isfinite(s)])
 
 
-def looks_scaled(g: Grid | np.ndarray) -> bool:
-    """Median of valid values above 1.5: reflectance scaled by 10,000."""
-    s = _sorted_sample(g)
-    return s.size > 0 and quantile_sorted(s, 0.5) > 1.5
-
-
 # USGS Landsat Collection 2 Level-2 surface reflectance: reflectance = DN × 0.0000275 − 0.2, so reflectance 0 is DN 7273.
 LANDSAT_C2_L2 = (0.0000275, -0.2)
 LANDSAT_NOTE = ("Band values look like Landsat Collection 2 Level-2 digital numbers (every band's darkest 1 % is above 5,000, while reflectance "
@@ -176,6 +170,7 @@ class IndexPlan:
     scale: float
     notes: list[str]
     offset: float = 0.0
+    kind: str = "reflectance"  # how the band values were turned into reflectance (reflectance_scale)
 
     def compute(self, arrays: list[np.ndarray]) -> np.ndarray:
         b = {r: a.astype(np.float64) * self.scale + self.offset for r, a in zip(self.d.needs, arrays, strict=True)}
@@ -197,19 +192,16 @@ def plan_index(raster: Raster, index: str, bands: dict, sample: list[np.ndarray]
     if len(set(idx)) != len(idx):
         raise ValueError("Assign a different band to each role.")
     notes: list[str] = []
-    scale, offset = 1.0, 0.0
     if sample is None:
         sample = raster.overview(idx)
-    if looks_landsat_c2(sample):
-        scale, offset = LANDSAT_C2_L2
-        notes.append(LANDSAT_NOTE)
-    elif d.needs_reflectance:
-        if any(looks_scaled(a) for a in sample):
-            scale = 1 / 10000
-            notes.append(f"{d.short} uses absolute reflectance; band values look scaled by 10,000 (as in Sentinel-2 L2A from Earth Engine) and were divided by 10,000. Raw ESA L2A files from 2022 onward also need the −1000 offset removed first.")
+    # The same decision as the Water tool: Landsat Collection 2, Sentinel-2 with or without the 2022 offset, or
+    # reflectance already. Normalised differences are unchanged by a scale but not by an offset, so every index needs it.
+    scale, offset, note, kind = reflectance_scale(sample)
+    if note and (kind != "s2" or d.needs_reflectance):
+        notes.append(note)
     band_text = ", ".join(f"band {i + 1} = {r.upper()}" for r, i in zip(d.needs, idx, strict=True))
     notes.insert(0, f"{d.short} = {d.formula} ({d.reference}); {band_text}. {d.reading}")
-    return IndexPlan(d, idx, scale, notes, offset)
+    return IndexPlan(d, idx, scale, notes, offset, kind)
 
 
 def compute_index_grid(raster: Raster, index: str, bands: dict) -> tuple[Grid, list[str]]:

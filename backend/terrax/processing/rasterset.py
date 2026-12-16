@@ -182,12 +182,14 @@ def analyze_stack(rasters: list[Raster], index: str | None, bands: dict, qa: dic
         view: dict[str, Any] = {"mode": "index", "index": index, "bands": bands} if index and multi else {"mode": "band", "band": 0}
         if qa and multi:
             view["qa"] = qa
-        vals, _, _, _ = _gather(r, _Layer(r, view), boundary)
+        layer = _Layer(r, view)
+        vals, _, _, _ = _gather(r, layer, boundary)
         st = summarize_large(vals)
         cells = r.gw * r.gh
         frac = vals.size / cells if cells else 0.0
         rows.append({"filename": r.meta.filename, "date": when, "mean": st.mean if st else None,
-                     "median": st.median if st else None, "validFraction": frac, "sparse": frac < MIN_VALID})
+                     "median": st.median if st else None, "validFraction": frac, "sparse": frac < MIN_VALID,
+                     "scaling": layer.index.kind if layer.index else None})
     used = [x for x in rows if not x["sparse"] and x["mean"] is not None]
     trend = trend_test([decimal_year(x["date"]) for x in used], [x["mean"] for x in used])
     if index and any(r.meta.bands == 1 for r in rasters):
@@ -196,6 +198,8 @@ def analyze_stack(rasters: list[Raster], index: str | None, bands: dict, qa: dic
         notes.append(f"Images with under {MIN_VALID * 100:g} % valid pixels (clouds, no data or outside the boundary) are listed but left out of the trend.")
     if not trend:
         notes.append("At least four usable dates are needed for a trend test.")
+    if index:
+        notes += scaling_notes([(x["filename"], x["scaling"]) for x in rows])
     notes.append("Each date is summarised by the mean over its valid pixels. Mixing seasons, sensors or cloud amounts changes which pixels are averaged, so compare images from the same season (or use a seasonal test on a long series).")
     return {"label": label, "rows": [{**x, "date": x["date"].isoformat()} for x in rows], "trend": trend.dict() if trend else None, "notes": notes}
 
@@ -211,6 +215,25 @@ def stack_markdown(r: dict) -> str:
         f"Trend (Mann–Kendall, n = {t['n']}): {t['direction']}, Theil–Sen slope {fmt(t['senSlope'])} per year, {p(t['p'])}." if t else "Trend: not tested (fewer than four usable dates).",
         "", "## Method and limits", "", *[f"- {n}" for n in r["notes"]],
     ])
+
+
+SCALING_TEXT = {"landsat": "Landsat Collection 2 scale and offset", "s2-offset": "Sentinel-2 with the 2022 offset removed",
+                "s2": "Sentinel-2 without the 2022 offset", "s2-unknown": "× 10,000, offset undecidable", "reflectance": "reflectance as given"}
+
+
+def scaling_notes(dates: list[tuple[str, str | None]]) -> list[str]:
+    """How each date's band values were turned into reflectance, when it matters: dates handled differently (Sentinel-2
+    from before and after its January 2022 offset) or a date whose offset could not be told."""
+    kinds = {k for _, k in dates if k}
+    out = []
+    if len(kinds) > 1:
+        out.append("Band values were turned into reflectance per date, so dates from different products compare like for like: "
+                   + "; ".join(f"{f}: {SCALING_TEXT.get(k or '', k)}" for f, k in dates) + ".")
+    unknown = [f for f, k in dates if k == "s2-unknown"]
+    if unknown:
+        out.append(f"For {', '.join(unknown)} it could not be told whether the 2022 Sentinel-2 offset (−1000) is present (no water or deep shadow "
+                   "in the scene). If it is, those dates read lower than they should, which looks like a drop; check before reading a change.")
+    return out
 
 
 def analyze_breaks(rasters: list[Raster], index: str | None, bands: dict, qa: dict | None = None, boundary=None, min_drop: float = 0.15,
@@ -244,7 +267,7 @@ def analyze_breaks(rasters: list[Raster], index: str | None, bands: dict, qa: di
         raise ValueError("Mapping disturbances compares each pixel across dates, so every image must be on the same grid. Export each date with the same region, scale and CRS.")
     if not 0 < min_drop <= 2:
         raise ValueError("Set the smallest drop to map between 0 and 2 (for NDVI, 0.15 is a common choice).")
-    layers = []
+    layers: list[_Layer] = []
     for r, _ in dated:
         view: dict[str, Any] = {"mode": "index", "index": index, "bands": bands} if index and r.meta.bands > 1 else {"mode": "band", "band": 0}
         if qa and r.meta.bands > 1:
@@ -302,9 +325,12 @@ def analyze_breaks(rasters: list[Raster], index: str | None, bands: dict, qa: di
     analysed = int(sum(p[0] for p in parts))
     disturbed = int(sum(counts[k] for k in first_k))
     disturbed_ha = float(sum(areas[k] for k in first_k)) / 1e4 if areas is not None else None
+    scale_notes = scaling_notes([(r.meta.filename, layer.index.kind if layer.index else None) for (r, _), layer in zip(dated, layers, strict=True)])
     if seasonal:
-        return _seasonal_result(label, dates, min_drop, consecutive, w, h, analysed, disturbed, disturbed_ha, by_date, plan, classes, magnitude,
-                                latest, count, recovery, every, every_area)
+        res = _seasonal_result(label, dates, min_drop, consecutive, w, h, analysed, disturbed, disturbed_ha, by_date, plan, classes, magnitude,
+                               latest, count, recovery, every, every_area)
+        res["notes"] += scale_notes
+        return res
     notes = [
         f"Each pixel's {label} series was tested for one abrupt drop on a linear trend (y = a + b·t + c·[t ≥ t_k], the single-break model of BFAST, Verbesselt et al. 2010) "
         f"against a trend alone, by the Bayesian information criterion with the break date counted as a parameter. Disturbed: the break model wins and the drop is at least {fmt(min_drop)}.",
@@ -315,6 +341,7 @@ def analyze_breaks(rasters: list[Raster], index: str | None, bands: dict, qa: di
     ]
     if plan.geo:
         notes.append(plan.geo.note)
+    notes += scale_notes
     return {"model": "single", "label": label, "dates": dates, "minDrop": min_drop, "width": w, "height": h, "analysedPixels": analysed, "disturbedPixels": disturbed,
             "disturbedHa": disturbed_ha, "byDate": by_date, "notes": notes,
             "classes": classes, "magnitude": magnitude, "_rowArea": plan.geo.cell_area if plan.geo else None}
