@@ -184,6 +184,12 @@ def to_linear(a: np.ndarray, scale: str) -> np.ndarray:
     return out * out if scale == "amplitude" else out
 
 
+def db_fill(vv_db: np.ndarray, vh_db: np.ndarray) -> np.ndarray:
+    """Cells of a dB file where VV and VH are both exactly 0: fill written without a declared no-data value. 0 dB is
+    linear power 1, bright but possible in one band; exactly 0.0 in both bands at once is not a measurement."""
+    return (vv_db == 0) & (vh_db == 0)
+
+
 def lee_filter(z: np.ndarray, size: int = 5, enl: float = ENL_IW_GRD) -> np.ndarray:
     """Lee (1980) speckle filter on linear power; NaN cells are left out of the local statistics."""
     if size <= 1:
@@ -237,18 +243,24 @@ def analyze_radar(images: list[Raster], vv: int, vh: int, boundary=None, size: i
     ratio_buf = db() if two else None
 
     def filtered(st: Strip):
-        """Lee-filtered VV and VH (linear) of each image on the strip's rows, and the strip's boundary mask."""
+        """Lee-filtered VV and VH (linear) of each image on the strip's rows, the strip's boundary mask, and per image the
+        cells of those rows that were fill (VV and VH both exactly 0 in a dB file)."""
         e0, e1 = max(0, st.r0 - halo), min(h, st.r1 + halo)
         m = plan.mask(e0, e1)
-        filt = []
+        filt, fills = [], []
         for r, sc in zip(images, scales, strict=True):
             a_vv, a_vh = r.read_rows([vv, vh], e0, e1)
+            fill = db_fill(a_vv, a_vh) if sc == "db" else None
             lin = [to_linear(a, sc) for a in (a_vv, a_vh)]
-            if m is not None:
-                for a in lin:
+            for a in lin:
+                if fill is not None:
+                    a[fill] = np.nan  # before filtering, so the fill does not leak into its neighbours either
+                if m is not None:
                     a[~m] = np.nan
+            core = fill[st.r0 - e0 : st.r1 - e0] if fill is not None else None
+            fills.append(int((core & m[st.r0 - e0 : st.r1 - e0]).sum() if m is not None else core.sum()) if core is not None else 0)
             filt.append([lee_filter(a, size, enl)[st.r0 - e0 : st.r1 - e0] for a in lin])
-        return filt, (m[st.r0 - e0 : st.r1 - e0] if m is not None else None)
+        return filt, (m[st.r0 - e0 : st.r1 - e0] if m is not None else None), fills
 
     def log_ratio(filt) -> np.ndarray:
         with np.errstate(divide="ignore", invalid="ignore"):
@@ -265,9 +277,9 @@ def analyze_radar(images: list[Raster], vv: int, vh: int, boundary=None, size: i
             getattr(ratio_buf, sink)(d[np.isfinite(d)].astype(np.float32))
 
     def work(st: Strip):
-        filt, m = filtered(st)
+        filt, m, fills = filtered(st)
         inside = int(m.sum()) if m is not None else 0
-        out: dict = {"inside": inside, "views": []}
+        out: dict = {"inside": inside, "views": [], "fills": fills}
         feed(filt, "add")
         sel = np.flatnonzero((np.arange(st.r0, st.r1) % k) == 0)
         last = filt[-1]
@@ -291,6 +303,7 @@ def analyze_radar(images: list[Raster], vv: int, vh: int, boundary=None, size: i
     stats = [b for d in bufs for b in d.values()] + ([ratio_buf] if ratio_buf is not None else [])
     if any([b.wants_second_pass() for b in stats]):  # a list, so every buffer prepares
         plan.map(lambda st: feed(filtered(st)[0], "collect"))
+    fill_counts = [sum(p["fills"][i] for p in parts) for i in range(len(images))]
     rows = sorted((row for p in parts for row in p["views"]), key=lambda x: x[0])
     view_vv = np.vstack([r[1] for r in rows]) if rows else np.zeros((0, 0), np.float32)
     view_vh = np.vstack([r[2] for r in rows]) if rows else np.zeros((0, 0), np.float32)
@@ -314,6 +327,10 @@ def analyze_radar(images: list[Raster], vv: int, vh: int, boundary=None, size: i
             sc == "linear" and not scale_from_name(r.meta.filename) for r, sc in zip(images, scales, strict=True)) else ""),
         "RVI = 4 σ⁰VH / (σ⁰VV + σ⁰VH), a dual-polarisation vegetation index: higher where volume scattering from canopies is strong.",
     ]
+    if any(fill_counts):
+        notes.append("Fill: " + ", ".join(f"{r.meta.filename}: {n:,} pixels" for r, n in zip(images, fill_counts, strict=True) if n)
+                     + " had VV and VH both exactly 0 dB, which real backscatter never gives in both bands at once; they are edges or gaps "
+                     "written as 0 without a declared no-data value, and were treated as no data.")
     if not all(b.exact() for b in stats if b.n):
         notes.append("Some quartiles are bin centres (within 0.005 dB, or 0.00025 for RVI, of the exact value): the values around them were too many to keep for an exact selection.")
     if two:
