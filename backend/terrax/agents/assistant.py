@@ -259,12 +259,14 @@ def _results_answer(q: str, ctx: Context) -> dict[str, Any] | None:
                 max_pt = max(a.points, key=lambda p: p["value"])
                 min_pt = min(a.points, key=lambda p: p["value"])
                 if re.search(r"\b(trend|increas|decreas|chang|rising|falling|going up|going down|over time)\b", norm):
-                    if not a.trend:
+                    head = a.headline()
+                    if not head:
                         return _reply(f"There aren’t enough dated values in **{column}** for a trend test.", RESULT_SUGGESTIONS, "results")
-                    verdict = "shows **no statistically significant trend**" if a.trend.direction == "no trend" else f"shows a **significant {a.trend.direction} trend**"
-                    caveat = f"\n\nCaution: {a.trend_caveat}" if a.trend_caveat else ""
+                    verdict = "shows **no statistically significant trend**" if head["direction"] == "no trend" else f"shows a **significant {head['direction']} trend**"
+                    test = "Seasonal Kendall test on monthly means" if head["method"] == "seasonalKendall" else "Mann–Kendall"
+                    caveat = f"\n\nCaution: {a.trend_caveat}" if a.trend_caveat and head["method"] == "mannKendall" else ""
                     return _reply(
-                        f"**{column}** {verdict} (Mann–Kendall p = {fmt_p(a.trend.p)}), with a Theil–Sen slope of {fmt(a.trend.sen_slope)} per year from {format_date(a.start)} to {format_date(a.end)}.{caveat}",
+                        f"**{column}** {verdict} ({test}, p = {fmt_p(head['p'])}), with a {'seasonal ' if head['method'] == 'seasonalKendall' else ''}Theil–Sen slope of {fmt(head['slope'])} per year from {format_date(a.start)} to {format_date(a.end)}.{caveat}",
                         ["What does the trend test mean?", "Summarise the results"],
                         "results",
                     )

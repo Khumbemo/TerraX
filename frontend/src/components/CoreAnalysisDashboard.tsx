@@ -26,6 +26,8 @@ export interface MetricAnalysis {
   sampled: boolean;
   pointCount: number;
   trendIntercept: number | null;
+  /** The trend verdict to lead with: Seasonal Kendall on monthly means for records of 2+ years sampled monthly or finer. */
+  headline: { method: 'seasonalKendall' | 'mannKendall'; direction: string; slope: number; p: number; n: number; seasons: number | null } | null;
   summary: Summary | null;
   trend: Trend | null;
   monthly: { month: number; label: string; mean: number; n: number }[] | null;
@@ -78,19 +80,20 @@ export default function CoreAnalysisDashboard({ dataset, analyses, metric, onMet
   const hasTime = Boolean(dataset.timeColumn);
 
   const chartData = useMemo(() => {
-    const t = analysis.trend;
+    const h = analysis.headline;
     const b = analysis.trendIntercept;
     return analysis.points.map((p, i) => ({
       x: hasTime && p.time ? Date.parse(`${p.time}T00:00:00Z`) : i + 1,
       value: p.value,
-      trend: t && b !== null && p.t !== null ? b + t.senSlope * p.t : undefined,
+      trend: h && b !== null && p.t !== null ? b + h.slope * p.t : undefined,
     }));
   }, [analysis, hasTime]);
   // Over a few years, month labels crowd the axis: show years only.
   const longRecord = hasTime && chartData.length > 1 && chartData[chartData.length - 1].x - chartData[0].x > 3 * 365.25 * 86_400_000;
 
   const s = analysis.summary;
-  const t = analysis.trend;
+  const t = analysis.headline;
+  const seasonal = t?.method === 'seasonalKendall';
   const cls = analysis.classification;
   const classTotal = analysis.classCounts.reduce((a, b) => a + b, 0);
   const classData = cls.buckets.map((b, i) => ({ name: b.label, value: analysis.classCounts[i], color: b.color }));
@@ -155,14 +158,17 @@ export default function CoreAnalysisDashboard({ dataset, analyses, metric, onMet
           <div className="stat-sub">IQR {fmt(s?.q1)} – {fmt(s?.q3)}</div>
         </div>
         <div className="stat">
-          <div className="stat-label">Trend (Mann–Kendall)</div>
+          <div className="stat-label" id="trend-method">
+            {seasonal ? 'Trend (Seasonal Kendall)' : 'Trend (Mann–Kendall)'}
+          </div>
           {t ? (
             <>
               <div className={`stat-value trend-${t.direction.replace(' ', '-')}`}>{t.direction === 'no trend' ? 'Not significant' : t.direction === 'increasing' ? '↑ Increasing' : '↓ Decreasing'}</div>
               <div className="stat-sub">
-                Sen slope {fmt(t.senSlope)}/yr · p {fmtP(t.p)}
+                {seasonal ? 'Seasonal Sen' : 'Sen'} slope {fmt(t.slope)}/yr · p {fmtP(t.p)}
+                {seasonal ? ` · ${t.n} monthly means` : ''}
               </div>
-              {analysis.trendCaveat && (
+              {analysis.trendCaveat && !seasonal && (
                 <div className="stat-caveat" title={analysis.trendCaveat}>
                   Record under 2 years: likely seasonal
                 </div>
@@ -202,7 +208,7 @@ export default function CoreAnalysisDashboard({ dataset, analyses, metric, onMet
                 <YAxis {...AXIS} width={56} domain={['auto', 'auto']} tickFormatter={v => fmt(v, 3)} />
                 <Tooltip content={<ChartTooltip time={hasTime} />} />
                 <Line type="linear" dataKey="value" name={metric} stroke="#34d399" strokeWidth={1.8} dot={chartData.length <= 120 ? { r: 2 } : false} isAnimationActive={false} />
-                {showTrend && t && hasTime && <Line type="linear" dataKey="trend" name="Theil–Sen trend" stroke="#f5b84b" strokeDasharray="6 4" dot={false} isAnimationActive={false} />}
+                {showTrend && t && hasTime && <Line type="linear" dataKey="trend" name={seasonal ? 'Seasonal Theil–Sen trend' : 'Theil–Sen trend'} stroke="#f5b84b" strokeDasharray="6 4" dot={false} isAnimationActive={false} />}
               </LineChart>
             </ResponsiveContainer>
             <div className="chart-foot">

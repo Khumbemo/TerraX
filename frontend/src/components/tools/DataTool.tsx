@@ -184,7 +184,7 @@ export default function DataTool({ variant, onOutput, boundary, target, openFetc
     if (loaded.kind === 'table') {
       const j = loaded.job;
       const note = loaded.note ? `## Source\n\n- ${loaded.note}\n\n` : '';
-      onOutput({ tool: variant, name: j.name, markdown: note + j.markdown, extraContext: note + j.extraContext, fileId: loaded.file.id, focus: metric, summary: { dataset: j.dataset, analyses: Object.fromEntries(Object.entries(j.analyses).map(([k, a]) => [k, { summary: a.summary, trend: a.trend, start: a.start, end: a.end, classes: a.classification.basis }])) }, map: { bounds: null } });
+      onOutput({ tool: variant, name: j.name, markdown: note + j.markdown, extraContext: note + j.extraContext, fileId: loaded.file.id, focus: metric, summary: { dataset: j.dataset, analyses: Object.fromEntries(Object.entries(j.analyses).map(([k, a]) => [k, { summary: a.summary, trend: a.trend, headline: a.headline, start: a.start, end: a.end, classes: a.classification.basis }])) }, map: { bounds: null } });
     } else {
       const j = loaded.job;
       const { preview: _p, ...summary } = j.dataset;

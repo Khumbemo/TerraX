@@ -97,7 +97,8 @@ def test_results_assistant_answers_from_results():
     assert "I can see your **Satellite imagery** results" in a.ask("hi", c)["text"]
     assert "highest **NDVI** is **0.8703**" in a.ask("what is the peak", c)["text"]
     assert "lowest **NDVI** is **0.5327**" in a.ask("lowest value?", c)["text"]
-    assert "Mann–Kendall p = " in a.ask("is there a trend", c)["text"]
+    # Two years of 16-day values: a seasonal cycle, so the Seasonal Kendall test on monthly means gives the verdict.
+    assert "(Seasonal Kendall test on monthly means, p = 0.182), with a seasonal Theil–Sen slope of" in a.ask("is there a trend", c)["text"]
     assert "Seasonal cycle" in a.ask("which month is highest", c)["text"]
     assert "Here’s what TerraX found" in a.ask("summarise the results", c)["text"]
     assert "limits" in a.ask("how reliable is this", c)["text"]
