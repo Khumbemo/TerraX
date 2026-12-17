@@ -253,6 +253,32 @@ test('land cover: random forest from training shapes, validation sample and accu
   expect(errors).toEqual([]);
 });
 
+test('land cover: Classify stays clickable while the refresh after a rename runs', async ({ page }) => {
+  const errors = await start(page);
+  await openTool(page, 'Land cover');
+  await page.click('button:has-text("Try synthetic scene")');
+  await expect(page.locator('.tabular-view tbody tr')).toHaveCount(5);
+  // Hold the refresh that a rename starts (its request carries the new name), so the click lands while it runs.
+  let refreshing = false;
+  await page.route('**/api/jobs', async route => {
+    if (route.request().method() === 'POST' && (route.request().postData() ?? '').includes('River')) {
+      refreshing = true;
+      await new Promise(r => setTimeout(r, 2000));
+    }
+    await route.continue();
+  });
+  await page.fill('#landcover-label-1', 'River');
+  await expect.poll(() => refreshing).toBe(true);
+  // Before, the refresh disabled Classify, and a click at that moment was lost (the flaky test below).
+  await page.fill('#landcover-k', '3');
+  await expect(page.locator('#landcover-run')).toBeEnabled({ timeout: 300 });
+  await page.click('#landcover-run');
+  await expect(page.locator('.tabular-view tbody tr')).toHaveCount(3);
+  await page.waitForTimeout(2500); // past the held refresh: it was replaced and does not bring back 5 classes
+  await expect(page.locator('.tabular-view tbody tr')).toHaveCount(3);
+  expect(errors).toEqual([]);
+});
+
 test('land cover: a run right after renaming a class is not replaced by the rename refresh', async ({ page }) => {
   const errors = await start(page);
   await openTool(page, 'Land cover');
