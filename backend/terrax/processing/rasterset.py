@@ -50,7 +50,19 @@ class _Layer:
                 with self._lock:
                     self.fill += fill
         else:
-            a = self.r.read_rows([self.band], r0, r1)[0]
+            if self.r.meta.bands > 1:
+                # In a multi-band file a cell with every band exactly 0 is fill (the edge of a Sentinel-2 or Landsat
+                # export without a declared no-data value). A single band at 0 may be a value (sea level, NDVI 0).
+                every = self.r.read_rows(list(range(self.r.meta.bands)), r0, r1)
+                a = every[self.band]
+                fill_mask = np.all(np.stack([x == 0 for x in every]), axis=0)
+                fill = int(fill_mask.sum())
+                if fill:
+                    a = np.where(fill_mask, np.nan, a)
+                    with self._lock:
+                        self.fill += fill
+            else:
+                a = self.r.read_rows([self.band], r0, r1)[0]
         masked = 0
         if self.qa:
             m = qa_masked(self.qa["kind"], self.r.read_rows([self.qa["band"]], r0, r1)[0])
@@ -111,7 +123,8 @@ def dataset(r: Raster, view: dict, boundary=None, sink=None) -> tuple[dict, np.n
         layer.notes.append(f"Quality mask from band {layer.qa['band'] + 1} ({QA_KINDS[layer.qa['kind']]['rule']}) removed {frac * 100:.1f} % of pixels.")
     hints += layer.notes
     if layer.fill:
-        hints.append(f"{layer.fill:,} pixels ({layer.fill / (w * h) * 100:.1f} %) have every band the index uses at exactly 0, the fill value of "
+        which = "every band the index uses" if layer.index else "every band"
+        hints.append(f"{layer.fill:,} pixels ({layer.fill / (w * h) * 100:.1f} %) have {which} at exactly 0, the fill value of "
                      "Sentinel-2 and Landsat products outside the image, and were treated as no data.")
     s = summarize_large(vals)
     view = layer.view

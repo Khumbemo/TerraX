@@ -190,6 +190,17 @@ def db_fill(vv_db: np.ndarray, vh_db: np.ndarray) -> np.ndarray:
     return (vv_db == 0) & (vh_db == 0)
 
 
+def linear_pair(vv: np.ndarray, vh: np.ndarray, scale: str) -> tuple[np.ndarray, np.ndarray, int]:
+    """VV and VH as linear power, with dB fill (both bands exactly 0, see db_fill) set to NaN, and how many cells were fill."""
+    fill = db_fill(vv, vh) if scale == "db" else None
+    out = [to_linear(a, scale) for a in (vv, vh)]
+    if fill is not None and fill.any():
+        for a in out:
+            a[fill] = np.nan
+        return out[0], out[1], int(fill.sum())
+    return out[0], out[1], 0
+
+
 def lee_filter(z: np.ndarray, size: int = 5, enl: float = ENL_IW_GRD) -> np.ndarray:
     """Lee (1980) speckle filter on linear power; NaN cells are left out of the local statistics."""
     if size <= 1:

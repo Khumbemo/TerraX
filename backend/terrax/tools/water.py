@@ -12,7 +12,7 @@ from ..processing import water as wp
 from ..processing import waterbodies as wb
 from ..processing.indices import guess_band_map, reflectance_scale
 from ..processing.patches import label_patches, patch_areas, patches_to_geojson
-from ..processing.radar import PLAUSIBLE_MEDIAN_DB, detect_scale, lee_filter, median_db, to_linear
+from ..processing.radar import PLAUSIBLE_MEDIAN_DB, SCALE_TEXT, detect_scale, lee_filter, median_db, to_linear
 from ..processing.rio import Raster, apply_qa, ground_geometry, same_grid, warp_to_grid
 from ..processing.zonal import boundary_mask
 from . import tool
@@ -97,10 +97,18 @@ def _radar_db(r: Raster, band: int, notes: list[str]) -> np.ndarray:
     scale = detect_scale(r, band)
     lin = to_linear(g.data.astype(np.float64), scale)
     bad = ~np.isfinite(lin) | (lin <= 0)
+    fill = 0
+    if scale == "db":
+        # Edges written as 0 without a declared no-data value: every band exactly 0 dB at once (in a one-band file, the
+        # band exactly 0) is not a measurement. Left in, it reads as very bright land and pulls the water threshold.
+        zero = np.all(np.stack([x.data == 0 for x in r.read_bands(list(range(r.meta.bands)))]), axis=0) if r.meta.bands > 1 else g.data == 0
+        fill = int((zero & ~bad).sum())
+        bad |= zero
     filt = lee_filter(np.where(bad, np.nan, lin))
     with np.errstate(divide="ignore", invalid="ignore"):
         db = 10 * np.log10(filt)
-    notes.append(f"{r.meta.filename}: band {band + 1} read as {'dB' if scale == 'db' else 'linear power'}; Lee (1980) 5 × 5 speckle filter in linear power, then dB.")
+    notes.append(f"{r.meta.filename}: band {band + 1} read as {SCALE_TEXT[scale]}; Lee (1980) 5 × 5 speckle filter in linear power, then dB."
+                 + (f" {fill:,} pixels with every band exactly 0 dB were fill (edges written as 0 without a declared no-data value) and were left out." if fill else ""))
     return np.where(bad | ~np.isfinite(db), np.nan, db)
 
 
