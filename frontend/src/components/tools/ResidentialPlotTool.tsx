@@ -98,6 +98,7 @@ export default function ResidentialPlotTool({ onOutput, boundary, onBoundary }: 
   const [mode, setMode] = useState<Mode>('geo');
   const job = useJob();
   const busy = job.busy;
+  const drops = useRef(0);
   const images = useUpload(['raster', 'image'], 'an image (GeoTIFF, JPG, PNG or WebP)');
   const vectors = useUpload(['vector', 'table', 'archive', 'other'], 'a boundary file');
   const [items, setItems] = useState<ImageItem[]>([]);
@@ -142,7 +143,7 @@ export default function ResidentialPlotTool({ onOutput, boundary, onBoundary }: 
         out.push({ id: f.id, file: f, local: mode === 'photo' ? URL.createObjectURL(file) : undefined, label: file.name.replace(/\.[^.]+$/, ''), date: dateFromFilename(file.name) });
       }
       return out;
-    }, fail);
+    }, fail, { lane: `files-${++drops.current}` }); // each drop adds images: a later drop does not cancel an earlier one
     if (!added) return;
     setItems(list => [...list, ...added]);
     setResult(null);
@@ -155,7 +156,7 @@ export default function ResidentialPlotTool({ onOutput, boundary, onBoundary }: 
       const r = await runJob<{ boundary: Boundary | null }>('survey', { file: f.id }, { closeRing: true }, { signal, onProgress });
       if (!r.boundary) throw new Error(`${f.name} has no polygon to use as the property boundary.`);
       return r.boundary;
-    }, fail);
+    }, fail, { lane: 'boundary' });
     if (b) {
       onBoundary(b);
       setResult(null);
@@ -263,7 +264,7 @@ export default function ResidentialPlotTool({ onOutput, boundary, onBoundary }: 
       )}
       <div className="drop-pair">
         {mode === 'geo' && (
-          <FileDrop id="plot-boundary" compact label="Property boundary" accept=".geojson,.json,.kml,.gpx,.zip,.csv" hint="GeoJSON · KML · GPX · CSV · zipped Shapefile" loaded={boundary?.name} busy={busy === 'boundary'} onFile={f => boundaryFrom(f)} />
+          <FileDrop id="plot-boundary" compact label="Property boundary" accept=".geojson,.json,.kml,.gpx,.zip,.csv" hint="GeoJSON · KML · GPX · CSV · zipped Shapefile" loaded={boundary?.name} busy={job.active.includes('boundary')} onFile={f => boundaryFrom(f)} />
         )}
         <FileDrop
           id="plot-images"
@@ -271,7 +272,7 @@ export default function ResidentialPlotTool({ onOutput, boundary, onBoundary }: 
           label="Images from different years"
           accept={mode === 'geo' ? '.tif,.tiff' : 'image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp'}
           hint={mode === 'geo' ? 'GeoTIFF · date in the file name helps' : 'JPG · PNG · WebP, same framing'}
-          busy={busy === 'files'}
+          busy={job.active.includes('files')}
           loaded={items.length ? `${items.length} image${items.length === 1 ? '' : 's'}` : null}
           onFile={f => addFiles([f])}
           onFiles={addFiles}

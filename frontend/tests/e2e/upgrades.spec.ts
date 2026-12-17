@@ -395,3 +395,40 @@ test('forest loss: stratified sample gives the loss area with a confidence inter
   await expect(page.locator('.report-card')).toContainText('Accuracy and area (stratified sample)');
   expect(errors).toEqual([]);
 });
+
+test('forest loss: choosing the later image while the earlier one uploads keeps both uploads', async ({ page }) => {
+  // The earlier sample with its western 40 % masked, so the result shows which earlier image was used.
+  const dir = mkdtempSync(join(tmpdir(), 'terrax-slots-'));
+  const masked = join(dir, 'forest_ndvi_2016_masked.tif');
+  execFileSync('python3', ['-c', `
+import numpy as np, rasterio
+with rasterio.open('../backend/data/samples/forest_ndvi_2016_synthetic.tif') as s:
+    v = s.read(1).astype('float32'); prof = s.profile
+v[:, : v.shape[1] * 2 // 5] = np.nan
+prof.update(dtype='float32', count=1, nodata=float('nan'))
+with rasterio.open(${JSON.stringify(masked)}, 'w', **prof) as d:
+    d.write(v, 1)
+`]);
+  const errors = await start(page);
+  await openTool(page, 'Forest loss');
+  await page.click('button:has-text("Try synthetic sample")');
+  const covered = page.locator('.result-block .stat', { hasText: 'Area with data on both dates' });
+  await expect(covered).toContainText('100.0 % of');
+  // Hold the first upload back, so the second starts while it is still going.
+  let first = true;
+  await page.route('**/api/files', async route => {
+    if (first && route.request().method() === 'POST') {
+      first = false;
+      await new Promise(r => setTimeout(r, 1500));
+    }
+    await route.continue();
+  });
+  await page.setInputFiles('#forest-a', masked);
+  await page.setInputFiles('#forest-b', '../backend/data/samples/forest_ndvi_2024_synthetic.tif');
+  const go = page.locator('button.btn-primary:has-text("Estimate forest loss")');
+  await expect(go).toBeEnabled();
+  await go.click();
+  // Before, the second upload cancelled the first without a word and the run used the old earlier image (100 %).
+  await expect(covered).toContainText('60.0 % of');
+  expect(errors).toEqual([]);
+});

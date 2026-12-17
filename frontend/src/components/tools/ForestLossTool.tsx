@@ -169,12 +169,12 @@ export default function ForestLossTool({ onOutput, boundary }: Props) {
   };
 
   const loadForestMap = async (file: File) => {
-    const f = await job.run('forestmap', signal => files.upload(file, signal), fail);
+    const f = await job.run('forestmap', signal => files.upload(file, signal), fail, { lane: 'forestmap' });
     if (f) setForestMap(v => ({ ...v, map: f }));
   };
 
   const loadBiomass = async (file: File) => {
-    const f = await job.run('biomass', signal => files.upload(file, signal), fail);
+    const f = await job.run('biomass', signal => files.upload(file, signal), fail, { lane: 'biomass' });
     if (f) setEmis(e => ({ ...e, map: f }));
   };
 
@@ -188,7 +188,7 @@ export default function ForestLossTool({ onOutput, boundary }: Props) {
   }, []);
 
   const load = async (file: File, which: 'a' | 'b') => {
-    const f = await job.run(which, signal => files.upload(file, signal), fail);
+    const f = await job.run(which, signal => files.upload(file, signal), fail, { lane: which });
     if (!f) return;
     const slot = { file: f, bands: (f.meta.guessedBands ?? {}) as BandMap };
     (which === 'a' ? setA : setB)(slot);
@@ -267,7 +267,7 @@ export default function ForestLossTool({ onOutput, boundary }: Props) {
 
       <div className="drop-pair">
         <div>
-          <FileDrop id="forest-a" compact label={MODE_TEXT[mode].a} accept={TIF} hint="GeoTIFF" busy={busy === 'a'} loaded={a?.file.name} onFile={f => load(f, 'a')} />
+          <FileDrop id="forest-a" compact label={MODE_TEXT[mode].a} accept={TIF} hint="GeoTIFF" busy={job.active.includes('a')} loaded={a?.file.name} onFile={f => load(f, 'a')} />
           {a && mode !== 'hansen' && <BandPicker prefix="forest-a" burn={mode === 'burn'} slot={a} onChange={bands => setA({ ...a, bands })} />}
         </div>
         <div>
@@ -277,7 +277,7 @@ export default function ForestLossTool({ onOutput, boundary }: Props) {
             label={MODE_TEXT[mode].b}
             accept={TIF}
             hint="GeoTIFF"
-            busy={busy === 'b'}
+            busy={job.active.includes('b')}
             loaded={b?.file.name}
             onFile={f => load(f, 'b')}
           />
@@ -316,8 +316,8 @@ export default function ForestLossTool({ onOutput, boundary }: Props) {
           </button>
         </div>
       </div>
-      {mode === 'ndvi' && <ForestMapSettings value={forestMap} onChange={setForestMap} onMapFile={loadForestMap} busy={busy === 'forestmap'} />}
-      {mode !== 'burn' && <EmissionSettings value={emis} onChange={setEmis} onMapFile={loadBiomass} busy={busy === 'biomass'} />}
+      {mode === 'ndvi' && <ForestMapSettings value={forestMap} onChange={setForestMap} onMapFile={loadForestMap} busy={job.active.includes('forestmap')} />}
+      {mode !== 'burn' && <EmissionSettings value={emis} onChange={setEmis} onMapFile={loadBiomass} busy={job.active.includes('biomass')} />}
       {mode !== 'burn' && <MonitorPanel boundary={boundary} />}
       <JobStatus job={job} onCancel={job.cancel} />
 
