@@ -20,7 +20,7 @@ import io
 import math
 import re
 from collections.abc import Callable
-from typing import TypedDict
+from typing import Any, TypedDict
 
 from scipy.stats import t as student_t
 
@@ -426,7 +426,7 @@ def compute_carbon(inv: dict, p: dict) -> dict:
     warnings = list(inv["warnings"])
     if conflicts:
         warnings.append(f"Plots with rows giving different sizes (the first size was used): {', '.join(conflicts[:5])}.")
-    per_ha = None
+    per_ha: dict[str, Any] | None = None  # mixed values (numbers, estimates); mypy ≥ 2.5 would infer a union and reject the arithmetic
     if with_area and len(with_area) == len(plot_list):
         areas = [x["areaM2"] / 10_000 for x in with_area]
         agb_ha = _ratio_estimate([x["agb"] / 1000 for x in with_area], areas)
