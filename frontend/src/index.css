@@ -2547,6 +2547,10 @@ details[open] > summary {
 .class-swatch {
   border: 1px solid transparent;
 }
+.class-swatch.outline-swatch {
+  background: transparent;
+  border: 1.5px solid #ffffff;
+}
 .class-swatch.dashed {
   border-width: 2px;
   border-style: dashed;

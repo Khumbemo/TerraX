@@ -54,7 +54,7 @@ def run(ctx: ToolContext, inputs: dict, params: dict) -> dict:
     names = [x.meta.filename for x in (a, b) if x is not None]
     slot = SLOT_NAMES[mode]
     label = "Burn severity" if mode == "burn" else "Forest change"
-    image = class_overlay(ctx, "change.png", r["classes"], fp.legend(mode), a, label)
+    image = class_overlay(ctx, "change.png", r["classes"], fp.legend(mode), a, label, hide=fp.MAP_CLEAR[mode])
     # Kept for the stratified validation sample and the area estimates (api/landcover.py, Olofsson et al. 2014).
     geo = ground_geometry(a.meta, r["width"], r["height"])
     save_npz(ctx.dir / "classes.npz", {"classes": r["classes"], "rowArea": np.asarray(geo.cell_area if geo else np.ones(r["height"]), dtype=np.float64)})
@@ -67,6 +67,8 @@ def run(ctx: ToolContext, inputs: dict, params: dict) -> dict:
         kind = "burned" if mode == "burn" else "loss"
         fname = f"{a.meta.filename.rsplit('.', 1)[0]}_{kind}_patches.geojson"
         url = ctx.json(fname, polys["fc"])
+        if image and image.get("tiles") and polys["fc"]["features"]:
+            image["outline"] = url  # the patches' exact cell edges, drawn as lines over the tiles
         downloads.append(ctx.download(f"Export {kind} polygons (GeoJSON)", fname, url, "application/geo+json") | {"features": len(polys["fc"]["features"]), "truncated": polys["truncated"]})
     if tif:  # after the polygons, whose button the web app addresses by position
         downloads.append(tif)

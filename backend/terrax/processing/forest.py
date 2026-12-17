@@ -52,6 +52,9 @@ BURN_CLASSES: list[BurnClass] = [
     {"id": 6, "label": "Moderate-high severity (0.44 to 0.66)", "upTo": 0.66, "color": [255, 100, 27]},
     {"id": 7, "label": "High severity (≥ 0.66)", "upTo": float("inf"), "color": [164, 31, 214]},
 ]
+#: Classes left clear on the web map, so only change is painted over the basemap (the picture and the report keep them):
+#: stable forest and non-forest, or unburned.
+MAP_CLEAR: dict[str, tuple[int, ...]] = {"ndvi": (1, 3), "hansen": (1, 3), "burn": (3,)}
 NO_UNITS = "The CRS has no ground units TerraX can use, so results are in pixels only."
 
 

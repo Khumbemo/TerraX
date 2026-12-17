@@ -407,13 +407,18 @@ export default function MapPanel({ target, bounds, geojson, image = null, bounda
                 </p>
               )}
             </fieldset>
-            {image && image.legend.length > 0 && (
+            {image && (image.mapLegend ?? image.legend).length > 0 && (
               <div className="map-legend">
-                {image.legend.map(l => (
+                {(image.mapLegend ?? image.legend).map(l => (
                   <span key={l.label}>
                     <i className="class-swatch" style={{ background: l.color }} /> {l.label}
                   </span>
                 ))}
+                {image.outline && (
+                  <span>
+                    <i className="class-swatch outline-swatch" /> Patch outline
+                  </span>
+                )}
               </div>
             )}
             {image?.ramp && <Ramp ramp={image.ramp} />}
@@ -421,7 +426,7 @@ export default function MapPanel({ target, bounds, geojson, image = null, bounda
             {classLayers.includes('biomes') && legends && <ClassLegend title="Biomes (RESOLVE 2017)" items={legends.biomes.map(b => ({ label: b.name, color: b.color }))} />}
             {showPlates && <ClassLegend title="Plate boundaries (Bird 2003)" items={Object.values(PLATE_CLASSES).map(c => ({ label: c.name, color: c.color, dashed: Boolean(c.dash) }))} />}
             {(classLayers.length > 0 || showPlates) && <p className="field-hint">Click the map to read the climate zone, biome and more; hover a plate boundary for its type and speed.</p>}
-            {image && <p className="field-hint">The overlay is stretched over the raster’s bounding box, not reprojected, so it is approximate at the edges.</p>}
+            {image && !image.tiles && <p className="field-hint">The overlay is stretched over the raster’s bounding box, not reprojected, so it is approximate at the edges.</p>}
           </div>
         )}
       </div>

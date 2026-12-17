@@ -18,24 +18,32 @@ test('tool hub lists every tool', async ({ page }) => {
 test('forest loss: synthetic sample gives areas and a report', async ({ page }) => {
   const errors = await start(page);
   await openTool(page, 'Forest loss');
+  // Signed (?t=…), so tiles also load where cookies are not sent. Tiles load from the first view, so listen from the start.
+  const tilesLoaded: string[] = [];
+  page.on('response', r => {
+    if (/\/tiles\/change\/\d+\/\d+\/\d+\.png\?t=\d+\.[\w-]+$/.test(r.url()) && r.status() === 200) tilesLoaded.push(r.url());
+  });
   await page.click('button:has-text("Try synthetic sample")');
   const stats = page.locator('.result-block .stat-grid').first();
   await expect(stats).toContainText('Forest loss');
   await expect(stats).toContainText('ha');
   await expect(page.locator('.report-card')).toContainText('Method and limits');
-  // Zoomed in past the picture's detail, the map loads full-resolution tiles of the class grid. The map adds the tile
-  // source on its next render, after the report appears, so wait for it rather than reading the map once.
-  const readTiles = () => mapState<{ min: number; max: number } | null>(page, `m => { const s = m.getSource('tx-image-tiles'); return s ? { min: s.minzoom, max: s.maxzoom } : null; }`);
+  // The map draws the class grid as tiles reprojected on the server (from zoom 0), showing only change, with the loss
+  // patches outlined. The map adds the source on its next render, after the report appears, so wait for it.
+  const readTiles = () => mapState<{ type: string; min: number; max: number } | null>(page, `m => { const s = m.getSource('tx-image'); return s ? { type: s.type, min: s.minzoom, max: s.maxzoom } : null; }`);
   if (process.env.TERRAX_URL) {
     await page.waitForTimeout(2000);
-    test.skip((await readTiles()) === null, 'the deployment under test makes tiles only for large grids');
+    test.skip((await readTiles())?.type !== 'raster', 'the deployment under test makes tiles only for large grids');
   }
-  await expect.poll(readTiles).not.toBeNull();
-  const tiles = await readTiles();
-  // Signed (?t=…), so tiles also load where cookies are not sent.
-  const tile = page.waitForResponse(r => /\/tiles\/change\/\d+\/\d+\/\d+\.png\?t=\d+\.[\w-]+$/.test(r.url()) && r.status() === 200);
-  await mapState(page, `m => { const [w, s, e, n] = m.getSource('tx-image-tiles').serialize().bounds; m.jumpTo({ center: [(w + e) / 2, (s + n) / 2], zoom: ${tiles!.max} }); return true; }`);
-  await tile;
+  await expect.poll(readTiles).toMatchObject({ type: 'raster', min: 0 });
+  await expect.poll(() => mapState(page, `m => Boolean(m.getLayer('tx-image-outline-line'))`)).toBe(true);
+  await page.click('.map-layers-toggle');
+  const legend = page.locator('#map-layers-panel .map-legend');
+  await expect(legend).toContainText('Forest loss');
+  await expect(legend).toContainText('Patch outline');
+  await expect(legend).not.toContainText('Stable forest');
+  await page.click('.map-layers-toggle');
+  await expect.poll(() => tilesLoaded.length).toBeGreaterThan(0);
   expect(errors).toEqual([]);
 });
 
