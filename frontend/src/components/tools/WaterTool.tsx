@@ -295,7 +295,7 @@ export default function WaterTool({ onOutput, boundary }: { onOutput: (out: Tool
   };
 
   const load = async (file: File | string, which: 'a' | 'b' | 'dem') => {
-    const f = await job.run(which, signal => (typeof file === 'string' ? files.sample(file) : files.upload(file, signal)), fail);
+    const f = await job.run(which, signal => (typeof file === 'string' ? files.sample(file) : files.upload(file, signal)), fail, { lane: which });
     if (!f) return null;
     (which === 'a' ? setA : which === 'b' ? setB : setDem)(f);
     if (which === 'a') guessRoles(f.meta);
@@ -475,14 +475,14 @@ export default function WaterTool({ onOutput, boundary }: { onOutput: (out: Tool
           />
         ) : (
           <>
-            <FileDrop id="water-a" compact label="Before (or the only image)" accept=".tif,.tiff" hint="GeoTIFF" busy={busy === 'a'} loaded={a?.name} onFile={f => load(f, 'a')} />
+            <FileDrop id="water-a" compact label="Before (or the only image)" accept=".tif,.tiff" hint="GeoTIFF" busy={job.active.includes('a')} loaded={a?.name} onFile={f => load(f, 'a')} />
             <FileDrop
               id="water-b"
               compact
               label="After (optional)"
               accept=".tif,.tiff"
               hint="GeoTIFF · same area"
-              busy={busy === 'b'}
+              busy={job.active.includes('b')}
               loaded={b?.name}
               onFile={f => load(f, 'b')}
             />
@@ -494,7 +494,7 @@ export default function WaterTool({ onOutput, boundary }: { onOutput: (out: Tool
           label="Elevation (optional)"
           accept=".tif,.tiff"
           hint="DEM · removes water high above streams (HAND)"
-          busy={busy === 'dem'}
+          busy={job.active.includes('dem')}
           loaded={dem?.name}
           onFile={f => load(f, 'dem')}
         />

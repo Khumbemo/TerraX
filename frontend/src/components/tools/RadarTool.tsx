@@ -64,7 +64,7 @@ export default function RadarTool({ onOutput, boundary, target }: Props) {
   const fail = (m: string) => notify(m, 'error');
 
   const load = async (picked: File | string | StoredFile<RasterMeta>, slot: 'before' | 'after') => {
-    const f = typeof picked === 'object' && 'id' in picked ? picked : await job.run('upload', signal => (typeof picked === 'string' ? files.sample(picked) : files.upload(picked, signal)), fail);
+    const f = typeof picked === 'object' && 'id' in picked ? picked : await job.run(slot, signal => (typeof picked === 'string' ? files.sample(picked) : files.upload(picked, signal)), fail, { lane: slot });
     if (!f) return null;
     if (typeof picked !== 'object' || !('id' in picked)) {
       setLiveNotes([]);
@@ -129,8 +129,8 @@ export default function RadarTool({ onOutput, boundary, target }: Props) {
         />
       </Suspense>
       {liveNotes.length > 0 && <Notes items={liveNotes} />}
-      <FileDrop id="radar-before" label="Image (before, or the only one)" accept=".tif,.tiff" hint="GeoTIFF · VV and VH bands" busy={job.busy === 'upload'} loaded={before?.name} onFile={f => load(f, 'before')} />
-      <FileDrop id="radar-after" label="Second image (after, optional)" accept=".tif,.tiff" hint="Same grid and relative orbit" compact loaded={after?.name} onFile={f => load(f, 'after')} />
+      <FileDrop id="radar-before" label="Image (before, or the only one)" accept=".tif,.tiff" hint="GeoTIFF · VV and VH bands" busy={job.active.includes('before')} loaded={before?.name} onFile={f => load(f, 'before')} />
+      <FileDrop id="radar-after" label="Second image (after, optional)" accept=".tif,.tiff" hint="Same grid and relative orbit" compact busy={job.active.includes('after')} loaded={after?.name} onFile={f => load(f, 'after')} />
       <div className="param-row">
         {before && (
           <>

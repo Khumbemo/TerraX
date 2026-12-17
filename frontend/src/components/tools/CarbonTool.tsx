@@ -119,7 +119,7 @@ export default function CarbonTool({ onOutput }: Props) {
 
   const load = async (picked: File | string) => {
     if (typeof picked !== 'string' && !/\.(csv|txt|tsv)$/i.test(picked.name)) return fail('Upload the inventory as CSV (Forest-Capture: Export → CSV).');
-    const f = await job.run('upload', signal => (typeof picked === 'string' ? files.sample(picked) : files.upload(picked, signal)), fail);
+    const f = await job.run('upload', signal => (typeof picked === 'string' ? files.sample(picked) : files.upload(picked, signal)), fail, { lane: 'upload' });
     if (!f) return;
     setFile(f);
     await compute(f, params);
@@ -127,7 +127,7 @@ export default function CarbonTool({ onOutput }: Props) {
 
   const loadDensities = async (picked: File) => {
     if (!/\.(csv|txt|tsv)$/i.test(picked.name)) return fail('Upload the wood density table as CSV.');
-    const f = await job.run('density', signal => files.upload(picked, signal), fail);
+    const f = await job.run('density', signal => files.upload(picked, signal), fail, { lane: 'density' });
     if (!f) return;
     setDensityFile(f);
     if (file) await compute(file, params, f);
@@ -155,7 +155,7 @@ export default function CarbonTool({ onOutput }: Props) {
         Upload a tree inventory: the Forest-Capture survey CSV, or any table with species, DBH (cm) or girth/GBH (cm) and, ideally, height (m), plus plot and plot size
         (m²) columns. TerraX estimates above- and below-ground biomass, carbon and CO₂ equivalent per tree, per species and per hectare.
       </p>
-      <FileDrop id="carbon-file" label="Tree inventory" accept=".csv,.tsv,.txt" hint="Forest-Capture CSV · CSV with DBH/GBH, height, species" busy={job.busy === 'upload'} loaded={file?.name} onFile={load} />
+      <FileDrop id="carbon-file" label="Tree inventory" accept=".csv,.tsv,.txt" hint="Forest-Capture CSV · CSV with DBH/GBH, height, species" busy={job.active.includes('upload')} loaded={file?.name} onFile={load} />
       <div className="param-row">
         <div className="button-row push-right">
           <button
@@ -214,7 +214,7 @@ export default function CarbonTool({ onOutput }: Props) {
             label="Wood density table (optional)"
             accept=".csv,.tsv,.txt"
             hint="CSV with species (or binomial) and wood density (g/cm³), e.g. from the Global Wood Density Database; unlisted species use their genus mean"
-            busy={job.busy === 'density'}
+            busy={job.active.includes('density')}
             loaded={densityFile?.name}
             onFile={loadDensities}
           />
