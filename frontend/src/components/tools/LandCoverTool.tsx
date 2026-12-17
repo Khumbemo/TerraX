@@ -50,7 +50,8 @@ export default function LandCoverTool({ onOutput, boundary }: Props) {
   const radarJob = useJob();
   const radarFiles = useUpload<RasterMeta>(['raster'], 'a Sentinel-1 GeoTIFF with VV and VH bands');
   const [radar, setRadar] = useState<StoredFile<RasterMeta> | null>(null);
-  const busy = Boolean(job.busy || shapesJob.busy || radarJob.busy);
+  // The refresh after a rename runs in the background: it must not disable Classify, or a click at that moment is lost.
+  const busy = Boolean((job.busy && job.busy !== 'relabel') || shapesJob.busy || radarJob.busy);
   const files = useUpload<RasterMeta>(['raster'], 'a GeoTIFF raster TerraX can read');
   const shapeFiles = useUpload(['vector'], 'GeoJSON, KML or a zipped shapefile of training shapes');
   const [raster, setRaster] = useState<StoredFile<RasterMeta> | null>(null);
@@ -99,7 +100,7 @@ export default function LandCoverTool({ onOutput, boundary }: Props) {
   // (with other settings) and bring back the classes it was scheduled for.
   const relabel = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const run = async (r = raster, b = bands, names: string[] = [], m = method, shapes = training, kk = Number(k)) => {
+  const run = async (r = raster, b = bands, names: string[] = [], m = method, shapes = training, kk = Number(k), label: 'run' | 'relabel' = 'run') => {
     if (relabel.current) clearTimeout(relabel.current);
     relabel.current = null;
     if (!r) return;
@@ -107,7 +108,7 @@ export default function LandCoverTool({ onOutput, boundary }: Props) {
     if (m === 'rf' && !shapes) return fail('Add training shapes first: polygons or points with a property naming each one’s class.');
     const inputs = m === 'rf' && shapes ? { file: r.id, training: shapes.id, ...(radar ? { radar: radar.id } : {}) } : { file: r.id };
     const params = { method: m, bands: b, k: kk, roles: r.meta.guessedBands, boundary, labels: names, labelField: labelField.trim() || undefined, trees: Number(trees), seed: 7 };
-    const res = await job.run('run', (signal, onProgress) => runJob<LandCoverJob>('landcover', inputs, params, { signal, onProgress }), msg => {
+    const res = await job.run(label, (signal, onProgress) => runJob<LandCoverJob>('landcover', inputs, params, { signal, onProgress }), msg => {
       fail(msg);
       setOut(null);
       onOutput(null);
@@ -129,7 +130,7 @@ export default function LandCoverTool({ onOutput, boundary }: Props) {
       return;
     }
     // Same seed and the result's own number of classes (not the k box, which may have been edited since), so the classes stay as named.
-    const t = setTimeout(() => run(raster, out.landcover.bands, labels, out.landcover.method, training, out.landcover.k), 800);
+    const t = setTimeout(() => run(raster, out.landcover.bands, labels, out.landcover.method, training, out.landcover.k, 'relabel'), 800);
     relabel.current = t;
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
