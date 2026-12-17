@@ -26,6 +26,11 @@ export function lengthM(m: number | null, u: Units): string {
   return m >= 1000 ? `${fmt(m / 1000, 4)} km` : `${fmt(m, 4)} m`;
 }
 
+/** A raster cell's size: one length when width and height agree within 1 %, else "width × height". */
+export function cellSize([x, y]: [number, number], u: Units): string {
+  return Math.abs(x - y) <= 0.01 * Math.max(x, y) ? lengthM((x + y) / 2, u) : `${lengthM(x, u)} × ${lengthM(y, u)}`;
+}
+
 export function elevationM(m: number | null, u: Units): string {
   if (m === null || !Number.isFinite(m)) return '—';
   return u === 'imperial' ? `${fmt(m / M_PER_FT)} ft` : `${fmt(m)} m`;

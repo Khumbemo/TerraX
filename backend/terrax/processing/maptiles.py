@@ -35,6 +35,29 @@ def native_zoom(cell_m: float, lat: float) -> int:
     return max(0, min(24, math.ceil(math.log2(ground / max(cell_m, 1e-6)))))
 
 
+def cell_size_m(transform, crs, width: int, height: int) -> tuple[float, float] | None:
+    """A grid cell's width and height in metres: in the CRS's own linear units for a projected grid (the nominal size,
+    e.g. 30 m for Landsat in UTM), or measured on the CRS's ellipsoid at the grid centre for a geographic one."""
+    from pyproj import CRS
+
+    try:
+        c = CRS.from_user_input(crs)
+    except Exception:
+        return None
+    a, e = abs(transform.a), abs(transform.e)
+    if c.is_projected:
+        f = c.axis_info[0].unit_conversion_factor if c.axis_info else 1.0
+        return a * f, e * f
+    if c.is_geographic:
+        geod = c.get_geod()
+        if geod is None:
+            return None
+        cx, cy = width / 2, height / 2  # the grid centre (written out: affine's `*` on points is deprecated)
+        lon, lat = transform.c + transform.a * cx + transform.b * cy, transform.f + transform.d * cx + transform.e * cy
+        return abs(geod.inv(lon, lat, lon + a, lat)[2]), abs(geod.inv(lon, lat, lon, lat + e)[2])
+    return None
+
+
 class TileSource:
     """A value GeoTIFF written strip by strip (from several threads), then given overviews and a colour recipe."""
 
@@ -48,6 +71,7 @@ class TileSource:
         self._ds = rasterio.open(self.path, "w", **profile)
         self._lock = threading.Lock()
         self.width, self.height = width, height
+        self.transform, self.crs = transform, crs
 
     def write(self, r0: int, a: np.ndarray) -> None:
         """Rows r0… of the grid: (rows, width) for one band, (count, rows, width) for several."""

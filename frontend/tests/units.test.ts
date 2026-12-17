@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { existsSync } from 'node:fs';
 import { browserLang, EN, LANG_CODES, LANGUAGES, RTL, translate, type Messages } from '../src/lib/i18n';
 import { TOOLS } from '../src/lib/tools/registry';
-import { ACRES_PER_HA, M2HA_TO_FT2ACRE, T_HA_TO_STON_ACRE, areaHa, elevationM, lengthM, perHa } from '../src/lib/units';
+import { ACRES_PER_HA, M2HA_TO_FT2ACRE, T_HA_TO_STON_ACRE, areaHa, cellSize, elevationM, lengthM, perHa } from '../src/lib/units';
 
 test('unit conversions match published factors', () => {
   assert.ok(Math.abs(ACRES_PER_HA - 10_000 / 4046.8564224) < 1e-9);
@@ -44,4 +44,11 @@ test('every language has every interface string, keeps placeholders and falls ba
   assert.equal(browserLang(['pt-BR', 'en']), 'pt');
   assert.equal(browserLang(['nl-NL']), 'en');
   assert.ok(RTL.every(l => LANG_CODES.includes(l)));
+});
+
+test('cell size: one length for square cells, width × height otherwise', () => {
+  assert.equal(cellSize([30, 30], 'metric'), '30 m');
+  assert.equal(cellSize([30, 30.2], 'metric'), '30.1 m'); // within 1 %
+  assert.equal(cellSize([25.1, 27.7], 'metric'), '25.1 m × 27.7 m');
+  assert.equal(cellSize([30.48, 30.48], 'imperial'), '100 ft');
 });

@@ -224,7 +224,8 @@ export interface ResultImage {
   height?: number;
   ramp?: { min: number; max: number; palette: string };
   /** Full-resolution Web Mercator tiles of a grid larger than the picture, from `minzoom` (where they add detail) to `maxzoom` (native cells). */
-  tiles?: { url: string; minzoom: number; maxzoom: number; bounds: [number, number, number, number] } | null;
+  /** `cellM`: a result cell's width and height in metres (CRS units for a projected grid, measured on the ellipsoid for a geographic one). */
+  tiles?: { url: string; minzoom: number; maxzoom: number; bounds: [number, number, number, number]; cellM?: [number, number] } | null;
   /** What the web map draws when it leaves some classes clear (the picture and `legend` keep them all). */
   mapLegend?: LegendEntry[];
   /** GeoJSON of patch outlines (exact cell edges) drawn as lines over the tiles. */

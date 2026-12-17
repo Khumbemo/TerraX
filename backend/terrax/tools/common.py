@@ -158,7 +158,7 @@ def finish_tiles(ctx: ToolContext, src, name: str, bounds) -> dict | None:
     """Closes a TileSource and describes its tiles for the map: URL template and the zoom range where they add detail."""
     if src is None:
         return None
-    from ..processing.maptiles import native_zoom
+    from ..processing.maptiles import cell_size_m, native_zoom
 
     src.close()
     if not bounds:
@@ -167,8 +167,9 @@ def finish_tiles(ctx: ToolContext, src, name: str, bounds) -> dict | None:
     lat = (s + n) / 2
     cell_m = (e - w) * 111_320 * math.cos(math.radians(lat)) / src.width
     k = max(1, -(-max(src.width, src.height) // DISPLAY_SIDE))
+    cell = cell_size_m(src.transform, src.crs, src.width, src.height)
     return {"url": f"/api/jobs/{ctx.job_id}/tiles/{name}/{{z}}/{{x}}/{{y}}.png", "minzoom": native_zoom(cell_m * k, lat), "maxzoom": native_zoom(cell_m, lat),
-            "bounds": [w, s, e, n]}
+            "bounds": [w, s, e, n], **({"cellM": [round(cell[0], 4), round(cell[1], 4)]} if cell else {})}
 
 
 def class_tiles(ctx: ToolContext, name: str, classes: np.ndarray, legend: Sequence[Mapping[str, Any]], r: Raster) -> dict | None:
