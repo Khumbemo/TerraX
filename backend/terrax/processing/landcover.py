@@ -85,16 +85,17 @@ class RadarInput:
     raster: Raster
     vv: int
     vh: int
-    scale: str  # "db" or "linear"
+    scale: str  # "db", "linear" or "amplitude"
     name: str = "radar"
     aligned: bool = False  # reprojected onto the optical grid
     source_scale: str = "linear"  # the file's own scale, when it was reprojected
 
     def rows(self, r0: int, r1: int) -> list[np.ndarray]:
         """VV and VH in dB and their ratio VH/VV in dB (VH dB − VV dB) for rows r0..r1."""
-        from .radar import to_linear
+        from .radar import linear_pair
 
-        vv, vh = (to_linear(a, self.scale) for a in self.raster.read_rows([self.vv, self.vh], r0, r1))
+        a_vv, a_vh = self.raster.read_rows([self.vv, self.vh], r0, r1)
+        vv, vh, _ = linear_pair(a_vv, a_vh, self.scale)  # dB fill → no data
         with np.errstate(divide="ignore", invalid="ignore"):
             vv_db = np.where(vv > 0, 10 * np.log10(np.where(vv > 0, vv, 1)), np.nan)
             vh_db = np.where(vh > 0, 10 * np.log10(np.where(vh > 0, vh, 1)), np.nan)

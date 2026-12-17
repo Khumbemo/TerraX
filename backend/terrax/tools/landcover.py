@@ -50,14 +50,15 @@ def _aligned(ctx: ToolContext, src: Raster, vv: int, vh: int, scale: str, optica
     from rasterio.enums import Resampling
     from rasterio.warp import reproject
 
-    from ..processing.radar import to_linear
+    from ..processing.radar import linear_pair
 
     out = ctx.dir / "radar_on_optical_grid.tif"
     w, h = optical.gw, optical.gh
     bands = []
-    for g in src.read_bands([vv, vh]):
+    g_vv, g_vh = src.read_bands([vv, vh])
+    for lin in linear_pair(g_vv.data, g_vh.data, scale)[:2]:  # dB fill (both bands exactly 0) → no data before resampling
         dst = np.full((h, w), np.nan, dtype=np.float32)
-        reproject(to_linear(g.data, scale).astype(np.float32), dst, src_transform=src.transform, src_crs=src.crs, src_nodata=np.nan,
+        reproject(lin.astype(np.float32), dst, src_transform=src.transform, src_crs=src.crs, src_nodata=np.nan,
                   dst_transform=optical.transform, dst_crs=optical.crs, dst_nodata=np.nan, resampling=Resampling.bilinear)
         bands.append(dst)
     with rasterio.open(out, "w", driver="GTiff", width=w, height=h, count=2, dtype="float32", crs=optical.crs, transform=optical.transform, nodata=np.nan) as d:
@@ -67,8 +68,10 @@ def _aligned(ctx: ToolContext, src: Raster, vv: int, vh: int, scale: str, optica
 
 
 def radar_note(radar: RadarInput) -> str:
-    how = (f"reprojected onto the optical grid (bilinear in linear power, read as {'dB' if radar.source_scale == 'db' else 'linear power'})" if radar.aligned
-           else f"on the optical grid, read as {'dB' if radar.scale == 'db' else 'linear power'}")
+    from ..processing.radar import SCALE_TEXT
+
+    how = (f"reprojected onto the optical grid (bilinear in linear power, read as {SCALE_TEXT[radar.source_scale]})" if radar.aligned
+           else f"on the optical grid, read as {SCALE_TEXT[radar.scale]}")
     return (f"Radar features from {radar.name}: VV and VH backscatter in dB and their ratio VH/VV in dB, {how}. Radar responds to canopy structure, moisture "
             "and built surfaces rather than colour, and sees through cloud; the forest weighs the features itself, so dB and reflectance need no common scale. "
             "Use a radar date close to the optical one (seasonal moisture changes backscatter).")
