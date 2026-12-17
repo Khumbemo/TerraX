@@ -1042,14 +1042,22 @@ export class MapController {
     const [[s, w], [n, e]] = img.bounds;
     const paint = { 'raster-opacity': opacity, 'raster-resampling': 'nearest', 'raster-fade-duration': 0 } as const;
     const t = img.tiles;
-    const sources: Record<string, SourceSpecification> = { [`${P}image`]: { type: 'image', url: apiUrl(img.url), coordinates: [[w, n], [e, n], [e, s], [w, s]] } };
-    // The picture is thinned to at most 4096 cells a side; from the zoom where that shows, full-resolution tiles take over.
-    const layers: LayerSpecification[] = [{ id: `${P}image-r`, type: 'raster', source: `${P}image`, paint, ...(t ? { maxzoom: t.minzoom } : {}) }];
+    let sources: Record<string, SourceSpecification>;
+    let layers: LayerSpecification[];
     if (t) {
+      // Tiles are reprojected to Web Mercator on the server, so every cell sits where it is; they are used at every zoom.
+      // (The single picture could only be stretched over the latitude–longitude box, misplacing a projected grid's cells.)
       // An absolute template (tiles may load off the main thread), keeping {z}/{x}/{y} unencoded.
       const tmpl = apiUrl(t.url);
-      sources[`${P}image-tiles`] = { type: 'raster', tiles: [/^https?:/.test(tmpl) ? tmpl : `${location.origin}${tmpl}`], tileSize: 256, bounds: t.bounds, minzoom: Math.max(0, t.minzoom), maxzoom: t.maxzoom };
-      layers.push({ id: `${P}image-tiles-r`, type: 'raster', source: `${P}image-tiles`, minzoom: t.minzoom, paint });
+      sources = { [`${P}image`]: { type: 'raster', tiles: [/^https?:/.test(tmpl) ? tmpl : `${location.origin}${tmpl}`], tileSize: 256, bounds: t.bounds, minzoom: 0, maxzoom: t.maxzoom } };
+      layers = [{ id: `${P}image-r`, type: 'raster', source: `${P}image`, paint }];
+    } else {
+      sources = { [`${P}image`]: { type: 'image', url: apiUrl(img.url), coordinates: [[w, n], [e, n], [e, s], [w, s]] } };
+      layers = [{ id: `${P}image-r`, type: 'raster', source: `${P}image`, paint }];
+    }
+    if (img.outline) {
+      sources[`${P}image-outline`] = { type: 'geojson', data: apiUrl(img.outline) };
+      layers.push({ id: `${P}image-outline-line`, type: 'line', source: `${P}image-outline`, paint: { 'line-color': '#ffffff', 'line-width': 1.25, 'line-opacity': opacity } });
     }
     this.put('image', key, sources, layers);
   }

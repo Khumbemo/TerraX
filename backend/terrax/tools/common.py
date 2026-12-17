@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import math
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from typing import Any, Literal, overload
 
 import numpy as np
@@ -115,8 +115,10 @@ def display_grid(a: np.ndarray, side: int = DISPLAY_SIDE) -> np.ndarray:
     return a[::k, ::k] if k > 1 else a
 
 
-#: Grids with a longer side than this also get full-resolution map tiles (the picture is thinned beyond it);
-#: None reads TERRAX_TILES_MIN_SIDE.
+#: Grids with a longer side than this also get map tiles; None reads TERRAX_TILES_MIN_SIDE (default 0: every
+#: georeferenced grid). The tiles are reprojected to Web Mercator, so the web map places every cell where it is; the
+#: single picture can only be stretched over the latitude–longitude bounding box, which for a projected grid (UTM)
+#: misplaces cells by tens of metres.
 TILES_MIN_SIDE: int | None = None
 
 
@@ -170,7 +172,7 @@ def finish_tiles(ctx: ToolContext, src, name: str, bounds) -> dict | None:
 
 
 def class_tiles(ctx: ToolContext, name: str, classes: np.ndarray, legend: Sequence[Mapping[str, Any]], r: Raster) -> dict | None:
-    """Full-resolution tiles of a whole class grid (when it is larger than the picture)."""
+    """Full-resolution map tiles of a whole class grid; classes missing from `legend` are transparent."""
     if classes.shape != (r.gh, r.gw):
         return None
     palette = {str(c["id"]): list(c["color"]) for c in legend}
@@ -183,9 +185,15 @@ def class_tiles(ctx: ToolContext, name: str, classes: np.ndarray, legend: Sequen
     return finish_tiles(ctx, src, name, r.meta.latlng_bounds)
 
 
-def class_overlay(ctx: ToolContext, name: str, classes: np.ndarray, legend: Sequence[Mapping[str, Any]], r: Raster, label: str) -> dict | None:
-    """Saves a class map as PNG and returns the map-image description (None without a WGS84 footprint)."""
-    tiles = class_tiles(ctx, name.rsplit(".", 1)[0], classes, legend, r)
+def class_overlay(ctx: ToolContext, name: str, classes: np.ndarray, legend: Sequence[Mapping[str, Any]], r: Raster, label: str,
+                  hide: Collection[int] = ()) -> dict | None:
+    """Saves a class map as PNG and returns the map-image description (None without a WGS84 footprint).
+
+    Classes in `hide` stay in the picture (the result panel and the report) but are left clear on the web map's
+    tiles, so the basemap shows through them; `mapLegend` lists what the map draws.
+    """
+    shown = [c for c in legend if c["id"] not in hide]
+    tiles = class_tiles(ctx, name.rsplit(".", 1)[0], classes, shown, r)
     classes = display_grid(classes)
     palette = {c["id"]: tuple(c["color"]) for c in legend}
     url = ctx.png(name, classes_rgba(classes, palette, alpha=255))
@@ -195,6 +203,7 @@ def class_overlay(ctx: ToolContext, name: str, classes: np.ndarray, legend: Sequ
         "bounds": bounds,
         "label": label,
         "legend": [{"color": f"rgb({','.join(str(x) for x in c['color'])})", "label": c["label"]} for c in legend],
+        **({"mapLegend": [{"color": f"rgb({','.join(str(x) for x in c['color'])})", "label": c["label"]} for c in shown]} if tiles and hide else {}),
         "width": int(classes.shape[1]),
         "height": int(classes.shape[0]),
         "tiles": tiles,

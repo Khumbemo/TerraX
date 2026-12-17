@@ -133,8 +133,10 @@ def _rewrite(value: Any) -> Any:
         return [_rewrite(v) for v in value]
     if isinstance(value, dict):
         out = {k: _rewrite(v) for k, v in value.items()}
-        if out.get("tiles") is None and "tiles" in value:
+        t = out.get("tiles")
+        if "tiles" in value and (t is None or (isinstance(t, dict) and t.get("url") is None)):
             out.pop("tiles")
+            out.pop("mapLegend", None)  # what the web map's tiles draw
         return out
     return value
 
