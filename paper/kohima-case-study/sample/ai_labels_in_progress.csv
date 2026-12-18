@@ -59,3 +59,33 @@ order,point_id,reference_class,confidence,clearing_years,regrowth_years,notes
 58,S0051,Stable forest,low,,,unmasked cloud over cell 2018 (start unusable); forest 2019-2025 (2019 as proxy)
 59,S0298,Non-forest,medium,2019;2022,2020-2021,rotational field: cleared 2018-19, partial regrowth, cleared again 2022-25
 60,S0196,Non-forest,medium,,,grey scrub at edge of large cleared field; unchanged
+61,S0208,Non-forest,high,,,Kohima town built-up
+62,S0071,Stable forest,medium,,,forest beside a village; same all years
+63,S0053,Non-forest,low,2019,,field/fallow mosaic shifting year to year; never dense forest
+64,S0025,Stable forest,high,,,forest all years; clearings outside frame
+65,S0043,Stable forest,low,,,haze/cloud shadow over cell 2018 (start unusable); forest 2019-2025 (2019 as proxy)
+66,S0230,Non-forest,medium,,,village path/clearing edge, bare all years
+67,S0104,Forest loss,high,2023,,forest to 2021; new road cut through the cell from 2023
+68,S0065,Stable forest,low,,,edge of forest and grassy patch; vegetated and unchanged; may be grass
+69,S0216,Non-forest,high,,,built-up town edge all years
+70,S0046,Vegetation gain,low,,2021-2025,narrow track through forest bare 2018-2020; overgrown by 2021-25 (about one cell wide)
+71,S0184,Non-forest,high,,,settlement all years
+72,S0193,Non-forest,medium,2019,,track present 2018; widened to a road from 2019
+73,S0287,Vegetation gain,low,,2020-2025,bare spot/building among houses 2018-2019; vegetated from 2020
+74,S0009,Stable forest,high,,,forest all years; small clearings outside frame 2024-25
+75,S0118,Forest loss,medium,2024,,forest beside a footpath 2018; widened to a road over the cell 2024-25
+76,S0247,Non-forest,medium,,,small bare spot/structure 2018-2022; still bare after
+77,S0256,Vegetation gain,low,,2020-2025,clearing 2018-2019; mixed fallow vegetation from 2020
+78,S0212,Non-forest,medium,,,field/fallow mosaic all years
+79,S0200,Non-forest,high,,,inside Kohima town built-up all years
+80,S0299,Non-forest,low,,,boundary of fields and forest patch; mostly field-coloured all years
+81,S0108,Forest loss,high,2022,,forest to 2021; new road cut through the cell from 2022
+82,S0058,Non-forest,medium,,,smooth bright grassland/pasture (not forest texture) all years
+83,S0077,Forest loss,high,2024-2025,,forest to 2023; clearing reaches cell 2024 and covers it 2025
+84,S0018,Stable forest,high,,,forest all years
+85,S0115,Forest loss,high,2024,,forest with footpath to 2023; large road/clearing over cell 2024-25
+86,S0269,Stable forest,low,,,vegetated riverbank beside bare riverbed; briefly bright 2019; vegetated otherwise
+87,S0021,Non-forest,low,,,grey-maroon fallow-like mosaic; unchanged
+88,S0111,Forest loss,low,2024,,tree patch on urban fringe; partly cleared/built by 2024-25
+89,S0259,Non-forest,medium,,,bright structure/bare spot on forest edge all years
+90,S0226,Stable forest,medium,,,forest all years; 2018 and 2023 hazy
