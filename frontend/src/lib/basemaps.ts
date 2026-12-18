@@ -275,6 +275,16 @@ export function normaliseMapSettings(raw: unknown): MapSettings {
   };
 }
 
+/** Under an analysis result, the automatic base map is satellite imagery, so the result can be checked against the
+ * ground. Sentinel-2 cloudless 2016 (EOX, 10 m): CC BY 4.0, free for any use with credit. */
+export const RESULT_BASE = 'eox-2016';
+
+/** The settings to draw with: an automatic base map becomes RESULT_BASE while a result is shown; a base map the user
+ * picked is always kept. Returns the same object when nothing changes. */
+export function withResultBase(settings: MapSettings, hasResult: boolean): MapSettings {
+  return hasResult && settings.base === 'auto' ? { ...settings, base: RESULT_BASE } : settings;
+}
+
 /** The base map actually shown: 'auto' follows the theme. */
 export function resolveBase(settings: MapSettings, theme: string): MapDef {
   // OpenFreeMap: free and keyless. (CARTO's basemaps, the earlier default, now stamp "API key required" on their tiles,

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { DEFAULT_MAP_SETTINGS, MAPS, gibsDefaultDate, mapDef, mapProblem, normaliseMapSettings, resolveBase, tileTemplates } from '../src/lib/basemaps';
+import { DEFAULT_MAP_SETTINGS, MAPS, RESULT_BASE, gibsDefaultDate, mapDef, mapProblem, normaliseMapSettings, resolveBase, tileTemplates, withResultBase } from '../src/lib/basemaps';
 
 const S = DEFAULT_MAP_SETTINGS;
 const now = new Date('2026-10-02T03:00:00Z');
@@ -51,4 +51,14 @@ test('settings are normalised and the automatic base follows the theme', () => {
   assert.equal(normaliseMapSettings({ base: 'carto-voyager', overlays: [{ id: 'carto-labels-dark', opacity: 1 }] }).base, 'auto');
   assert.ok(!MAPS.some(m => /carto/i.test(m.id) || m.urls?.some(u => u.includes('cartocdn'))));
   assert.equal(resolveBase({ ...n, base: 'osm' }, 'dark').id, 'osm');
+});
+
+test('an automatic base map turns to Sentinel-2 satellite under a result; a chosen one is kept', () => {
+  const auto = normaliseMapSettings({});
+  assert.equal(withResultBase(auto, false), auto);
+  assert.equal(resolveBase(withResultBase(auto, true), 'dark').id, 'eox-2016');
+  assert.equal(RESULT_BASE, 'eox-2016');
+  assert.match(mapDef(RESULT_BASE).terms ?? '', /CC BY 4\.0/);
+  const osm = { ...auto, base: 'osm' };
+  assert.equal(withResultBase(osm, true), osm);
 });
