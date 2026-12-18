@@ -1,0 +1,175 @@
+{
+  "tool": "forest",
+  "name": "kohima_s2_20190119_red_nir.tif vs kohima_s2_20240118_red_nir.tif",
+  "markdown": "## Dataset\n\n- Earlier image: kohima_s2_20190119_red_nir.tif\n- Later image: kohima_s2_20240118_red_nir.tif\n\n## Results\n\n| Measure | Value |\n|---|---|\n| Forest at start (NDVI ≥ 0.5) | 32,611.7 ha (326.1 km²) |\n| Forest loss (ΔNDVI ≤ -0.2) | 403.01 ha (4.03 km²) |\n| Loss as share of starting forest | 1.24 % |\n| Vegetation gain on non-forest | 801.47 ha (8.015 km²) |\n| Mean ΔNDVI (all valid pixels) | 0.009376 |\n| Valid pixels compared | 3,732,010 |\n\nLoss patches (8-connected): 269; largest 29.93 ha. Minimum mapping unit 0.5 ha removed 9,011 patches (461.76 ha (4.618 km²)).\n\n## Method and limits\n\n- kohima_s2_20190119_red_nir.tif: NDVI from band 2 (NIR) and band 1 (red).\n- kohima_s2_20240118_red_nir.tif: NDVI from band 2 (NIR) and band 1 (red).\n- Forest is NDVI ≥ 0.5 on the earlier image; loss is a drop of 0.2 or more (ΔNDVI ≤ -0.2); gain is a rise of at least 0.2 on non-forest.\n- NDVI thresholds are a proxy for forest: they do not apply the FAO definition (≥ 10 % canopy cover, trees ≥ 5 m, ≥ 0.5 ha). A tree-cover, canopy height or class map gives a better start. Seasonal leaf fall, clouds, haze or different sensors can look like loss, so compare images from the same season and check hotspots against high-resolution imagery.\n- Pixel sizes are in metres (EPSG:32646); UTM scale error is below 0.1 % within a zone.\n- Minimum mapping unit 0.5 ha: 9,011 loss patches smaller than this (8-connected pixels) were reclassified as stable forest (FAO’s forest definition uses 0.5 ha).",
+  "map": {
+    "bounds": [
+      [
+        25.58294425958269,
+        94.0075634395793
+      ],
+      [
+        25.7650284019323,
+        94.20849381385341
+      ]
+    ],
+    "image": {
+      "url": "change.png",
+      "bounds": [
+        [
+          25.58294425958269,
+          94.0075634395793
+        ],
+        [
+          25.7650284019323,
+          94.20849381385341
+        ]
+      ],
+      "label": "Forest change",
+      "legend": [
+        {
+          "color": "rgb(46,125,72)",
+          "label": "Stable forest"
+        },
+        {
+          "color": "rgb(229,72,77)",
+          "label": "Forest loss"
+        },
+        {
+          "color": "rgb(58,72,88)",
+          "label": "Non-forest"
+        },
+        {
+          "color": "rgb(126,211,132)",
+          "label": "Vegetation gain"
+        }
+      ],
+      "width": 2000,
+      "height": 2000
+    }
+  },
+  "result": {
+    "mode": "ndvi",
+    "forestThreshold": 0.5,
+    "forestRule": "NDVI ≥ 0.5",
+    "lossThreshold": -0.2,
+    "forestBefore": {
+      "ha": 32611.67,
+      "pixels": 3261167
+    },
+    "loss": {
+      "ha": 403.01,
+      "pixels": 40301
+    },
+    "gain": {
+      "ha": 801.47,
+      "pixels": 80147
+    },
+    "validPixels": 3732010,
+    "meanDelta": 0.009376317570630479,
+    "width": 2000,
+    "height": 2000,
+    "patches": {
+      "count": 269,
+      "largest": {
+        "ha": 29.93,
+        "pixels": 0
+      },
+      "mmuHa": 0.5,
+      "removedPatches": 9011,
+      "removedArea": {
+        "ha": 461.76,
+        "pixels": 46176
+      }
+    },
+    "notes": [
+      "kohima_s2_20190119_red_nir.tif: NDVI from band 2 (NIR) and band 1 (red).",
+      "kohima_s2_20240118_red_nir.tif: NDVI from band 2 (NIR) and band 1 (red).",
+      "Forest is NDVI ≥ 0.5 on the earlier image; loss is a drop of 0.2 or more (ΔNDVI ≤ -0.2); gain is a rise of at least 0.2 on non-forest.",
+      "NDVI thresholds are a proxy for forest: they do not apply the FAO definition (≥ 10 % canopy cover, trees ≥ 5 m, ≥ 0.5 ha). A tree-cover, canopy height or class map gives a better start. Seasonal leaf fall, clouds, haze or different sensors can look like loss, so compare images from the same season and check hotspots against high-resolution imagery.",
+      "Pixel sizes are in metres (EPSG:32646); UTM scale error is below 0.1 % within a zone.",
+      "Minimum mapping unit 0.5 ha: 9,011 loss patches smaller than this (8-connected pixels) were reclassified as stable forest (FAO’s forest definition uses 0.5 ha)."
+    ]
+  },
+  "legend": [
+    {
+      "id": 1,
+      "label": "Stable forest",
+      "color": [
+        46,
+        125,
+        72
+      ]
+    },
+    {
+      "id": 2,
+      "label": "Forest loss",
+      "color": [
+        229,
+        72,
+        77
+      ]
+    },
+    {
+      "id": 3,
+      "label": "Non-forest",
+      "color": [
+        58,
+        72,
+        88
+      ]
+    },
+    {
+      "id": 4,
+      "label": "Vegetation gain",
+      "color": [
+        126,
+        211,
+        132
+      ]
+    }
+  ],
+  "labels": [
+    "Stable forest",
+    "Forest loss",
+    "Non-forest",
+    "Vegetation gain"
+  ],
+  "file": "cae996818acd46c58ccbc2ede3f580f2",
+  "filename": "kohima_s2_20190119_red_nir.tif",
+  "downloads": [
+    {
+      "label": "Export loss polygons (GeoJSON)",
+      "filename": "kohima_s2_20190119_red_nir_loss_patches.geojson",
+      "url": "kohima_s2_20190119_red_nir_loss_patches.geojson",
+      "mediaType": "application/geo+json",
+      "features": 269,
+      "truncated": 0
+    },
+    {
+      "label": "Export change classes (GeoTIFF)",
+      "filename": "kohima_s2_20190119_red_nir_forest_change.tif",
+      "url": "kohima_s2_20190119_red_nir_forest_change.tif",
+      "mediaType": "image/tiff",
+      "classes": [
+        {
+          "id": 1,
+          "label": "Stable forest"
+        },
+        {
+          "id": 2,
+          "label": "Forest loss"
+        },
+        {
+          "id": 3,
+          "label": "Non-forest"
+        },
+        {
+          "id": 4,
+          "label": "Vegetation gain"
+        }
+      ]
+    }
+  ],
+  "emissions": null
+}
