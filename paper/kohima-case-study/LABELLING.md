@@ -46,7 +46,7 @@ Rules:
 
 ## Keep the results
 
-Labels are kept only in your browser until you press **Compute accuracy**. Afterwards, download and send back:
+Labels are kept only in your browser until you press **Compute accuracy from these labels**. Afterwards, download and send back:
 
 1. The sample file (the download after **Create validation sample**).
 2. The accuracy and area results (the table, and any download offered with it).
