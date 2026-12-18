@@ -87,6 +87,65 @@ gives wider intervals, which the paper must report.
   clear; all with the baseline-04.00 offset already removed, checked on the pixels), to see clearing and regrowth
   between the two dates.
 
+## Accuracy and area from AI labels (provisional)
+
+**The labels are not a human interpretation.** All 300 points were labelled by an AI assistant (Claude, in this
+session) from the yearly Sentinel-2 views above, blind to the map class (the key was joined only after the last label),
+following `LABELLING.md`, with a confidence and a note for each point (`sample/ai_labels.csv`). They come from the same
+10 m sensor as the map, not from finer imagery, so they cannot see what the map cannot, and an AI reading of image
+chips has not been validated for this task. Until a person has checked at least a random subset, treat every number
+below as provisional; any paper must say how the labels were made. Confidence: 102 high, 119 medium, 79 low. Two
+points were "Can't tell" (S0090, S0241: 2018 unusable at the point) and are left out.
+
+Estimated with TerraX's own estimator (`terrax.processing.accuracy.assess`, Olofsson et al. 2014) by
+`scripts/accuracy_district.py`; full output in `results/accuracy_ai_labels.{txt,json}`. Rows are the map class,
+columns the label:
+
+| Map \ label | Stable forest | Forest loss | Non-forest | Vegetation gain |
+| --- | ---: | ---: | ---: | ---: |
+| Stable forest | 58 | 2 | 14 | 1 |
+| Forest loss | 6 | 54 | 14 | 0 |
+| Non-forest | 4 | 11 | 59 | 1 |
+| Vegetation gain | 4 | 1 | 48 | 21 |
+
+| Class | User's accuracy | Producer's accuracy | Mapped (ha) | Estimated (ha, 95 % CI) |
+| --- | --- | --- | ---: | ---: |
+| Stable forest | 77.3 ± 9.5 % | 99.2 ± 0.6 % | 80,143 | 62,476 ± 7,656 |
+| Forest loss | 73.0 ± 10.2 % | 15.4 ± 12.1 % | 816 | 3,873 ± 3,009 |
+| Non-forest | 78.7 ± 9.3 % | 28.4 ± 9.7 % | 7,747 | 21,441 ± 7,152 |
+| Vegetation gain | 28.4 ± 10.3 % | 8.0 ± 13.4 % | 358 | 1,273 ± 2,105 |
+
+Overall accuracy 77.2 ± 8.6 %. TerraX warns that the loss interval is too narrow: only 2 of 75 Stable-forest points
+were labelled loss, and that stratum alone could hide up to about 4,400 ha more; about 80 more points there would be
+needed. What the labels suggest, if they hold up:
+
+- **Most mapped loss is real, but most loss is not mapped.** 54 of 74 loss points were labelled loss; the estimated
+  loss (3,873 ± 3,009 ha) is several times the mapped 816 ha. This is closer to Hansen's 2,104.8 ha (2018–2024)
+  than to the map, but the interval is wide.
+- **Jhum cleared in 2019–2020 is missed because of the forest baseline year.** Of the 14 points labelled loss outside
+  the loss stratum, 7 were jhum clearings in 2019 or 2020 that had regrown by 2025 (S0155, S0157, S0159, S0160,
+  S0163, S0165, S0237); the rest are 4 roads, 2 clearings built on in 2024 and one small 2025 clearing. All 7 jhum
+  points are Shrubland (20) or Grassland (30) in ESA WorldCover 2020, so the forest mask, made after they were
+  cleared, left them out. None of the 54 loss points the map caught had regrown; they were cleared in 2021–2025. A
+  baseline from before the first date (or a two-date comparison that is not masked by a later map) would be needed
+  to count these.
+- **The tree-cover map is wider than "forest" as labelled.** 14 of 75 Stable-forest points were labelled Non-forest
+  (scrub, fallow, gardens and tree clusters in village mosaics), which lowers the estimated stable forest by about
+  17,700 ha. This is partly a definition question (WorldCover's Tree cover against the stricter
+  reading in `LABELLING.md`) and should be settled before reporting forest area.
+- **Mapped gain is mostly not gain.** 48 of 74 gain points were labelled Non-forest (fields, grass, scrub with a
+  greener January 2025).
+- Treating the two fallow points noted "loss if 2018 was forest" as loss changes little (loss 4,080 ± 3,018 ha).
+
+### Haze in the south of the 2025 image
+
+`scripts/haze_bands.py` (output in `results/haze_bands.txt`) compares NDVI change over 2018 forest in 4 km bands.
+North of about 25.63° N the median change is +0.031 to +0.042; south of it, +0.009 to 0.000. The 2025 image is
+greener than 2018 almost everywhere except the south, where a haze cast is visible in the views. In the sample, 46
+of 56 mapped-loss points north of 25.65° N were labelled loss but only 8 of 19 south of it; 5 of the southern ones
+were labelled Stable forest with the haze noted. Mapped loss south of 25.627° N is 120.5 ha (15 % of the total);
+part of it is likely false. The labels used the yearly views, so the estimates above already allow for it.
+
 ## Rebuild
 
 From a folder with `dl/`, `inputs/`, `district/` (the boundary file) and `sample/` subfolders, with the TerraX
@@ -108,6 +167,8 @@ python scripts/fetch_rgb.py 20250102 S2B dl/rgb_20250102.npz 0 0
 python scripts/labelling_aids.py                                             # aids/*.png and labelling_aids.pdf
 for d in 20190124 20200114 20210103 20220108 20230103 20240123; do python scripts/fetch_yearly.py $d dl/year_$d.npz; done
 python scripts/yearly_views.py                                               # yearly/*.png: January 2018-2025 per point
+python scripts/accuracy_district.py sample/ai_labels.csv sample/key/kohima_sample_key.csv sample/key/sample_meta.json results/accuracy_ai_labels.json
+python scripts/haze_bands.py out_district/kohima_district_s2_20180104_red_nir_forest_change.tif inputs/kohima_district_s2_20180104_red_nir.tif inputs/kohima_district_s2_20250102_red_nir.tif
 ```
 
 Rerunning the chain gives the identical sample and sheet (checked).
