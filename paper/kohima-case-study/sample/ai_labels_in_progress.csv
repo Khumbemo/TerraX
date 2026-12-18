@@ -200,3 +200,27 @@ order,point_id,reference_class,confidence,clearing_years,regrowth_years,notes
 199,S0013,Stable forest,medium,,,forest; tiny bright spot at cell 2019 only
 200,S0178,Non-forest,low,,,edge of small clearing that persists all years
 201,S0008,Stable forest,high,,,forest all years
+202,S0209,Non-forest,medium,,,edge of fields/settlement all years; more bare from 2022
+203,S0239,Vegetation gain,medium,,2020-2025,cleared patch at cell 2018-2019; regrown to dark vegetation from 2020
+204,S0238,Vegetation gain,medium,,2020-2025,fresh jhum clearing at cell Jan 2018; regrowing to forest-like cover by 2025
+205,S0171,Forest loss,medium,2022,,vegetated 2018; wide road cut through the cell from 2022
+206,S0074,Non-forest,low,,,edge of persistent cleared patch beside forest
+207,S0116,Forest loss,high,2024,,forest to 2023; new road over the cell 2024-25
+208,S0124,Non-forest,low,2023,,mixed urban garden/vegetation 2018 (not forest); built over by 2023-25
+209,S0292,Vegetation gain,low,,2023-2025,edge of road present 2018; road narrows; cell vegetated by 2024-25
+210,S0030,Stable forest,low,,,speckled young/secondary forest; unchanged
+211,S0204,Non-forest,low,,,2018 cloud/shadow; from 2019 grassy fallow mosaic not freshly cleared, so likely non-forest at start
+212,S0198,Non-forest,high,,,Kohima town; 2018 cloudy
+213,S0264,Non-forest,low,,,boundary of forest and green field; grey-green most years
+214,S0078,Forest loss,low,2021,,jhum/settlement mosaic; vegetated at cell 2018; cleared from 2021
+215,S0149,Forest loss,low,2023,,mixed vegetation on village fringe 2018; building at the cell from 2023
+216,S0073,Stable forest,high,,,dense forest all years
+217,S0205,Non-forest,medium,,,dark tree/shadow spot inside built-up town all years
+218,S0231,Vegetation gain,medium,,2021-2025,jhum clearing at cell 2018-2019; regrown to forest-like cover from 2021
+219,S0222,Non-forest,high,,,settled strip along a road all years
+220,S0057,Stable forest,high,,,dense forest all years; 2025 slightly hazy
+221,S0092,Forest loss,medium,2025,,forest 2018; jhum mosaic nearby 2021; track 2024 widening to clearing over the cell 2025
+222,S0176,Non-forest,low,,,jhum/fallow mosaic; grey-purple at cell most years
+223,S0062,Stable forest,high,,,forest all years
+224,S0102,Forest loss,high,2022,,forest to 2021; new road along the cell from 2022
+225,S0131,Non-forest,medium,2024,,small bright structure at the cell from 2018; new road over it 2024-25
