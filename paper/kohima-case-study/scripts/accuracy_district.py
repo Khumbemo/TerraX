@@ -11,17 +11,20 @@ import json
 import sys
 
 import numpy as np
-
 from terrax.processing.accuracy import assess
 
 labels_csv, key_csv, meta_json, out_json = sys.argv[1:5]
-meta = json.load(open(meta_json))
+with open(meta_json) as f:
+    meta = json.load(f)
 classes = [a["label"] for a in meta["allocation"]]
 mapped = np.array([a["mapped"] for a in meta["allocation"]])
-key = {r["point_id"]: r["map_class"] for r in csv.DictReader(open(key_csv))}
+with open(key_csv) as f:
+    key = {r["point_id"]: r["map_class"] for r in csv.DictReader(f)}
 counts = np.zeros((len(classes), len(classes)), dtype=int)
 skipped = []
-for r in csv.DictReader(open(labels_csv)):
+with open(labels_csv) as f:
+    labels = list(csv.DictReader(f))
+for r in labels:
     ref = r["reference_class"]
     if ref not in classes:
         skipped.append(r["point_id"])
@@ -29,7 +32,8 @@ for r in csv.DictReader(open(labels_csv)):
     counts[classes.index(key[r["point_id"]]), classes.index(ref)] += 1
 res = assess(counts, mapped, classes)
 res["leftOut"] = skipped
-json.dump(res, open(out_json, "w"), indent=1)
+with open(out_json, "w") as f:
+    json.dump(res, f, indent=1)
 print("rows = map class, columns = reference class:", classes)
 print(counts)
 print(f"overall accuracy {res['overallAccuracy']:.3f} ± {res['overallCi']:.3f}; left out {skipped}")
