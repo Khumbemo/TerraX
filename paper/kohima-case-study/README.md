@@ -97,6 +97,10 @@ chips has not been validated for this task. Until a person has checked at least 
 below as provisional; any paper must say how the labels were made. Confidence: 102 high, 119 medium, 79 low. Two
 points were "Can't tell" (S0090, S0241: 2018 unusable at the point) and are left out.
 
+`sample/spot_check_50.csv` is a blind sheet of 50 of the points drawn at random (Python `random.sample`, seed
+20251218) for a person to label in Google Earth Pro the same way. Comparing those labels with `sample/ai_labels.csv`
+gives the agreement between the AI and a person; if it is poor, the whole sample should be labelled by a person.
+
 Estimated with TerraX's own estimator (`terrax.processing.accuracy.assess`, Olofsson et al. 2014) by
 `scripts/accuracy_district.py`; full output in `results/accuracy_ai_labels.{txt,json}`. Rows are the map class,
 columns the label:
