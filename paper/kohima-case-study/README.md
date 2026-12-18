@@ -102,7 +102,7 @@ Rerunning the chain gives the identical sample and sheet (checked).
 
 ## Pilot: 20 × 20 km around Kohima, January 2019 to January 2024
 
-A first run on a box centred on Kohima, kept in `pilot_box_2019_2024/` with its scripts (`score.py`, `fetch.py`,
-`inputs.py`, `run_terrax.py`). Forest from NDVI ≥ 0.5; loss 864.77 ha without a minimum patch, 403.01 ha with
+A first run on a box centred on Kohima: results in `pilot_box_2019_2024/`, scripts `score.py`, `fetch.py`,
+`inputs.py` and `run_terrax.py` in `scripts/`. Forest from NDVI ≥ 0.5; loss 864.77 ha without a minimum patch, 403.01 ha with
 0.5 ha, against 412.4 ha of Hansen loss 2019–2023. With the 0.5 ha minimum the totals were close, but only 28 % of
 either product's loss pixels overlapped: matching totals can hide spatial disagreement.
