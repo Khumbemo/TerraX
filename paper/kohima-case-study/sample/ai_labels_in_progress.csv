@@ -1,0 +1,31 @@
+order,point_id,reference_class,confidence,clearing_years,regrowth_years,notes
+1,S0279,Vegetation gain,medium,,2025,bare/cleared patch 2018-2024; cell vegetated in 2025
+2,S0010,Stable forest,medium,,,2018 hazy; forest 2019-2025
+3,S0006,Stable forest,high,,,forest all years; clearing outside frame from 2024
+4,S0122,Forest loss,low,2023-2025,,urban edge; treed in 2018; bright built/bare by 2023-25; 2018 forest status uncertain
+5,S0263,Vegetation gain,medium,,2024-2025,cleared field 2018-2019; vegetation back by 2025 (jhum fallow)
+6,S0028,Stable forest,high,,,forest all years
+7,S0159,Forest loss,medium,2019,2020-2025,vegetated 2018; jhum clearing 2019; regrowing by 2025
+8,S0253,Non-forest,medium,,,field/bare by road all years
+9,S0221,Non-forest,high,,,bare/settled all years
+10,S0220,Non-forest,high,,,terraced fields/bare all years
+11,S0235,Vegetation gain,low,,2021-2025,light fallow patch at cell 2018-2019; closed vegetation from 2021; fine mosaic
+12,S0056,Stable forest,high,,,forest all years beside cleared strip
+13,S0188,Non-forest,medium,,,green fields/grass strip all years
+14,S0289,Non-forest,high,,,riverbed/water all years
+15,S0181,Non-forest,low,2020,2021-2025,scrub/fallow 2018 (not dense forest); cleared 2020; regrowth after; loss if 2018 was forest
+16,S0284,Non-forest,high,,,fields all years
+17,S0097,Forest loss,medium,2022-2023,,forest to 2021; new road cut 2022-23 with the cell on its edge
+18,S0033,Stable forest,high,,,forest all years; 2020 cloudy
+19,S0270,Non-forest,high,,,Kohima town built-up all years
+20,S0268,Non-forest,medium,,,edge of cleared oval loop/road all years
+21,S0001,Stable forest,high,,,forest all years; 2024 bright patch is cloud
+22,S0192,Non-forest,medium,,,road already present 2018
+23,S0063,Stable forest,high,,,dense forest all years
+24,S0242,Stable forest,low,2019,2020,forest; tiny bright opening at the cell in 2019 only (~0.03 ha, possibly artefact), closed by 2020
+25,S0093,Forest loss,medium,2022-2023,,mixed vegetation 2018; cleared from 2022-23 (quarry or construction)
+26,S0081,Forest loss,medium,2024,,forest to 2023; clearing reaches the cell 2024-25 (cell on its edge)
+27,S0172,Non-forest,low,,,grey-green fallow/scrub mosaic all years; no clear change
+28,S0288,Vegetation gain,medium,,2021-2025,jhum field 2018-2019; regrowth to dark vegetation by 2025
+29,S0165,Forest loss,medium,2019,2020-2025,vegetated 2018; jhum clearing at cell 2019; regrown by 2021-25
+30,S0280,Stable forest,low,,,forest/cleared boundary; vegetated most years; faint change 2019
