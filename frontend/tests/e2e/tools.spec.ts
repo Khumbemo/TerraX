@@ -37,6 +37,7 @@ test('forest loss: synthetic sample gives areas and a report', async ({ page }) 
   }
   await expect.poll(readTiles).toMatchObject({ type: 'raster', min: 0 });
   await expect.poll(() => mapState(page, `m => Boolean(m.getLayer('tx-image-outline-line'))`)).toBe(true);
+  await expect(page.locator('#map-cell-size')).toHaveText('Result cells: 30 m');
   await page.click('.map-layers-toggle');
   const legend = page.locator('#map-layers-panel .map-legend');
   await expect(legend).toContainText('Forest loss');

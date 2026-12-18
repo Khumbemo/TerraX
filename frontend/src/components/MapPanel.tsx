@@ -6,6 +6,7 @@ import { request, type ResultImage } from '../lib/api';
 import type { LatLngBounds } from '../lib/geo';
 import { onLocalPmtilesChange } from '../lib/pmtiles-store';
 import { usePrefs } from '../lib/prefs';
+import { cellSize } from '../lib/units';
 import { fmt } from '../lib/stats';
 import type { Boundary } from '../lib/zonal';
 import { DEFAULT_LIVE, DEPTH_CLASSES, FRP_CLASSES, QUAKE_LEVEL_LABELS, QUAKE_WINDOW_LABELS, fireCollection, viewKey, type EarthStatus, type FireView, type LiveLayers, type QuakeFeed, type WeatherGrid } from '../lib/earth';
@@ -126,7 +127,7 @@ function usePolled<T>(url: string | null, every: number): Loaded<T> {
 export default function MapPanel({ target, bounds, geojson, image = null, boundary = null, draw = null, areas = null, pick = null, onPick, onArea, focus = null, children }: Props) {
   const el = useRef<HTMLDivElement>(null);
   const ctl = useRef<MapController | null>(null);
-  const { theme, map: chosenMap } = usePrefs();
+  const { theme, units, map: chosenMap } = usePrefs();
   // Satellite under a result unless the user picked a base map (basemaps.withResultBase).
   const hasResult = Boolean(image?.bounds);
   const mapSettings = useMemo(() => withResultBase(chosenMap, hasResult), [chosenMap, hasResult]);
@@ -293,6 +294,11 @@ export default function MapPanel({ target, bounds, geojson, image = null, bounda
         <button type="button" className="map-layers-toggle" aria-expanded={panelOpen} aria-controls="map-layers-panel" onClick={() => setPanelOpen(o => !o)}>
           Layers
         </button>
+        {image?.tiles?.cellM && (
+          <span id="map-cell-size" className="map-cell-size" title="Each square of the result is one analysed cell, so its edges step by this much. Finer detail needs finer input images.">
+            Result cells: {cellSize(image.tiles.cellM, units)}
+          </span>
+        )}
         {panelOpen && (
           <div id="map-layers-panel" className="map-layers-panel">
             <MapChooser idPrefix="layers-map" compact />

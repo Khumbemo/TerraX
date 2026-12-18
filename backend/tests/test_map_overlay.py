@@ -146,3 +146,26 @@ def test_water_occurrence_map_leaves_never_water_clear(client):
     assert [x["label"].split(" (")[0] for x in img["mapLegend"]] == ["Water at times", "Water almost always"]
     seen = _tile_colors(client, img["tiles"])
     assert seen and legend["Never water"] not in seen
+
+
+def test_tiles_carry_the_result_cell_size(client):
+    res = _run(client, "forest", {"a": "forest_ndvi_2016_synthetic.tif", "b": "forest_ndvi_2024_synthetic.tif"}, {"mode": "ndvi"})
+    assert res["map"]["image"]["tiles"]["cellM"] == [30.0, 30.0]  # the sample's UTM grid has 30 m cells
+
+
+def test_cell_size_in_metres_for_projected_and_geographic_grids():
+    from rasterio.transform import from_origin
+
+    from terrax.processing.maptiles import cell_size_m
+
+    assert cell_size_m(from_origin(603000, 2846000, 30, 30), "EPSG:32646", 240, 200) == (30.0, 30.0)
+    # New York State Plane (US survey feet): 10 ft = 3.048006 m.
+    assert cell_size_m(from_origin(0, 0, 10, 10), "EPSG:2263", 10, 10) == pytest.approx((3.048006, 3.048006), rel=1e-6)
+    # 0.00025° cells centred near 25.65° N, measured on WGS84 with pyproj's Geod (independent of the code's call order).
+    from pyproj import Geod
+
+    g = Geod(ellps="WGS84")
+    lon, lat = 94.0 + 200 * 0.00025, 25.7 - 200 * 0.00025
+    want = (g.inv(lon, lat, lon + 0.00025, lat)[2], g.inv(lon, lat, lon, lat + 0.00025)[2])
+    got = cell_size_m(from_origin(94.0, 25.7, 0.00025, 0.00025), "EPSG:4326", 400, 400)
+    assert got == pytest.approx(want, rel=1e-9) and 25.0 < got[0] < 25.2 and 27.6 < got[1] < 27.8

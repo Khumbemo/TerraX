@@ -712,6 +712,14 @@ select {
   font: 600 12px var(--sans);
   cursor: pointer;
 }
+.map-cell-size {
+  background: rgba(5, 10, 20, 0.78);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 3px 8px;
+  font: 500 11px var(--sans);
+}
 .map-layers-toggle:hover,
 .map-layers-toggle[aria-expanded='true'] {
   border-color: var(--accent);
