@@ -1,0 +1,9 @@
+domain 37,320.1 ha; TerraX loss 403.0 ha
+
+Hansen loss 2019-2023: 412.4 ha (of which in TerraX 2019 forest: 376.5 ha)
+  pixel: overlap 113.8 ha | 28.2 % of TerraX loss is Hansen loss | 27.6 % of Hansen loss is TerraX loss
+  90 m blocks with loss: TerraX 1,902  Hansen 2,337  both 790 | 41.5 % of TerraX blocks, 33.8 % of Hansen blocks
+
+Hansen loss 2019-2024: 489.0 ha (of which in TerraX 2019 forest: 450.0 ha)
+  pixel: overlap 123.5 ha | 30.6 % of TerraX loss is Hansen loss | 25.3 % of Hansen loss is TerraX loss
+  90 m blocks with loss: TerraX 1,902  Hansen 2,741  both 864 | 45.4 % of TerraX blocks, 31.5 % of Hansen blocks
