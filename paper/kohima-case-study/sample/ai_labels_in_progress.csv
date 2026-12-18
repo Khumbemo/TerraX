@@ -179,3 +179,24 @@ order,point_id,reference_class,confidence,clearing_years,regrowth_years,notes
 178,S0036,Stable forest,high,,,forest all years
 179,S0086,Forest loss,high,2025,,forest to 2024; large jhum clearing over the cell 2025
 180,S0125,Forest loss,low,2022,,mixed vegetation near Kohima 2018; road through the cell from 2022
+181,S0170,Non-forest,low,2020,2022-2025,edge of cleared field and scrub; cleared 2020-21; mixed after
+182,S0290,Non-forest,high,,,river channel all years
+183,S0130,Non-forest,high,,,terraced fields 2018; bare/construction spreading from 2022
+184,S0120,Forest loss,low,2023,,mixed vegetation 2018; road nearby from 2021; cell cleared from 2023
+185,S0214,Non-forest,medium,,,edge of cleared fields above forest boundary; field-coloured all years
+186,S0228,Vegetation gain,low,,2024-2025,small bright clearing/structure at cell 2018-2022 (2018 cloud edge); vegetated by 2024-25
+187,S0261,Vegetation gain,low,2019,2020-2025,small fallow patch 2018; cleared 2019; vegetation returning from 2020
+188,S0282,Non-forest,high,,,large field area all years
+189,S0218,Non-forest,medium,,,fields all years; cell on a darker spot (perhaps a lone tree)
+190,S0029,Stable forest,medium,,,forest all years; 2019 hazy
+191,S0144,Non-forest,medium,,,gardens/fields at village edge all years
+192,S0085,Forest loss,high,2024,,forest to 2023 (2020 cloudy); large clearing over the cell 2024-25
+193,S0244,Non-forest,high,,,riverbed/landslide channel all years
+194,S0016,Stable forest,low,,,forest 2018; jhum strips nearby 2019-2022 but no clear clearing at the cell
+195,S0127,Forest loss,medium,2022,,2018 hazy/unusable; forest at cell 2019 (proxy); quarry/landslide spreads onto it from 2022
+196,S0276,Non-forest,medium,,,edge of bare/settled land all years
+197,S0154,Stable forest,high,,,forest with small clearing nearby
+198,S0076,Forest loss,medium,2025,,forest to 2022 (2020 and 2024 cloudy); jhum clearing reaches the cell 2025
+199,S0013,Stable forest,medium,,,forest; tiny bright spot at cell 2019 only
+200,S0178,Non-forest,low,,,edge of small clearing that persists all years
+201,S0008,Stable forest,high,,,forest all years
