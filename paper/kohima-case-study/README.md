@@ -82,6 +82,10 @@ gives wider intervals, which the paper must report.
 - Labelling aids (`labelling_aids.py`, not committed: 24 MB): for each point, 2018 and 2025 views in natural and false
   colour, 610 m across, with one fixed contrast for both dates. No map class and no NDVI change are shown, so labels
   stay blind to the map.
+- Yearly views (`yearly_views.py`, not committed): the clearest January image of each year 2018-2025 per point
+  (2019-01-24, 2020-01-14, 2021-01-03, 2022-01-08, 2023-01-03, 2024-01-23 between the two main dates; 89.6-97.1 %
+  clear; all with the baseline-04.00 offset already removed, checked on the pixels), to see clearing and regrowth
+  between the two dates.
 
 ## Rebuild
 
@@ -102,6 +106,8 @@ python scripts/labelling_sheet.py                                            # b
 python scripts/fetch_rgb.py 20180104 S2A dl/rgb_20180104.npz 2 1          # blue and green, for the aids
 python scripts/fetch_rgb.py 20250102 S2B dl/rgb_20250102.npz 0 0
 python scripts/labelling_aids.py                                             # aids/*.png and labelling_aids.pdf
+for d in 20190124 20200114 20210103 20220108 20230103 20240123; do python scripts/fetch_yearly.py $d dl/year_$d.npz; done
+python scripts/yearly_views.py                                               # yearly/*.png: January 2018-2025 per point
 ```
 
 Rerunning the chain gives the identical sample and sheet (checked).
