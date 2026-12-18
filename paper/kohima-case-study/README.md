@@ -79,6 +79,9 @@ gives wider intervals, which the paper must report.
 - `sample/kohima_sample_points.kml`: the same points as pins for Google Earth Pro.
 - `sample/key/`: the map class of each point and TerraX's own sample files. Not to be opened while labelling.
 - `LABELLING.md`: the rules.
+- Labelling aids (`labelling_aids.py`, not committed: 24 MB): for each point, 2018 and 2025 views in natural and false
+  colour, 610 m across, with one fixed contrast for both dates. No map class and no NDVI change are shown, so labels
+  stay blind to the map.
 
 ## Rebuild
 
@@ -96,6 +99,9 @@ python scripts/hansen.py inputs/kohima_district_s2_20180104_red_nir.tif dl/hanse
 python scripts/agree.py out_district kohima_district_s2_20180104_red_nir_forest_change.tif dl/hansen_district.npz 18-24
 python scripts/sample_district.py                                            # TerraX's stratified sample
 python scripts/labelling_sheet.py                                            # blind sheet, KML and key
+python scripts/fetch_rgb.py 20180104 S2A dl/rgb_20180104.npz 2 1          # blue and green, for the aids
+python scripts/fetch_rgb.py 20250102 S2B dl/rgb_20250102.npz 0 0
+python scripts/labelling_aids.py                                             # aids/*.png and labelling_aids.pdf
 ```
 
 Rerunning the chain gives the identical sample and sheet (checked).
