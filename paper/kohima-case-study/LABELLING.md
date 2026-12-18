@@ -1,34 +1,32 @@
-# Labelling guide: reference sample for the Kohima case study
+# Labelling guide: reference sample for the Kohima district case study
 
 The reference labels decide the map's accuracy and the loss area with confidence intervals (Olofsson et al. 2014).
 They must follow fixed rules, written here, so the paper can state them and others can repeat them.
 
-## The map being checked
+## What you get
 
-TerraX Forest loss, two-date NDVI, on `kohima_s2_20190119_red_nir.tif` (earlier) and `kohima_s2_20240118_red_nir.tif`
-(later): red = band 1, NIR = band 2; forest if NDVI ≥ 0.5; loss if ΔNDVI ≤ −0.2; minimum patch 0.5 ha.
+- `sample/kohima_labelling_sheet.csv`: 300 points in a shuffled order. Open it in Excel, LibreOffice or Google Sheets.
+- `sample/kohima_sample_points.kml`: the same points as pins. In Google Earth Pro: File → Open, choose this file.
 
-## Sample
+The sheet does not show the map's class for any point, on purpose: labels must be made without knowing what the map
+says. Do not open `sample/key/` until all points are labelled.
 
-Stratified random sample drawn by TerraX: 300 points, minimum 75 per class, so 75 in each of the four map classes.
-Each point is one 10 m pixel, outlined in yellow in the labeller. The map's class is hidden while labelling.
+## For each point
 
-## What to look at
-
-Google Earth Pro, historical imagery (clock icon). For each point, paste its coordinates (shown under the labeller
-map) into the search box, then compare:
-
-- **Before:** the image closest to January 2019, from 2018 or 2019.
-- **After:** the image closest to January 2024, from 2023 or 2024.
-
-Judge the outlined pixel and its immediate surroundings, not the wider landscape.
+1. In Google Earth Pro, paste the `paste_into_google_earth` value (for example `25.647587, 94.122403`) into the
+   search box, or double-click the point's pin.
+2. Zoom in until the area around the point is about 50–100 m across. The point stands for one 10 m square.
+3. Open historical imagery (the clock icon) and look at:
+   - **Before:** the image closest to January 2018, from 2017 or 2018.
+   - **After:** the image closest to January 2025, from 2024 or 2025.
+4. Fill in `before_image_date` and `after_image_date` with the dates Google Earth shows, then `reference_class`.
+5. If you know the place on the ground, write `yes` in `known_on_ground` and what you know in `notes`.
 
 ## Classes
 
-Forest here means trees, mostly closed canopy, over an area larger than a house plot. This follows the spirit of the
-FAO definition (trees ≥ 5 m, ≥ 10 % canopy, ≥ 0.5 ha) as far as imagery allows.
+Write exactly one of these in `reference_class`:
 
-| Label | Before (≈ 2019) | After (≈ 2024) |
+| reference_class | Before (≈ 2018) | After (≈ 2025) |
 | --- | --- | --- |
 | Stable forest | Forest | Forest |
 | Forest loss | Forest | Cleared, burnt, cut, built on, or jhum field (trees removed) |
@@ -36,18 +34,18 @@ FAO definition (trees ≥ 5 m, ≥ 10 % canopy, ≥ 0.5 ha) as far as imagery al
 | Vegetation gain | Not forest | Clearly more vegetation (regrowth, plantation, fallow closing in) |
 | Can't tell | No usable image for either date, or cloud over the point | |
 
+Forest here means trees, mostly closed canopy, over an area larger than a house plot. This follows the spirit of the
+FAO definition (trees ≥ 5 m, ≥ 10 % canopy, ≥ 0.5 ha) as far as imagery allows.
+
 Rules:
 
-- Label what the imagery shows, not what the map or the next point suggests.
-- A pixel on an edge goes to the class covering most of it.
-- Jhum (shifting cultivation): forest cut and burnt for cultivation counts as **forest loss**, even if it regrows later.
-- Use "can't tell" sparingly; it is left out of the estimate and reduces its precision.
-- Write down which points you also know on the ground (point id and what you know).
+- Label what the imagery shows, not what you expect or what nearby points showed.
+- A point on an edge goes to the class covering most of its 10 m square.
+- Jhum (shifting cultivation): forest cut and burnt between the two dates counts as **Forest loss**, even if it has
+  partly regrown by 2025. If you can see from the in-between images that it was cleared and regrew, say so in `notes`.
+- Use "Can't tell" sparingly; those points are left out and reduce the estimate's precision.
 
-## Keep the results
+## When you are done
 
-Labels are kept only in your browser until you press **Compute accuracy from these labels**. Afterwards, download and send back:
-
-1. The sample file (the download after **Create validation sample**).
-2. The accuracy and area results (the table, and any download offered with it).
-3. Your list of points known on the ground, if any.
+Send back the filled `kohima_labelling_sheet.csv`. I then join it with the key and compute the accuracy and the
+loss area with 95 % confidence intervals using TerraX's own accuracy code.

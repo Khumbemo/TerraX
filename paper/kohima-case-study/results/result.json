@@ -1,0 +1,651 @@
+{
+  "tool": "forest",
+  "name": "kohima_district_s2_20180104_red_nir.tif vs kohima_district_s2_20250102_red_nir.tif",
+  "markdown": "## Dataset\n\n- Earlier image: kohima_district_s2_20180104_red_nir.tif\n- Later image: kohima_district_s2_20250102_red_nir.tif\n\n## Results\n\n| Measure | Value |\n|---|---|\n| Forest at start (class 10 in the class map) | 80,958.8 ha (809.6 km²) |\n| Forest loss (ΔNDVI ≤ -0.2) | 815.57 ha (8.156 km²) |\n| Loss as share of starting forest | 1.01 % |\n| Vegetation gain on non-forest | 357.78 ha (3.578 km²) |\n| Mean ΔNDVI (all valid pixels) | 0.02443 |\n| Valid pixels compared | 8,901,886 |\n| Area compared | 102,409.8 ha (1,024.1 km²) |\n| With data on both dates | 87.0 %: 89,063.6 ha (890.6 km²) |\n| With data on the earlier / later image | 87.9 % / 95.3 % |\n\nLoss patches (8-connected): 527; largest 28.7 ha. Minimum mapping unit 0.5 ha removed 17,046 patches (926.16 ha (9.262 km²)).\n\n## Method and limits\n\n- Only 87.0 % inside the boundary had data on both dates (earlier image 87.9 %, later image 95.3 %); forest, loss and gain are measured only there. The rest has no data on one or both images: clouds or cloud shadow masked out, or pixels outside the exported region (for example around a clipped polygon). Use dates with fewer clouds, a longer period for the composite, or a boundary that matches the exported area.\n- Limited to the analysis boundary “Kohima district” (102409.67 ha; 10,235,837 grid cells inside).\n- kohima_district_s2_20180104_red_nir.tif: NDVI from band 2 (NIR) and band 1 (red).\n- kohima_district_s2_20250102_red_nir.tif: NDVI from band 2 (NIR) and band 1 (red).\n- Forest at the start: class value 10 of kohima_worldcover_2020_v100.tif (the most common class within each image pixel). A class map is only as good as its own accuracy; its date may differ from the earlier image's.\n- 1,622 forest patches smaller than 0.5 ha (the FAO minimum area) were not counted as forest.\n- Loss is a drop in NDVI of 0.2 or more (ΔNDVI ≤ -0.2) on that forest; gain is a rise of at least 0.2 on non-forest. Seasonal leaf fall, clouds, haze or different sensors can look like loss, so compare images from the same season.\n- Cell areas are WGS84 ellipsoid areas from the UTM grid (EPSG:32646), +0.050 % against grid areas here (the grid's scale varies across a zone); they vary by 2.2e-06 % across the raster. Distances use the grid spacing (within 0.1 %).\n- Minimum mapping unit 0.5 ha: 17,046 loss patches smaller than this (8-connected pixels) were reclassified as stable forest (FAO’s forest definition uses 0.5 ha).",
+  "map": {
+    "bounds": [
+      [
+        25.516314395368312,
+        93.89317599348075
+      ],
+      [
+        25.917551184352124,
+        94.28480704005607
+      ]
+    ],
+    "image": {
+      "url": "change.png",
+      "bounds": [
+        [
+          25.516314395368312,
+          93.89317599348075
+        ],
+        [
+          25.917551184352124,
+          94.28480704005607
+        ]
+      ],
+      "label": "Forest change",
+      "legend": [
+        {
+          "color": "rgb(46,125,72)",
+          "label": "Stable forest"
+        },
+        {
+          "color": "rgb(229,72,77)",
+          "label": "Forest loss"
+        },
+        {
+          "color": "rgb(58,72,88)",
+          "label": "Non-forest"
+        },
+        {
+          "color": "rgb(126,211,132)",
+          "label": "Vegetation gain"
+        }
+      ],
+      "width": 1947,
+      "height": 2206,
+      "outline": "kohima_district_s2_20180104_red_nir_loss_patches.geojson"
+    }
+  },
+  "result": {
+    "mode": "ndvi",
+    "coverage": {
+      "area": {
+        "pixels": 10235837,
+        "ha": 102409.76736001417
+      },
+      "before": {
+        "pixels": 8992471,
+        "ha": 89969.86405533171
+      },
+      "after": {
+        "pixels": 9759214,
+        "ha": 97641.1441002625
+      },
+      "both": {
+        "pixels": 8901886,
+        "ha": 89063.55920235698
+      },
+      "share": {
+        "before": 0.8785281555382329,
+        "after": 0.9534358548304355,
+        "both": 0.8696783663123983
+      },
+      "warning": "Only 87.0 % inside the boundary had data on both dates (earlier image 87.9 %, later image 95.3 %); forest, loss and gain are measured only there. The rest has no data on one or both images: clouds or cloud shadow masked out, or pixels outside the exported region (for example around a clipped polygon). Use dates with fewer clouds, a longer period for the composite, or a boundary that matches the exported area."
+    },
+    "sensitivity": null,
+    "histogram": {
+      "what": "ΔNDVI on forest at the start",
+      "edges": [
+        -1.0,
+        -0.95,
+        -0.9,
+        -0.85,
+        -0.8,
+        -0.75,
+        -0.7,
+        -0.65,
+        -0.6,
+        -0.55,
+        -0.5,
+        -0.45,
+        -0.4,
+        -0.35,
+        -0.3,
+        -0.25,
+        -0.2,
+        -0.15,
+        -0.1,
+        -0.05,
+        0.0,
+        0.05,
+        0.1,
+        0.15,
+        0.2,
+        0.25,
+        0.3,
+        0.35,
+        0.4,
+        0.45,
+        0.5,
+        0.55,
+        0.6,
+        0.65,
+        0.7,
+        0.75,
+        0.8,
+        0.85,
+        0.9,
+        0.95,
+        1.0
+      ],
+      "counts": [
+        3,
+        1,
+        0,
+        6,
+        117,
+        914,
+        2919,
+        4532,
+        5535,
+        7001,
+        9576,
+        13060,
+        17487,
+        23926,
+        34355,
+        54654,
+        92726,
+        177342,
+        435690,
+        1366710,
+        3096975,
+        1812956,
+        500170,
+        171645,
+        86048,
+        53689,
+        36333,
+        24920,
+        16853,
+        11731,
+        8516,
+        6597,
+        5213,
+        4352,
+        4056,
+        3324,
+        1661,
+        179,
+        23,
+        26
+      ]
+    },
+    "forestThreshold": null,
+    "forestRule": "class 10 in the class map",
+    "lossThreshold": -0.2,
+    "forestBefore": {
+      "ha": 80958.84161802342,
+      "pixels": 8091821
+    },
+    "loss": {
+      "ha": 815.5693174519281,
+      "pixels": 81516
+    },
+    "gain": {
+      "ha": 357.779562119255,
+      "pixels": 35760
+    },
+    "validPixels": 8901886,
+    "meanDelta": 0.0244336257843347,
+    "width": 3893,
+    "height": 4412,
+    "patches": {
+      "count": 527,
+      "largest": {
+        "ha": 28.7044062511775,
+        "pixels": 0
+      },
+      "mmuHa": 0.5,
+      "removedPatches": 17046,
+      "removedArea": {
+        "ha": 926.164822849061,
+        "pixels": 92570
+      }
+    },
+    "notes": [
+      "Only 87.0 % inside the boundary had data on both dates (earlier image 87.9 %, later image 95.3 %); forest, loss and gain are measured only there. The rest has no data on one or both images: clouds or cloud shadow masked out, or pixels outside the exported region (for example around a clipped polygon). Use dates with fewer clouds, a longer period for the composite, or a boundary that matches the exported area.",
+      "Limited to the analysis boundary “Kohima district” (102409.67 ha; 10,235,837 grid cells inside).",
+      "kohima_district_s2_20180104_red_nir.tif: NDVI from band 2 (NIR) and band 1 (red).",
+      "kohima_district_s2_20250102_red_nir.tif: NDVI from band 2 (NIR) and band 1 (red).",
+      "Forest at the start: class value 10 of kohima_worldcover_2020_v100.tif (the most common class within each image pixel). A class map is only as good as its own accuracy; its date may differ from the earlier image's.",
+      "1,622 forest patches smaller than 0.5 ha (the FAO minimum area) were not counted as forest.",
+      "Loss is a drop in NDVI of 0.2 or more (ΔNDVI ≤ -0.2) on that forest; gain is a rise of at least 0.2 on non-forest. Seasonal leaf fall, clouds, haze or different sensors can look like loss, so compare images from the same season.",
+      "Cell areas are WGS84 ellipsoid areas from the UTM grid (EPSG:32646), +0.050 % against grid areas here (the grid's scale varies across a zone); they vary by 2.2e-06 % across the raster. Distances use the grid spacing (within 0.1 %).",
+      "Minimum mapping unit 0.5 ha: 17,046 loss patches smaller than this (8-connected pixels) were reclassified as stable forest (FAO’s forest definition uses 0.5 ha)."
+    ],
+    "patchTable": [
+      {
+        "patch": 97,
+        "lat": 25.777762,
+        "lon": 93.994884,
+        "ha": 28.7044062511775,
+        "meanDelta": -0.4617
+      },
+      {
+        "patch": 133,
+        "lat": 25.75397,
+        "lon": 94.121017,
+        "ha": 21.04055987124254,
+        "meanDelta": -0.495
+      },
+      {
+        "patch": 165,
+        "lat": 25.729863,
+        "lon": 94.125897,
+        "ha": 19.219645962685394,
+        "meanDelta": -0.4969
+      },
+      {
+        "patch": 390,
+        "lat": 25.646476,
+        "lon": 94.130879,
+        "ha": 18.499284343242078,
+        "meanDelta": -0.4728
+      },
+      {
+        "patch": 85,
+        "lat": 25.788263,
+        "lon": 94.178784,
+        "ha": 17.408737159059996,
+        "meanDelta": -0.3482
+      },
+      {
+        "patch": 262,
+        "lat": 25.698428,
+        "lon": 94.131788,
+        "ha": 10.585312542286829,
+        "meanDelta": -0.4403
+      },
+      {
+        "patch": 152,
+        "lat": 25.747612,
+        "lon": 94.100638,
+        "ha": 10.225131802557183,
+        "meanDelta": -0.4255
+      },
+      {
+        "patch": 226,
+        "lat": 25.711484,
+        "lon": 94.126499,
+        "ha": 10.095066505418474,
+        "meanDelta": -0.4841
+      },
+      {
+        "patch": 217,
+        "lat": 25.716952,
+        "lon": 94.118259,
+        "ha": 9.244639696473838,
+        "meanDelta": -0.3896
+      },
+      {
+        "patch": 296,
+        "lat": 25.688951,
+        "lon": 94.063017,
+        "ha": 8.914473979247305,
+        "meanDelta": -0.4041
+      },
+      {
+        "patch": 99,
+        "lat": 25.778218,
+        "lon": 94.014766,
+        "ha": 8.744388659601434,
+        "meanDelta": -0.4774
+      },
+      {
+        "patch": 164,
+        "lat": 25.745615,
+        "lon": 94.015569,
+        "ha": 7.203615358872671,
+        "meanDelta": -0.4477
+      },
+      {
+        "patch": 148,
+        "lat": 25.756829,
+        "lon": 94.020843,
+        "ha": 7.133580213917898,
+        "meanDelta": -0.3829
+      },
+      {
+        "patch": 398,
+        "lat": 25.645502,
+        "lon": 94.177725,
+        "ha": 6.933479745520385,
+        "meanDelta": -0.3241
+      },
+      {
+        "patch": 174,
+        "lat": 25.732609,
+        "lon": 94.103658,
+        "ha": 6.893459692950836,
+        "meanDelta": -0.4751
+      },
+      {
+        "patch": 14,
+        "lat": 25.876222,
+        "lon": 94.022611,
+        "ha": 6.463243826530854,
+        "meanDelta": -0.2429
+      },
+      {
+        "patch": 245,
+        "lat": 25.709267,
+        "lon": 94.079662,
+        "ha": 6.163093128301989,
+        "meanDelta": -0.5296
+      },
+      {
+        "patch": 113,
+        "lat": 25.772448,
+        "lon": 94.135821,
+        "ha": 6.1530881283496655,
+        "meanDelta": -0.4982
+      },
+      {
+        "patch": 255,
+        "lat": 25.705746,
+        "lon": 94.077541,
+        "ha": 6.133078063168775,
+        "meanDelta": -0.4269
+      },
+      {
+        "patch": 383,
+        "lat": 25.651848,
+        "lon": 94.15416,
+        "ha": 5.983002726144169,
+        "meanDelta": -0.3705
+      },
+      {
+        "patch": 517,
+        "lat": 25.54501,
+        "lon": 94.126197,
+        "ha": 5.862942436677568,
+        "meanDelta": -0.3012
+      },
+      {
+        "patch": 432,
+        "lat": 25.618161,
+        "lon": 94.207717,
+        "ha": 5.492756673421944,
+        "meanDelta": -0.3634
+      },
+      {
+        "patch": 82,
+        "lat": 25.790826,
+        "lon": 94.215849,
+        "ha": 5.062540806797829,
+        "meanDelta": -0.4212
+      },
+      {
+        "patch": 171,
+        "lat": 25.738866,
+        "lon": 94.026908,
+        "ha": 4.832425301506045,
+        "meanDelta": -0.4487
+      },
+      {
+        "patch": 207,
+        "lat": 25.721519,
+        "lon": 94.098828,
+        "ha": 4.832425297032735,
+        "meanDelta": -0.4498
+      },
+      {
+        "patch": 3,
+        "lat": 25.907993,
+        "lon": 94.039899,
+        "ha": 4.742380153429779,
+        "meanDelta": -0.391
+      },
+      {
+        "patch": 409,
+        "lat": 25.639878,
+        "lon": 94.125248,
+        "ha": 4.472244509688711,
+        "meanDelta": -0.4135
+      },
+      {
+        "patch": 158,
+        "lat": 25.751338,
+        "lon": 94.017995,
+        "ha": 4.3721943233716285,
+        "meanDelta": -0.4195
+      },
+      {
+        "patch": 147,
+        "lat": 25.756656,
+        "lon": 93.995341,
+        "ha": 4.2121139831666445,
+        "meanDelta": -0.4386
+      },
+      {
+        "patch": 443,
+        "lat": 25.610317,
+        "lon": 94.171842,
+        "ha": 4.18209888611589,
+        "meanDelta": -0.3945
+      },
+      {
+        "patch": 319,
+        "lat": 25.683959,
+        "lon": 93.916402,
+        "ha": 4.152083838573973,
+        "meanDelta": -0.4957
+      },
+      {
+        "patch": 452,
+        "lat": 25.607685,
+        "lon": 94.112481,
+        "ha": 4.042028587806677,
+        "meanDelta": -0.3627
+      },
+      {
+        "patch": 294,
+        "lat": 25.689989,
+        "lon": 94.076954,
+        "ha": 3.9419783928735144,
+        "meanDelta": -0.4224
+      },
+      {
+        "patch": 288,
+        "lat": 25.692937,
+        "lon": 94.068725,
+        "ha": 3.871943244351402,
+        "meanDelta": -0.4976
+      },
+      {
+        "patch": 5,
+        "lat": 25.897629,
+        "lon": 94.018477,
+        "ha": 3.801908137687377,
+        "meanDelta": -0.2749
+      },
+      {
+        "patch": 92,
+        "lat": 25.783382,
+        "lon": 94.179779,
+        "ha": 3.781898071478231,
+        "meanDelta": -0.352
+      },
+      {
+        "patch": 420,
+        "lat": 25.633987,
+        "lon": 94.120819,
+        "ha": 3.7118628916767555,
+        "meanDelta": -0.3961
+      },
+      {
+        "patch": 516,
+        "lat": 25.546595,
+        "lon": 94.127895,
+        "ha": 3.701857852829741,
+        "meanDelta": -0.2776
+      },
+      {
+        "patch": 90,
+        "lat": 25.78651,
+        "lon": 94.159634,
+        "ha": 3.531772538222285,
+        "meanDelta": -0.3892
+      },
+      {
+        "patch": 22,
+        "lat": 25.850176,
+        "lon": 94.162141,
+        "ha": 3.381697229691228,
+        "meanDelta": -0.3411
+      },
+      {
+        "patch": 315,
+        "lat": 25.684134,
+        "lon": 94.12666,
+        "ha": 3.3516821350408215,
+        "meanDelta": -0.3617
+      },
+      {
+        "patch": 364,
+        "lat": 25.662555,
+        "lon": 94.12271,
+        "ha": 3.351682131120759,
+        "meanDelta": -0.3342
+      },
+      {
+        "patch": 237,
+        "lat": 25.712832,
+        "lon": 94.096264,
+        "ha": 3.2916520123580333,
+        "meanDelta": -0.3797
+      },
+      {
+        "patch": 238,
+        "lat": 25.711894,
+        "lon": 94.080929,
+        "ha": 3.271641969557257,
+        "meanDelta": -0.4619
+      },
+      {
+        "patch": 521,
+        "lat": 25.543109,
+        "lon": 94.131815,
+        "ha": 3.1715917273709198,
+        "meanDelta": -0.2503
+      },
+      {
+        "patch": 122,
+        "lat": 25.765341,
+        "lon": 94.014957,
+        "ha": 3.1515817229275935,
+        "meanDelta": -0.3459
+      },
+      {
+        "patch": 51,
+        "lat": 25.816546,
+        "lon": 94.211414,
+        "ha": 3.071541561016782,
+        "meanDelta": -0.321
+      },
+      {
+        "patch": 117,
+        "lat": 25.768219,
+        "lon": 94.136093,
+        "ha": 3.0715415528079246,
+        "meanDelta": -0.3801
+      },
+      {
+        "patch": 298,
+        "lat": 25.688565,
+        "lon": 94.132382,
+        "ha": 3.041526475548337,
+        "meanDelta": -0.4027
+      },
+      {
+        "patch": 318,
+        "lat": 25.684032,
+        "lon": 94.011572,
+        "ha": 2.9814963468464937,
+        "meanDelta": -0.4879
+      }
+    ]
+  },
+  "legend": [
+    {
+      "id": 1,
+      "label": "Stable forest",
+      "color": [
+        46,
+        125,
+        72
+      ]
+    },
+    {
+      "id": 2,
+      "label": "Forest loss",
+      "color": [
+        229,
+        72,
+        77
+      ]
+    },
+    {
+      "id": 3,
+      "label": "Non-forest",
+      "color": [
+        58,
+        72,
+        88
+      ]
+    },
+    {
+      "id": 4,
+      "label": "Vegetation gain",
+      "color": [
+        126,
+        211,
+        132
+      ]
+    }
+  ],
+  "labels": [
+    "Stable forest",
+    "Forest loss",
+    "Non-forest",
+    "Vegetation gain"
+  ],
+  "file": "062054b753394f27b9effbe3decb129f",
+  "filename": "kohima_district_s2_20180104_red_nir.tif",
+  "downloads": [
+    {
+      "label": "Export loss polygons (GeoJSON)",
+      "filename": "kohima_district_s2_20180104_red_nir_loss_patches.geojson",
+      "url": "kohima_district_s2_20180104_red_nir_loss_patches.geojson",
+      "mediaType": "application/geo+json",
+      "features": 527,
+      "truncated": 0
+    },
+    {
+      "label": "Export change classes (GeoTIFF)",
+      "filename": "kohima_district_s2_20180104_red_nir_forest_change.tif",
+      "url": "kohima_district_s2_20180104_red_nir_forest_change.tif",
+      "mediaType": "image/tiff",
+      "classes": [
+        {
+          "id": 1,
+          "label": "Stable forest"
+        },
+        {
+          "id": 2,
+          "label": "Forest loss"
+        },
+        {
+          "id": 3,
+          "label": "Non-forest"
+        },
+        {
+          "id": 4,
+          "label": "Vegetation gain"
+        }
+      ]
+    },
+    {
+      "label": "Export loss patches (CSV)",
+      "filename": "kohima_district_s2_20180104_red_nir_loss_patches.csv",
+      "url": "kohima_district_s2_20180104_red_nir_loss_patches.csv",
+      "mediaType": "text/csv",
+      "rows": 527
+    }
+  ],
+  "emissions": null
+}
