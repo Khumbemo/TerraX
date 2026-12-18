@@ -1,7 +1,7 @@
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { FeatureCollection } from 'geojson';
-import { mapDef, resolveBase } from '../lib/basemaps';
+import { mapDef, resolveBase, withResultBase } from '../lib/basemaps';
 import { request, type ResultImage } from '../lib/api';
 import type { LatLngBounds } from '../lib/geo';
 import { onLocalPmtilesChange } from '../lib/pmtiles-store';
@@ -127,7 +127,10 @@ function usePolled<T>(url: string | null, every: number): Loaded<T> {
 export default function MapPanel({ target, bounds, geojson, image = null, boundary = null, draw = null, areas = null, pick = null, onPick, onArea, focus = null, children }: Props) {
   const el = useRef<HTMLDivElement>(null);
   const ctl = useRef<MapController | null>(null);
-  const { theme, units, map: mapSettings } = usePrefs();
+  const { theme, units, map: chosenMap } = usePrefs();
+  // Satellite under a result unless the user picked a base map (basemaps.withResultBase).
+  const hasResult = Boolean(image?.bounds);
+  const mapSettings = useMemo(() => withResultBase(chosenMap, hasResult), [chosenMap, hasResult]);
   const [status, setStatus] = useState<Record<string, LayerStatus>>({});
   const [panelOpen, setPanelOpen] = useState(false);
   const [vis, setVis] = useState<LayerVis>({ tiles: true, outlines: true, image: true, features: true, boundary: true, areas: true, opacity: 0.75 });

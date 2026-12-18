@@ -36,6 +36,9 @@ INDEX_DEFAULT = 0.0
 SAR_RANGE = (-24.0, -12.0)
 SAR_DEFAULT = -18.0
 
+#: The dry-land class (Land, Dry both dates, Never water: id 1 in every water legend), left clear on the web map so the
+#: base map shows through; the picture, report and exports keep it.
+MAP_CLEAR = (1,)
 ONE_DATE = [{"id": 1, "label": "Land", "color": [120, 110, 90]}, {"id": 2, "label": "Water", "color": [40, 110, 230]}]
 TWO_DATES = [
     {"id": 1, "label": "Dry both dates", "color": [120, 110, 90]},

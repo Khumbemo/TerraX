@@ -379,7 +379,7 @@ def run(ctx: ToolContext, inputs: dict, params: dict) -> dict:
 
     ctx.progress(0.85, "Writing the map")
     label = "Water change" if two else "Surface water"
-    image = class_overlay(ctx, "water.png", cls, legend, a, label)
+    image = class_overlay(ctx, "water.png", cls, legend, a, label, hide=wp.MAP_CLEAR)
     target = 3 if two else 2  # new water, or water
     if two and geo:
         labels, n = label_patches(cls == target)
@@ -544,7 +544,7 @@ def _series(ctx: ToolContext, inputs: dict, params: dict, mode: str) -> dict:
         downloads += inv_dl
         notes += inv_notes
     ctx.progress(0.9, "Writing the maps")
-    image = class_overlay(ctx, "water_occurrence.png", cls, legend, a, "Water occurrence")
+    image = class_overlay(ctx, "water_occurrence.png", cls, legend, a, "Water occurrence", hide=wp.MAP_CLEAR)
     tif = class_geotiff(ctx, f"{stem}_occurrence_classes.tif", "occurrence classes", cls, legend, a)
     if tif:
         downloads.append(tif)

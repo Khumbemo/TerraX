@@ -8,6 +8,13 @@ async function clickMapCentre(page: import('@playwright/test').Page) {
   await page.mouse.click(box.x + box.width / 2, box.y + box.height * 0.6);
 }
 
+/** Clicks exactly on the app's default target, Kohima (App.tsx: 25.674° N, 94.108° E), wherever the map was left. */
+async function clickKohima(page: import('@playwright/test').Page) {
+  const p = await mapState<{ x: number; y: number }>(page, 'm => { m.jumpTo({ center: [94.108, 25.674] }); const q = m.project([94.108, 25.674]); return { x: q.x, y: q.y }; }');
+  const box = (await page.locator('.map-canvas').boundingBox())!;
+  await page.mouse.click(box.x + p.x, box.y + p.y);
+}
+
 test('place card: what is here, and tools opened at the clicked point', async ({ page }) => {
   const errors = await start(page);
   // The map opens on the default target, Kohima.
@@ -38,9 +45,10 @@ test('place card: what is here, and tools opened at the clicked point', async ({
   await expect(page.getByText('click the map to add points (1 so far)')).toBeVisible();
   await page.locator('.tool-workspace button', { hasText: 'Cancel' }).click();
 
-  // Set as telemetry target, once the card has named the place (the name is looked up after the card opens).
+  // Set as telemetry target, once the card has named the place (the name is looked up after the card opens). The card
+  // names a point after a town within 15 km, so click on Kohima itself: the map centre depends on where it was left.
   await backToTools(page);
-  await clickMapCentre(page);
+  await clickKohima(page);
   await expect(card.locator('#place-nearest')).toContainText('Kohima');
   await page.click('#place-target');
   await expect(page.locator('.toast')).toContainText('Telemetry target set to');

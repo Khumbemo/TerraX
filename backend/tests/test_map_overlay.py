@@ -2,6 +2,7 @@
 
 import io
 import math
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -9,6 +10,7 @@ from PIL import Image
 
 from terrax.processing.forest import CHANGE_CLASSES
 
+SAMPLES = Path(__file__).resolve().parent.parent / "data" / "samples"
 COLOR = {c["label"]: tuple(c["color"]) for c in CHANGE_CLASSES}
 
 
@@ -81,6 +83,69 @@ def test_forest_map_paints_only_change_and_outlines_the_loss_patches(client):
     fc = client.get(img["outline"]).json()
     assert fc["type"] == "FeatureCollection"
     assert len(fc["features"]) == res["result"]["patches"]["count"] == 5
+
+
+def _tile_colors(client, t) -> set:
+    w, s, e, n = t["bounds"]
+    z = t["maxzoom"]
+    (x0, y0), (x1, y1) = _lonlat_to_tile(w, n, z), _lonlat_to_tile(e, s, z)
+    seen = set()
+    for x in range(x0, x1 + 1):
+        for y in range(y0, y1 + 1):
+            if client.get(t["url"].format(z=z, x=x, y=y)).status_code == 204:
+                continue
+            px = _pixels(client, t["url"].format(z=z, x=x, y=y))
+            seen |= {tuple(int(v) for v in p[:3]) for p in px[px[:, 3] > 0]}
+    return seen
+
+
+LAKES = "lakes_6band_synthetic.tif"
+BANDS = {"green": 1, "red": 2, "nir": 3, "swir1": 4, "rededge": 5}
+RESERVOIR = [f"reservoir_mndwi_{d}_synthetic.tif" for d in ("2023-01-15", "2023-03-12", "2023-05-14", "2023-07-16", "2023-09-10", "2023-11-12")]
+
+
+def _later_lakes(tmp_path) -> bytes:
+    """The lakes sample with its western half made dry (NIR up, green and SWIR down): a later date with water gone."""
+    import rasterio
+
+    with rasterio.open(SAMPLES / LAKES) as src:
+        prof, bands = src.profile, src.read()
+    half = bands.shape[2] // 2
+    bands[BANDS["green"], :, :half] = 0.05
+    bands[BANDS["nir"], :, :half] = 0.35
+    bands[BANDS["swir1"], :, :half] = 0.2
+    out = tmp_path / "lakes_later.tif"
+    with rasterio.open(out, "w", **prof) as dst:
+        dst.write(bands)
+    return out.read_bytes()
+
+
+@pytest.mark.parametrize("two", [False, True])
+def test_water_maps_leave_dry_land_clear(client, tmp_path, two):
+    ids = {"a": client.post("/api/samples", json={"name": LAKES}).json()["id"]}
+    if two:
+        ids["b"] = client.post("/api/files", files={"file": ("lakes_later.tif", _later_lakes(tmp_path), "image/tiff")}).json()["id"]
+    job = client.post("/api/jobs", json={"tool": "water", "inputs": ids, "params": {"bands": BANDS}}).json()
+    assert job["state"] == "done", job.get("message")
+    img = job["result"]["map"]["image"]
+    dry = "Dry both dates" if two else "Land"
+    legend = {x["label"]: tuple(int(v) for v in x["color"][4:-1].split(",")) for x in img["legend"]}
+    assert dry in legend and dry not in [x["label"] for x in img["mapLegend"]]
+    seen = _tile_colors(client, img["tiles"])
+    assert seen and legend[dry] not in seen
+    pic = _pixels(client, img["url"])
+    assert legend[dry] in {tuple(int(v) for v in p[:3]) for p in pic[pic[:, 3] > 0]}  # the picture keeps it
+
+
+def test_water_occurrence_map_leaves_never_water_clear(client):
+    ids = [client.post("/api/samples", json={"name": n}).json()["id"] for n in RESERVOIR]
+    job = client.post("/api/jobs", json={"tool": "water", "inputs": {"images": ids}, "params": {}}).json()
+    assert job["state"] == "done", job.get("message")
+    img = job["result"]["map"]["image"]
+    legend = {x["label"]: tuple(int(v) for v in x["color"][4:-1].split(",")) for x in img["legend"]}
+    assert [x["label"].split(" (")[0] for x in img["mapLegend"]] == ["Water at times", "Water almost always"]
+    seen = _tile_colors(client, img["tiles"])
+    assert seen and legend["Never water"] not in seen
 
 
 def test_tiles_carry_the_result_cell_size(client):

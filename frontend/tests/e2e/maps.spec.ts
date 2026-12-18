@@ -1,6 +1,6 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
 import { rasterPmtiles } from '../fixtures/pmtiles-builder';
-import { mapState, start } from './helpers';
+import { mapState, openTool, start } from './helpers';
 
 // 1×1 PNG: tile servers are simulated, since tests must not depend on the internet.
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
@@ -155,5 +155,29 @@ test('a map whose graphics context the browser takes and never returns is made a
   await expect(page.locator('#map-reload')).toBeVisible({ timeout: 15_000 });
   await page.click('#map-reload');
   await expect.poll(fresh, { timeout: 15_000 }).toBe(true);
+  expect(errors).toEqual([]);
+});
+
+test('a result opens on Sentinel-2 satellite when the base map is automatic; a chosen base map is kept', async ({ page }) => {
+  const requested = await mockTiles(page);
+  const errors = await start(page);
+  const eox = () => requested.filter(u => u.includes('s2cloudless-2016_3857')).length;
+  await openTool(page, 'Forest loss');
+  expect(eox()).toBe(0); // the automatic street map until a result is shown
+  await page.click('button:has-text("Try synthetic sample")');
+  await expect(page.locator('.report-card')).toContainText('Method and limits');
+  await expect.poll(eox, { timeout: 15_000 }).toBeGreaterThan(0);
+  await expect(page.locator('.maplibregl-ctrl-attrib')).toContainText('EOX');
+
+  // A base map the user picked stays under the result.
+  await page.click('.map-layers-toggle');
+  await page.selectOption('#layers-map-base', 'osm');
+  await page.click('.map-layers-toggle');
+  const before = eox();
+  await expect.poll(() => requested.some(u => u.includes('tile.openstreetmap.org')), { timeout: 15_000 }).toBe(true);
+  await page.click('button:has-text("Try synthetic sample")');
+  await expect(page.locator('.report-card')).toContainText('Method and limits');
+  await page.waitForTimeout(1000);
+  expect(eox()).toBe(before);
   expect(errors).toEqual([]);
 });
