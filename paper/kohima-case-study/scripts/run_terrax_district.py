@@ -11,11 +11,10 @@ Usage: python run_terrax_district.py [worldcover|hansen|hansen-yearly]
 import json
 import sys
 
+from baselines import BASELINES, WITH_YEARLY, YEARLY
 from pyproj import Geod
 from shapely.geometry import shape
 from terrax.local import run
-
-from baselines import BASELINES, WITH_YEARLY, YEARLY
 
 choice = sys.argv[1] if len(sys.argv) > 1 else "worldcover"
 forest_map, forest_spec, out_dir = BASELINES[choice]

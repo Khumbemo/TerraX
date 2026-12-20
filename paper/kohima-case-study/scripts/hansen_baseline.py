@@ -9,7 +9,6 @@ Usage: python hansen_baseline.py district.geojson out.tif
 import json
 import sys
 
-import numpy as np
 import rasterio
 from rasterio.windows import from_bounds
 from shapely.geometry import shape

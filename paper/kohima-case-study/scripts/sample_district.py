@@ -9,12 +9,11 @@ import os
 import sys
 
 os.environ.update({"TERRAX_STORAGE": os.path.abspath("api_storage"), "TERRAX_EAGER": "true", "TERRAX_RATE_LIMITS": "false"})
+from baselines import BASELINES, SAMPLE_DIRS, WITH_YEARLY, YEARLY
 from fastapi.testclient import TestClient
 from pyproj import Geod
 from shapely.geometry import shape
 from terrax.api.main import app
-
-from baselines import BASELINES, SAMPLE_DIRS, WITH_YEARLY, YEARLY
 
 choice = sys.argv[1] if len(sys.argv) > 1 else "worldcover"
 forest_map, forest_spec, _ = BASELINES[choice]
