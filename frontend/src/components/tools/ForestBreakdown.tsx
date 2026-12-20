@@ -29,13 +29,15 @@ interface Props {
   patches?: PatchRow[];
   patchCount?: number;
   formatHa: (ha: number) => string;
+  /** Images in between were compared too: loss can come from any step, not only the first-to-last ΔNDVI shown. */
+  steps?: boolean;
 }
 
 const AXIS = { stroke: '#4a6580', fontSize: 11, fontFamily: 'Space Mono, monospace' };
 const BURNED_FROM = 0.1; // dNBR, USGS FIREMON low severity (Key & Benson 2006)
 const EPS = 1e-9;
 
-export default function ForestBreakdown({ mode, histogram, lossThreshold, pixelHa, patches, patchCount, formatHa }: Props) {
+export default function ForestBreakdown({ mode, histogram, lossThreshold, pixelHa, patches, patchCount, formatHa, steps }: Props) {
   const burn = mode === 'burn';
   const marked = (lo: number, hi: number) => (burn ? lo >= BURNED_FROM - EPS : hi <= (lossThreshold ?? -Infinity) + EPS);
   const bins = histogram?.counts.map((count, i) => {
@@ -43,9 +45,9 @@ export default function ForestBreakdown({ mode, histogram, lossThreshold, pixelH
     const hi = histogram.edges[i + 1];
     return { lo, hi, count, marked: marked(lo, hi), label: lo.toFixed(2) };
   });
-  const markedLabel = burn ? `Burned (dNBR ≥ ${BURNED_FROM})` : `Counted as loss (ΔNDVI ≤ ${lossThreshold})`;
+  const markedLabel = burn ? `Burned (dNBR ≥ ${BURNED_FROM})` : steps ? `ΔNDVI ≤ ${lossThreshold} first to last (loss also counts drops between images)` : `Counted as loss (ΔNDVI ≤ ${lossThreshold})`;
   const otherLabel = burn ? 'Unburned or regrowth' : 'Stable forest';
-  const valueHead = mode === 'hansen' ? 'Main loss year' : burn ? 'Mean dNBR' : 'Mean ΔNDVI';
+  const valueHead = mode === 'hansen' ? 'Main loss year' : burn ? 'Mean dNBR' : steps ? 'Mean largest drop' : 'Mean ΔNDVI';
   const value = (p: PatchRow) => (mode === 'hansen' ? String(p.mainYear) : fmt(burn ? p.meanDnbr! : p.meanDelta!, 3));
   const range = (b: { lo: number; hi: number }, i: number, n: number) =>
     i === 0 ? `≤ ${b.hi.toFixed(2)}` : i === n - 1 ? `≥ ${b.lo.toFixed(2)}` : `${b.lo.toFixed(2)} to ${b.hi.toFixed(2)}`;
@@ -54,7 +56,7 @@ export default function ForestBreakdown({ mode, histogram, lossThreshold, pixelH
     <>
       {bins && bins.some(b => b.count > 0) && (
         <div className="render-window" id="forest-histogram">
-          <div className="eyebrow">{burn ? 'dNBR of all compared pixels' : 'ΔNDVI on forest at the start'}: pixels per 0.05 step</div>
+          <div className="eyebrow">{burn ? 'dNBR of all compared pixels' : steps ? 'ΔNDVI first to last image on forest at the start' : 'ΔNDVI on forest at the start'}: pixels per 0.05 step</div>
           <ResponsiveContainer width="100%" height={220}>
             <BarChart data={bins} margin={{ top: 8, right: 12, bottom: 4, left: 0 }} barCategoryGap={1}>
               <CartesianGrid strokeDasharray="3 3" stroke="#16283c" vertical={false} />

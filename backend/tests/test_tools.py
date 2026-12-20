@@ -681,3 +681,36 @@ def test_canopy_lines_up_a_dtm_on_another_grid(client, tmp_path):
     assert moved["canopy"]["height"]["max"] == pytest.approx(same["height"]["max"], abs=1e-3) and "resampled onto the DSM's grid" in moved["markdown"]
     far = upload("far.tif", np.full((50, 50), 100.0), 700000, 2850000, 1.0)
     assert "could not be lined up" in run_err(client, "canopy", {"dsm": dsm, "dtm": far}, {})
+
+
+def test_forest_loss_with_images_in_between(client, tmp_path):
+    """Images in between are put in date order from their names, and must fall between the two dates."""
+    import numpy as np
+    import rasterio
+    from rasterio.transform import from_origin
+
+    def upload(name, z):
+        p = tmp_path / name
+        with rasterio.open(p, "w", driver="GTiff", width=z.shape[1], height=z.shape[0], count=1, dtype="float32", crs="EPSG:32646", transform=from_origin(600000, 2850000, 10, 10)) as d:
+            d.write(z.astype(np.float32), 1)
+        with p.open("rb") as fh:
+            return client.post("/api/files", files={"file": (name, fh, "image/tiff")}).json()["id"]
+
+    y0 = np.full((30, 30), 0.8)
+    cut, regrown = y0.copy(), y0.copy()
+    cut[:10, :10] = 0.2
+    regrown[:10, :10] = 0.75
+    end = y0.copy()
+    end[29, 29] = 0.79  # TerraX refuses two identical files as the two dates
+    a, b = upload("s2_2018-01-04.tif", y0), upload("s2_2021-01-03.tif", end)
+    mid_cut, mid_regrown = upload("s2_2019-01-24.tif", cut), upload("s2_2020-01-14.tif", regrown)
+    assert run(client, "forest", {"a": a, "b": b}, {"mode": "ndvi"})["result"]["loss"]["pixels"] == 0
+    # Given out of order: sorted by date, so the cut is the first step.
+    res = run(client, "forest", {"a": a, "b": b, "between": [mid_regrown, mid_cut]}, {"mode": "ndvi"})["result"]
+    assert res["loss"]["pixels"] == 100 and [s["pixels"] for s in res["lossBySteps"]] == [100, 0, 0]
+    assert res["lossBySteps"][0]["to"] == "s2_2019-01-24.tif"
+    late = upload("s2_2022-01-08.tif", cut)
+    assert "after the earlier image (2018-01-04) and before the later one (2021-01-03)" in run_err(client, "forest", {"a": a, "b": b, "between": [late]}, {"mode": "ndvi"})
+    undated = upload("middle.tif", cut)
+    assert "No date found in: middle.tif" in run_err(client, "forest", {"a": a, "b": b, "between": [undated]}, {"mode": "ndvi"})
+    assert "same file" in run_err(client, "forest", {"a": a, "b": b, "between": [mid_cut, mid_cut]}, {"mode": "ndvi"})
