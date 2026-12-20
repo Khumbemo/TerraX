@@ -10,6 +10,11 @@ async function clickMapCentre(page: import('@playwright/test').Page) {
 
 /** Clicks exactly on the app's default target, Kohima (App.tsx: 25.674° N, 94.108° E), wherever the map was left. */
 async function clickKohima(page: import('@playwright/test').Page) {
+  // After leaving a tool the map container shrinks, and MapLibre resizes its canvas only a frame later: until then
+  // project() works in the old, larger canvas and the click can land off the map (on a tool card).
+  await expect
+    .poll(() => mapState<boolean>(page, 'm => { const c = m.getCanvas(), k = m.getContainer(); return c.clientWidth === k.clientWidth && c.clientHeight === k.clientHeight; }'))
+    .toBe(true);
   const p = await mapState<{ x: number; y: number }>(page, 'm => { m.jumpTo({ center: [94.108, 25.674] }); const q = m.project([94.108, 25.674]); return { x: q.x, y: q.y }; }');
   const box = (await page.locator('.map-canvas').boundingBox())!;
   await page.mouse.click(box.x + p.x, box.y + p.y);
