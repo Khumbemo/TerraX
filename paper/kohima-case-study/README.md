@@ -4,6 +4,10 @@ A real-data run of TerraX's Forest loss tool over Kohima district, compared with
 stratified reference sample for an accuracy assessment (Olofsson et al. 2014). Everything can be rebuilt from public
 data with the scripts here; the imagery is not committed (two GeoTIFFs of about 70 MB each).
 
+There are two rounds. The first (sections "Data and choices" to "Haze") uses ESA WorldCover 2020 as the forest at
+the start and compares two dates. The second ("Rerun: Hansen 2000 baseline and yearly loss") uses forest from before
+2018 and also counts drops between the January images of the years in between, with a new 300-point sample.
+
 ## Data and choices
 
 | Item | Value | Why |
@@ -130,9 +134,11 @@ needed. What the labels suggest, if they hold up:
   the loss stratum, 7 were jhum clearings in 2019 or 2020 that had regrown by 2025 (S0155, S0157, S0159, S0160,
   S0163, S0165, S0237); the rest are 4 roads, 2 clearings built on in 2024 and one small 2025 clearing. All 7 jhum
   points are Shrubland (20) or Grassland (30) in ESA WorldCover 2020, so the forest mask, made after they were
-  cleared, left them out. None of the 54 loss points the map caught had regrown; they were cleared in 2021–2025. A
-  baseline from before the first date (or a two-date comparison that is not masked by a later map) would be needed
-  to count these.
+  cleared, left them out. None of the 54 loss points the map caught had regrown; they were cleared in 2021–2025.
+  *Correction:* an earlier version said a baseline from before the first date would be enough to count these. It
+  would not: these plots had regrown by January 2025, so a two-date comparison sees no drop there whatever the
+  baseline. The rerun below confirms it (Hansen baseline, two dates: 732.5 ha of loss, less than here); only
+  comparing the years in between catches them.
 - **The tree-cover map is wider than "forest" as labelled.** 14 of 75 Stable-forest points were labelled Non-forest
   (scrub, fallow, gardens and tree clusters in village mosaics), which lowers the estimated stable forest by about
   17,700 ha. This is partly a definition question (WorldCover's Tree cover against the stricter
@@ -141,14 +147,107 @@ needed. What the labels suggest, if they hold up:
   greener January 2025).
 - Treating the two fallow points noted "loss if 2018 was forest" as loss changes little (loss 4,080 ± 3,018 ha).
 
-### Haze in the south of the 2025 image
+### A south–north NDVI gap against 2018 (cause unknown)
 
 `scripts/haze_bands.py` (output in `results/haze_bands.txt`) compares NDVI change over 2018 forest in 4 km bands.
-North of about 25.63° N the median change is +0.031 to +0.042; south of it, +0.009 to 0.000. The 2025 image is
-greener than 2018 almost everywhere except the south, where a haze cast is visible in the views. In the sample, 46
+North of about 25.63° N the median change is +0.031 to +0.042; south of it, +0.009 to 0.000. In the sample, 46
 of 56 mapped-loss points north of 25.65° N were labelled loss but only 8 of 19 south of it; 5 of the southern ones
-were labelled Stable forest with the haze noted. Mapped loss south of 25.627° N is 120.5 ha (15 % of the total);
+were labelled Stable forest with a teal cast noted. Mapped loss south of 25.627° N is 120.5 ha (15 % of the total);
 part of it is likely false. The labels used the yearly views, so the estimates above already allow for it.
+
+*Correction:* an earlier version blamed haze in the 2025 image. Measured the same way against 2018-01-04 (median
+NDVI change over stable forest, south minus north of 25.63° N, at 40 m), the gap is not peculiar to 2025:
+
+| Date | North | South | South − north |
+| --- | ---: | ---: | ---: |
+| 2019-01-24 | −0.028 | −0.019 | +0.008 |
+| 2020-01-14 | +0.021 | −0.011 | −0.032 |
+| 2021-01-03 | +0.052 | +0.008 | −0.043 |
+| 2022-01-08 | +0.028 | −0.006 | −0.034 |
+| 2023-01-03 | +0.018 | +0.003 | −0.015 |
+| 2024-01-23 | +0.002 | −0.010 | −0.012 |
+| 2025-01-02 | +0.031 | −0.001 | −0.032 |
+
+Among the other clear dates from 13 December 2024 to 11 February 2025 the gap was −0.036 to −0.055 up to 12 January;
+on 22 January and 11 February it turned positive, but only because the whole scene dropped (north −0.050 and −0.132).
+So no nearby 2025 date removes it, and the 2025 image was kept. The gap recurs against 2018 in most later years; its
+cause (haze or illumination in the 2018 scene's south, a real difference, or something else) is not known.
+`scripts/haze_dates.py` reproduces the table (checked again for 2025-01-02).
+
+## Rerun: Hansen 2000 baseline and yearly loss
+
+The first round missed most loss (producer's accuracy 15.4 %), largely jhum cleared and regrown between the two dates.
+This round changes two things and draws a new sample.
+
+| Item | Value | Why |
+| --- | --- | --- |
+| Forest at the start | Hansen GFC v1.13 tree cover in 2000 ≥ 30 %, set to 0 where Hansen maps loss in 2001–2017 (`hansen_baseline.py`), patches of at least 0.5 ha: 72,191.9 ha | Forest from before 2018, independent of the Sentinel-2 images; 30 % was the owner's choice. Hansen's 2000–2012 gain layer is not used, so forest grown since 2000 is missing |
+| Images in between | 2019-01-24, 2020-01-14, 2021-01-03, 2022-01-08, 2023-01-03, 2024-01-23 (the yearly views' dates, same grid and mask as the main images) | Clearings that regrow before 2025 show up only between the two dates |
+| Loss | NDVI drop of 0.2 or more from any January to the next ("count every drop", the owner's choice), patches under 0.5 ha removed | Needs TerraX with images in between, Khumbemo/TerraX#105, not yet merged |
+
+| | Two dates | Yearly |
+| --- | ---: | ---: |
+| Forest loss | 732.5 ha, 499 patches, largest 23.5 ha | 3,391.2 ha, 2,132 patches, largest 45.1 ha |
+| Vegetation gain | 582.4 ha | 582.4 ha |
+| TerraX loss pixels that Hansen also maps (2018–2024) | 34.5 % | 26.6 % |
+| Hansen loss pixels that TerraX also maps | 12.0 % | 42.9 % |
+| 90 m blocks: TerraX loss blocks with Hansen loss | 46.1 % | 36.5 % |
+| 90 m blocks: Hansen loss blocks with TerraX loss | 16.1 % | 55.9 % |
+
+Loss by step in the yearly run (first drop of each cell), in hectares: 2018→2019 851.5, 2019→2020 742.4, 2020→2021
+330.9, 2021→2022 406.7, 2022→2023 382.9, 2023→2024 484.5, 2024→2025 192.3. Reports and agreement in
+`results/hansen_baseline/` and `results/hansen_yearly/`.
+
+### New sample and AI labels
+
+Drawn by the same API call on the yearly run: 300 points, 75 per class (shares of the mapped area: Stable forest
+77.25 %, Forest loss 3.81 %, Non-forest 18.29 %, Vegetation gain 0.65 %). Files in `sample_hansen_yearly/`, laid out
+like `sample/`. **These are different points from the first sample**: TerraX numbers each sample from S0001, so
+S0155 here is not S0155 there.
+
+Labelled the same way as the first sample, with the same caveat: **an AI assistant labelled all 300 points from the
+10 m yearly views, blind to the map class; no person has checked them** (`sample_hansen_yearly/ai_labels.csv`, with
+the years of clearing and regrowth where seen). Confidence: 87 high, 117 medium, 96 low. Two "Can't tell" (S0054,
+S0297) are left out. Conventions used where the protocol is silent: a cloudy 2018 view was read from 2019; grey-mauve
+secondary growth was labelled Stable forest (low confidence); a cell teal in 2018 and mauve or red by 2025 was
+labelled Vegetation gain.
+
+| Map \ label | Stable forest | Forest loss | Non-forest | Vegetation gain |
+| --- | ---: | ---: | ---: | ---: |
+| Stable forest | 62 | 0 | 12 | 0 |
+| Forest loss | 22 | 45 | 8 | 0 |
+| Non-forest | 27 | 8 | 38 | 2 |
+| Vegetation gain | 14 | 2 | 39 | 19 |
+
+| Class | User's accuracy | Producer's accuracy | Mapped (ha) | Estimated (ha, 95 % CI) |
+| --- | --- | --- | ---: | ---: |
+| Stable forest | 83.8 ± 8.5 % | 89.2 ± 2.7 % | 68,801 | 64,613 ± 6,095 |
+| Forest loss | 60.0 ± 11.2 % | 53.7 ± 16.9 % | 3,391 | 3,788 ± 1,207 |
+| Non-forest | 50.7 ± 11.4 % | 41.1 ± 13.1 % | 16,289 | 20,079 ± 6,111 |
+| Vegetation gain | 25.7 ± 10.0 % | 25.6 ± 27.3 % | 582 | 584 ± 601 |
+
+Overall accuracy 76.4 ± 6.9 %. Full output in `results/hansen_yearly/accuracy_ai_labels.{txt,json}`. TerraX warns
+again that the loss interval is too narrow: none of 74 Stable-forest points was labelled loss, and that stratum could
+hide up to about 2,760 ha more; about 171 points there would be needed. What the labels suggest, if they hold up:
+
+- **Yearly steps catch most loss.** Producer's accuracy for loss rose from 15.4 % to 53.7 %. The estimated loss
+  barely moved (3,788 ± 1,207 ha against 3,873 ± 3,009 ha), but far more of it is now on the map. Both are above
+  Hansen's 2,104.8 ha for 2018–2024. Of the 45 mapped-loss points labelled loss, 15 had regrown by 2025 (jhum), and
+  13 were first cleared in 2019.
+- **Clouds the mask missed make false loss.** 22 of 75 mapped-loss points were labelled Stable forest. At 16 of them
+  the NDVI in the input images falls by 0.2 or more between 2019-01-24 and 2020-01-14 and is back at 0.77–0.90 in
+  2021 (S0143: 0.81, 0.82, 0.14, 0.83 from 2018 to 2021); the 2020 views show cloud over or next to most of them. Two more dip for one
+  year in 2024 (S0078 has an unmasked cloud). Forest does not clear and regrow to its old NDVI in a year, so these
+  are cloud or haze that the scene classification did not mask, and "count every drop" counts them. The 2019→2020
+  step (742.4 ha) is likely inflated. Requiring a drop to last to the next image, or a stricter cloud mask, would
+  remove most of them; neither is done here.
+- **Hansen's 2000 tree cover misses forest.** 27 of 75 Non-forest points were labelled Stable forest (14 with low
+  confidence, partly the grey-mauve convention above), and 8 were labelled loss. Forest that grew after 2000 is not
+  in the baseline.
+- **The south again.** 38 of 54 mapped-loss points north of 25.65° N were labelled loss, 7 of 21 south of it.
+- **Mapped gain is still mostly not gain**: 39 of 74 gain points were labelled Non-forest.
+- Seen while labelling: the 2019-01-24 views often have a teal-green cast over the whole frame, which can look like
+  clearing (labels compared structure, not colour alone); 2020-01-14 and 2024-01-23 have clouds the mask missed.
 
 ## Rebuild
 
@@ -173,6 +272,18 @@ for d in 20190124 20200114 20210103 20220108 20230103 20240123; do python script
 python scripts/yearly_views.py                                               # yearly/*.png: January 2018-2025 per point
 python scripts/accuracy_district.py sample/ai_labels.csv sample/key/kohima_sample_key.csv sample/key/sample_meta.json results/accuracy_ai_labels.json
 python scripts/haze_bands.py out_district/kohima_district_s2_20180104_red_nir_forest_change.tif inputs/kohima_district_s2_20180104_red_nir.tif inputs/kohima_district_s2_20250102_red_nir.tif
+python scripts/haze_dates.py 20190124 20200114 20210103 20220108 20230103 20240123 20250102
+# Rerun: Hansen 2000 baseline and yearly loss (needs TerraX with images in between, Khumbemo/TerraX#105)
+python scripts/hansen_baseline.py district/kohima_district.geojson inputs/kohima_hansen_cover2000_minus_loss2001_2017.tif
+python scripts/inputs_district.py 20190124 20200114 20210103 20220108 20230103 20240123   # from dl/year_*.npz above
+python scripts/run_terrax_district.py hansen                                 # -> out_district_hansen
+python scripts/run_terrax_district.py hansen-yearly                          # -> out_district_hansen_yearly
+python scripts/agree.py out_district_hansen kohima_district_s2_20180104_red_nir_forest_change.tif dl/hansen_district.npz 18-24
+python scripts/agree.py out_district_hansen_yearly kohima_district_s2_20180104_red_nir_forest_change.tif dl/hansen_district.npz 18-24
+python scripts/sample_district.py hansen-yearly
+python scripts/labelling_sheet.py sample_hansen_yearly
+python scripts/yearly_views.py sample_hansen_yearly yearly_hy
+python scripts/accuracy_district.py sample_hansen_yearly/ai_labels.csv sample_hansen_yearly/key/kohima_sample_key.csv sample_hansen_yearly/key/sample_meta.json results/hansen_yearly/accuracy_ai_labels.json
 ```
 
 Rerunning the chain gives the identical sample and sheet (checked).

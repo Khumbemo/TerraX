@@ -1,0 +1,145 @@
+{
+ "labels": [
+  "Stable forest",
+  "Forest loss",
+  "Non-forest",
+  "Vegetation gain"
+ ],
+ "counts": [
+  [
+   62,
+   0,
+   12,
+   0
+  ],
+  [
+   22,
+   45,
+   8,
+   0
+  ],
+  [
+   27,
+   8,
+   38,
+   2
+  ],
+  [
+   14,
+   2,
+   39,
+   19
+  ]
+ ],
+ "proportions": [
+  [
+   0.6472222149273608,
+   0.0,
+   0.12526881579239244,
+   0.0
+  ],
+  [
+   0.011168859200478347,
+   0.022845393819160256,
+   0.00406140334562849,
+   0.0
+  ],
+  [
+   0.06584204996825904,
+   0.019508755546150832,
+   0.09266658884421645,
+   0.004877188886537708
+  ],
+  [
+   0.0012370569645597219,
+   0.0001767224235085317,
+   0.0034460872584163673,
+   0.0016788630233310507
+  ]
+ ],
+ "samples": 298,
+ "totalArea": 89063.51918227163,
+ "overallAccuracy": 0.7644130606140686,
+ "overallCi": 0.06869505629786016,
+ "classes": [
+  {
+   "label": "Stable forest",
+   "samples": 74,
+   "mappedArea": 68800.76973264152,
+   "mappedShare": 0.7724910307197532,
+   "userAccuracy": 0.8378378378378378,
+   "userCi": 0.08455541247259668,
+   "producerAccuracy": 0.8921417197066648,
+   "producerCi": 0.026897023786822512,
+   "areaShare": 0.7254701810606579,
+   "area": 64612.92738706197,
+   "areaCi": 6094.513975379941,
+   "sparse": null
+  },
+  {
+   "label": "Forest loss",
+   "samples": 75,
+   "mappedArea": 3391.1519510655485,
+   "mappedShare": 0.038075656365267094,
+   "userAccuracy": 0.6,
+   "userCi": 0.11161893011922305,
+   "producerAccuracy": 0.5371484960993859,
+   "producerCi": 0.16894258232584564,
+   "areaShare": 0.04253087178881962,
+   "area": 3787.949115402271,
+   "areaCi": 1206.7604835785326,
+   "sparse": {
+    "extraShare": 0.031011757905960325,
+    "stratum": "Stable forest",
+    "count": 0,
+    "points": 74,
+    "suggestedPoints": 171,
+    "text": "The area of Forest loss may be underestimated, and its interval is too narrow: only 0 of the 74 points in Stable forest (and few in any other class) were Forest loss, and with so few the share hidden there is barely known (up to 2,762 more, against \u00b1 1,207). About 171 points in Stable forest would bring that within the interval."
+   }
+  },
+  {
+   "label": "Non-forest",
+   "samples": 75,
+   "mappedArea": 16289.235223189242,
+   "mappedShare": 0.18289458324516403,
+   "userAccuracy": 0.5066666666666667,
+   "userCi": 0.11391046678637004,
+   "producerAccuracy": 0.411042400539159,
+   "producerCi": 0.13103826286863282,
+   "areaShare": 0.22544289524065372,
+   "area": 20078.737624772817,
+   "areaCi": 6111.244700592909,
+   "sparse": null
+  },
+  {
+   "label": "Vegetation gain",
+   "samples": 74,
+   "mappedArea": 582.3622753753167,
+   "mappedShare": 0.006538729669815672,
+   "userAccuracy": 0.25675675675675674,
+   "userCi": 0.10021046788757437,
+   "producerAccuracy": 0.2560783603320583,
+   "producerCi": 0.272564866503751,
+   "areaShare": 0.006556051909868759,
+   "area": 583.9050550345647,
+   "areaCi": 600.7681161853993,
+   "sparse": {
+    "extraShare": 0.04218085616975462,
+    "stratum": "Stable forest",
+    "count": 0,
+    "points": 74,
+    "suggestedPoints": 344,
+    "text": "The area of Vegetation gain may be underestimated, and its interval is too narrow: only 0 of the 74 points in Stable forest (and few in any other class) were Vegetation gain, and with so few the share hidden there is barely known (up to 3,757 more, against \u00b1 600.8). About 344 points in Stable forest would bring that within the interval."
+   }
+  }
+ ],
+ "unsampled": [],
+ "warnings": [
+  "The area of Forest loss may be underestimated, and its interval is too narrow: only 0 of the 74 points in Stable forest (and few in any other class) were Forest loss, and with so few the share hidden there is barely known (up to 2,762 more, against \u00b1 1,207). About 171 points in Stable forest would bring that within the interval.",
+  "The area of Vegetation gain may be underestimated, and its interval is too narrow: only 0 of the 74 points in Stable forest (and few in any other class) were Vegetation gain, and with so few the share hidden there is barely known (up to 3,757 more, against \u00b1 600.8). About 344 points in Stable forest would bring that within the interval."
+ ],
+ "leftOut": [
+  "S0054",
+  "S0297"
+ ]
+}
