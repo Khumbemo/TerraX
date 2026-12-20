@@ -3,10 +3,13 @@ and false colour (NIR, red, green), 41 x 41 cells (410 m) around the point, the 
 frame. One fixed stretch for all years (2nd-98th percentile of clear pixels pooled over the years), so differences
 between years are in the imagery. No map class and no NDVI change are shown. Masked cells (cloud, shadow) are grey.
 
-Outputs yearly/NNNN_ID.png in the labelling sheet's order.
+Outputs <out>/NNNN_ID.png in the labelling sheet's order.
+
+Usage: python yearly_views.py [sample folder] [out folder]   (defaults: sample, yearly)
 """
 import csv
 import os
+import sys
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
@@ -16,9 +19,11 @@ YEARS = [("2018", "dl/district_20180104.npz", "dl/rgb_20180104.npz", "01-04"), (
          ("2020", "dl/year_20200114.npz", None, "01-14"), ("2021", "dl/year_20210103.npz", None, "01-03"),
          ("2022", "dl/year_20220108.npz", None, "01-08"), ("2023", "dl/year_20230103.npz", None, "01-03"),
          ("2024", "dl/year_20240123.npz", None, "01-23"), ("2025", "dl/district_20250102.npz", "dl/rgb_20250102.npz", "01-02")]
-with open("sample/key/kohima_sample_key.csv") as f:
+D = sys.argv[1] if len(sys.argv) > 1 else "sample"
+OUT = sys.argv[2] if len(sys.argv) > 2 else "yearly"
+with open(f"{D}/key/kohima_sample_key.csv") as f:
     cell = {r["point_id"]: (int(r["row"]), int(r["col"])) for r in csv.DictReader(f)}
-with open("sample/kohima_labelling_sheet.csv") as f:
+with open(f"{D}/kohima_labelling_sheet.csv") as f:
     sheet = list(csv.DictReader(f))
 
 data = {}
@@ -50,7 +55,7 @@ def panel(y, combo, r, c):
 
 font = ImageFont.load_default()
 size = (2 * HALF + 1) * SCALE
-os.makedirs("yearly", exist_ok=True)
+os.makedirs(OUT, exist_ok=True)
 for s in sheet:
     r, c = cell[s["point_id"]]
     canvas = Image.new("RGB", (8 * (size + 6) + 70, 2 * (size + 18) + 46), (20, 24, 30))
@@ -62,5 +67,5 @@ for s in sheet:
             x, yy = 70 + j * (size + 6), 24 + i * (size + 18)
             d.text((x, yy), f"{y}-{md}", fill=(220, 220, 220), font=font)
             canvas.paste(panel(y, combo, r, c), (x, yy + 14))
-    canvas.save(f"yearly/{int(s['order']):04d}_{s['point_id']}.png")
+    canvas.save(f"{OUT}/{int(s['order']):04d}_{s['point_id']}.png")
 print(len(sheet), "yearly pages", canvas.size)

@@ -1,0 +1,30 @@
+{
+ "job": "658e72643db74634bc83307bebcccc3d",
+ "allocation": [
+  {
+   "label": "Stable forest",
+   "mapped": 68800.76973264152,
+   "share": 0.7724910307197532,
+   "n": 75
+  },
+  {
+   "label": "Forest loss",
+   "mapped": 3391.1519510655485,
+   "share": 0.038075656365267094,
+   "n": 75
+  },
+  {
+   "label": "Non-forest",
+   "mapped": 16289.235223189242,
+   "share": 0.18289458324516403,
+   "n": 75
+  },
+  {
+   "label": "Vegetation gain",
+   "mapped": 582.3622753753167,
+   "share": 0.006538729669815672,
+   "n": 75
+  }
+ ],
+ "note": "Points are drawn at random within each mapped class: at least 75 per class, the rest in proportion to area (Olofsson et al. 2014). For \u00b12 % (95 %) on overall accuracy about 1,600 points are needed if user\u2019s accuracies are near 80 %. Label each point\u2019s reference class from field visits or imagery finer than the map, without looking at the map class, then upload the file."
+}
