@@ -95,3 +95,57 @@ order,point_id,reference_class,confidence,clearing_years,regrowth_years,notes
 94,S0087,Forest loss,high,2022,,"forest 2018-21; teal clearing covers the cell 2022, still open 2023-25"
 95,S0054,Can't tell,low,,,cell masked or in black terrain shadow in every year; 2018 cloud
 96,S0059,Non-forest,low,,,"village/scrub mosaic; cell dark teal-mauve all years, no clear forest"
+97,S0246,Non-forest,medium,,,cell on a teal river/stream channel through forest in all years
+98,S0095,Forest loss,high,2023,,forest 2018-22; large bare clearing covers the cell 2023-25
+99,S0004,Stable forest,high,,,dense forest all years
+100,S0082,Forest loss,medium,2024,,mauve forest 2018-23; cell teal cleared 2024-25 as clearings spread nearby
+101,S0107,Forest loss,low,2021,2023,"mauve forest 2018-20; small clearing at the cell 2021 (teal-green), regrows 2022-23, teal again 2024, mauve-teal 2025"
+102,S0148,Stable forest,medium,,,dark red forest at the cell in all clear years among fields; 2020 cloud
+103,S0088,Forest loss,high,2019,,"mauve forest 2018 (cell dark, small clearing beside); large clearing covers the cell from 2019, bare/teal to 2025"
+104,S0223,Non-forest,high,,,cell in a large teal field/bare patch in all years
+105,S0042,Stable forest,medium,,,"mauve forest mosaic, cell mauve all years; small clearings nearby"
+106,S0011,Stable forest,low,,,forest; cell on a dark shadow or path line every year (teal-dark 2019); 2020 masked
+107,S0089,Stable forest,medium,,,mauve forest at the cell; small teal track spots near it in 2019 and 2024
+108,S0265,Non-forest,low,,,"field/fallow mosaic; cell bright teal 2018-19, grey-teal-mauve 2020-25; some regrowth but not clearly more vegetation"
+109,S0164,Stable forest,high,,,forest all years; a faint track nearby
+110,S0098,Forest loss,high,2021,,"mauve-red forest 2018-19 (2020 masked); bright clearing at the cell 2021-22, teal 2023-25"
+111,S0234,Stable forest,medium,,,2018 cloud over the cell; mauve forest 2019-25 (2023 masked)
+112,S0199,Non-forest,high,,,town all years
+113,S0067,Non-forest,medium,,,"terraced fields (regular terrace pattern, pink-mauve) at the cell all years"
+114,S0003,Stable forest,high,,,dense forest all years; 2020 mostly masked
+115,S0012,Stable forest,high,,,forest all years; 2018 haze over the cell
+116,S0112,Forest loss,medium,2024,,mauve forest 2018-23; green-teal clearing at the cell 2024-25
+117,S0232,Stable forest,medium,,,mauve-red forest at the cell in all clear years; clearing just east; 2020 masked
+118,S0197,Non-forest,high,,,open field/grass mosaic at the cell all years
+119,S0267,Stable forest,low,,,"2018 dark shadow, unusable; cell on a small dark tree patch among fields 2019-25"
+120,S0038,Stable forest,medium,,,"2018 cloud shadow, 2020 masked; dense forest 2019 and 2021-25"
+121,S0163,Non-forest,medium,,,cell in a teal clearing already open in 2018 and in all later clear years; 2020 masked
+122,S0161,Non-forest,medium,,,village edge; cell on teal track lines and small fields in all years
+123,S0185,Stable forest,low,,,"grey-mauve forest beside a fallow patch; cell greyer in 2019 (whole view greyer), mauve 2020-25"
+124,S0049,Stable forest,medium,,,grey-mauve forest at the cell all years; small fallow ring to the south; new road to the east 2024
+125,S0135,Stable forest,medium,,,dark red forest at the cell all years at the edge of a spreading village/clearings; 2020 cloud edge
+126,S0194,Non-forest,high,,,town all years
+127,S0260,Stable forest,low,,,bright spot at the cell 2018-21 sits next to masked cloud (likely unmasked cloud edge); mauve-red forest 2022-25
+128,S0285,Vegetation gain,medium,,,"jhum clearing at the cell open 2018-19 (teal); 2020 cloud; green-grey 2021, grey-mauve regrowth 2022-25"
+129,S0109,Non-forest,low,,,"village-edge mosaic beside cloud masks; cell dark teal-mauve, teal in 2022; no clear forest"
+130,S0132,Non-forest,low,,,"fallow mosaic, cell teal-mauve 2018-21; road works make it bright cyan in 2022, teal-mauve again 2024-25; 2018 not clearly forest"
+131,S0210,Stable forest,low,,,grey-mauve secondary forest/fallow mosaic; cell mauve-grey all years; road built to the south 2022
+132,S0168,Stable forest,medium,,,dark mauve forest at the cell all years; fallow patches to the west
+133,S0121,Stable forest,high,,,red forest at the cell all years; 2018 small clouds nearby; 2020 cloud
+134,S0096,Forest loss,high,2023,,forest 2018-22; large bare clearing covers the cell 2023-25
+135,S0140,Forest loss,high,2019,,"forest at the cell 2018; new road cut through the cell from 2019, bare through 2025"
+136,S0294,Non-forest,medium,,,field/fallow mosaic; cell teal-grey in all years
+137,S0007,Stable forest,high,,,dense forest all years
+138,S0245,Vegetation gain,low,,,"cell on the edge of an open fallow, teal in 2018 and teal-grey 2019-20; mauve-red 2021-25"
+139,S0035,Non-forest,low,,,cell at the edge of a tree patch beside town roads; mixed mauve-teal in all years
+140,S0068,Stable forest,medium,,,mauve forest beside deep shadow at the cell all years; 2022 cloud nearby
+141,S0248,Non-forest,high,,,village tracks/fields; cell teal or bright in all years
+142,S0022,Stable forest,medium,,,"red forest at the cell; a small bright spot appears in the cell's corner from 2020 (house or plot), majority still forest"
+143,S0005,Stable forest,high,,,forest all years; bright fields to the south-west
+144,S0278,Non-forest,low,,,cell on the boundary of a tree line and a large grass/field area; mostly teal in all years
+145,S0236,Stable forest,high,,,forest all years; a track appears to the west from 2020
+146,S0286,Vegetation gain,low,,,"cell on a road bank beside a road loop: teal-mauve 2018-19, mauve-pink 2020-25 as the bank greens; low because the cell is mixed"
+147,S0169,Non-forest,low,,,scrub/fallow mosaic near a village; cell dark teal-mauve in all years
+148,S0123,Stable forest,medium,,,mauve forest at the cell beside a track; small green patch just east in 2023-24; 2020 cloud
+149,S0070,Stable forest,low,,,"cell in deep terrain shadow every year; dark green with mauve forest around, no sign of clearing"
+150,S0139,Stable forest,high,,,forest all years; 2020 cloud over the cell
