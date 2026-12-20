@@ -1,0 +1,12 @@
+rows = map class, columns = reference class: ['Stable forest', 'Forest loss', 'Non-forest', 'Vegetation gain']
+[[58  2 14  1]
+ [ 6 54 14  0]
+ [ 4 11 59  1]
+ [ 4  1 48 21]]
+overall accuracy 0.772 ± 0.086; left out ['S0090', 'S0241']
+Stable forest    n= 75 UA 0.773 ± 0.095  PA 0.992 ± 0.006  mapped   80143.3 ha  estimated   62476.1 ±   7655.5 ha
+Forest loss      n= 74 UA 0.730 ± 0.102  PA 0.154 ± 0.121  mapped     815.6 ha  estimated    3873.4 ±   3008.5 ha
+Non-forest       n= 75 UA 0.787 ± 0.093  PA 0.284 ± 0.097  mapped    7746.9 ha  estimated   21440.7 ±   7152.0 ha
+Vegetation gain  n= 74 UA 0.284 ± 0.103  PA 0.080 ± 0.134  mapped     357.8 ha  estimated    1273.4 ±   2104.5 ha
+warning: The area of Forest loss may be underestimated, and its interval is too narrow: only 2 of the 75 points in Stable forest (and few in any other class) were Forest loss, and with so few the share hidden there is barely known (up to 4,418 more, against ± 3,009). About 80 points in Stable forest would bring that within the interval.
+warning: The area of Vegetation gain may be underestimated, and its interval is too narrow: only 1 of the 75 points in Stable forest (and few in any other class) were Vegetation gain, and with so few the share hidden there is barely known (up to 4,283 more, against ± 2,104). About 115 points in Stable forest would bring that within the interval.

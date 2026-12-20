@@ -1,0 +1,301 @@
+point_id,map_class,row,col
+S0001,Stable forest,251,2552
+S0002,Stable forest,337,2061
+S0003,Stable forest,560,2714
+S0004,Stable forest,591,1802
+S0005,Stable forest,621,1388
+S0006,Stable forest,811,2160
+S0007,Stable forest,812,1731
+S0008,Stable forest,816,2206
+S0009,Stable forest,834,1441
+S0010,Stable forest,840,1822
+S0011,Stable forest,852,2951
+S0012,Stable forest,885,1312
+S0013,Stable forest,892,3262
+S0014,Stable forest,893,3024
+S0015,Stable forest,1105,3347
+S0016,Stable forest,1209,2881
+S0017,Stable forest,1227,3519
+S0018,Stable forest,1249,2798
+S0019,Stable forest,1339,1882
+S0020,Stable forest,1345,2098
+S0021,Stable forest,1427,1371
+S0022,Stable forest,1442,1940
+S0023,Stable forest,1564,1518
+S0024,Stable forest,1581,3352
+S0025,Stable forest,1630,3302
+S0026,Stable forest,1734,1053
+S0027,Stable forest,1829,2450
+S0028,Stable forest,1875,1170
+S0029,Stable forest,1930,1260
+S0030,Stable forest,1960,2480
+S0031,Stable forest,2023,1521
+S0032,Stable forest,2030,1938
+S0033,Stable forest,2085,1233
+S0034,Stable forest,2134,1993
+S0035,Stable forest,2138,1441
+S0036,Stable forest,2255,2417
+S0037,Stable forest,2273,1300
+S0038,Stable forest,2278,1006
+S0039,Stable forest,2295,2617
+S0040,Stable forest,2413,1101
+S0041,Stable forest,2417,2601
+S0042,Stable forest,2418,3177
+S0043,Stable forest,2447,2749
+S0044,Stable forest,2518,2433
+S0045,Stable forest,2679,2351
+S0046,Stable forest,2709,2751
+S0047,Stable forest,2722,3018
+S0048,Stable forest,2779,870
+S0049,Stable forest,2905,2456
+S0050,Stable forest,2939,1027
+S0051,Stable forest,3074,319
+S0052,Stable forest,3162,2905
+S0053,Stable forest,3196,394
+S0054,Stable forest,3229,1279
+S0055,Stable forest,3249,1495
+S0056,Stable forest,3304,505
+S0057,Stable forest,3328,2471
+S0058,Stable forest,3381,349
+S0059,Stable forest,3438,2989
+S0060,Stable forest,3445,2101
+S0061,Stable forest,3481,1324
+S0062,Stable forest,3485,279
+S0063,Stable forest,3544,356
+S0064,Stable forest,3572,2900
+S0065,Stable forest,3693,2998
+S0066,Stable forest,3694,1597
+S0067,Stable forest,3752,1588
+S0068,Stable forest,3785,1800
+S0069,Stable forest,3880,1087
+S0070,Stable forest,3914,1851
+S0071,Stable forest,3964,2820
+S0072,Stable forest,3977,659
+S0073,Stable forest,3988,2156
+S0074,Stable forest,4002,2952
+S0075,Stable forest,4136,2112
+S0076,Forest loss,453,1991
+S0077,Forest loss,490,1504
+S0078,Forest loss,642,2753
+S0079,Forest loss,654,2006
+S0080,Forest loss,705,2379
+S0081,Forest loss,822,2591
+S0082,Forest loss,987,1598
+S0083,Forest loss,990,2763
+S0084,Forest loss,992,2634
+S0085,Forest loss,1024,2842
+S0086,Forest loss,1072,2291
+S0087,Forest loss,1083,3494
+S0088,Forest loss,1088,1498
+S0089,Forest loss,1105,3461
+S0090,Forest loss,1273,2052
+S0091,Forest loss,1379,3214
+S0092,Forest loss,1380,1199
+S0093,Forest loss,1381,2683
+S0094,Forest loss,1409,2165
+S0095,Forest loss,1491,1059
+S0096,Forest loss,1502,1057
+S0097,Forest loss,1511,1018
+S0098,Forest loss,1531,1977
+S0099,Forest loss,1557,1911
+S0100,Forest loss,1560,1226
+S0101,Forest loss,1649,2141
+S0102,Forest loss,1711,2893
+S0103,Forest loss,1716,1226
+S0104,Forest loss,1734,2217
+S0105,Forest loss,1823,1858
+S0106,Forest loss,1823,2304
+S0107,Forest loss,1909,1143
+S0108,Forest loss,1941,2314
+S0109,Forest loss,2054,2513
+S0110,Forest loss,2061,3175
+S0111,Forest loss,2066,2509
+S0112,Forest loss,2098,2072
+S0113,Forest loss,2118,3340
+S0114,Forest loss,2197,2330
+S0115,Forest loss,2230,3351
+S0116,Forest loss,2243,1676
+S0117,Forest loss,2246,2192
+S0118,Forest loss,2273,1697
+S0119,Forest loss,2300,2015
+S0120,Forest loss,2472,914
+S0121,Forest loss,2506,1363
+S0122,Forest loss,2549,1268
+S0123,Forest loss,2563,1262
+S0124,Forest loss,2567,204
+S0125,Forest loss,2645,2267
+S0126,Forest loss,2680,1283
+S0127,Forest loss,2868,1689
+S0128,Forest loss,2925,2396
+S0129,Forest loss,2938,2905
+S0130,Forest loss,2989,2080
+S0131,Forest loss,3039,2335
+S0132,Forest loss,3057,2743
+S0133,Forest loss,3075,2317
+S0134,Forest loss,3380,1916
+S0135,Forest loss,3403,2185
+S0136,Forest loss,3469,2478
+S0137,Forest loss,3475,2000
+S0138,Forest loss,3479,1864
+S0139,Forest loss,3535,2439
+S0140,Forest loss,3615,490
+S0141,Forest loss,3727,2748
+S0142,Forest loss,3773,2328
+S0143,Forest loss,3792,2778
+S0144,Forest loss,3797,2739
+S0145,Forest loss,3822,2377
+S0146,Forest loss,3928,2777
+S0147,Forest loss,3973,2880
+S0148,Forest loss,3977,2778
+S0149,Forest loss,4320,2268
+S0150,Forest loss,4322,2480
+S0151,Non-forest,164,1353
+S0152,Non-forest,359,1585
+S0153,Non-forest,414,1767
+S0154,Non-forest,438,1277
+S0155,Non-forest,819,3098
+S0156,Non-forest,822,2924
+S0157,Non-forest,833,1572
+S0158,Non-forest,968,1849
+S0159,Non-forest,1007,2778
+S0160,Non-forest,1074,2649
+S0161,Non-forest,1096,3303
+S0162,Non-forest,1106,2466
+S0163,Non-forest,1275,2548
+S0164,Non-forest,1317,1411
+S0165,Non-forest,1323,3402
+S0166,Non-forest,1552,2445
+S0167,Non-forest,1591,1956
+S0168,Non-forest,1626,3504
+S0169,Non-forest,1733,2843
+S0170,Non-forest,1750,2844
+S0171,Non-forest,1766,2569
+S0172,Non-forest,1769,3460
+S0173,Non-forest,1770,3171
+S0174,Non-forest,1779,2293
+S0175,Non-forest,1794,1211
+S0176,Non-forest,1890,2693
+S0177,Non-forest,1939,1475
+S0178,Non-forest,1970,3058
+S0179,Non-forest,1985,2145
+S0180,Non-forest,2023,3083
+S0181,Non-forest,2048,1489
+S0182,Non-forest,2077,2928
+S0183,Non-forest,2093,1423
+S0184,Non-forest,2152,1231
+S0185,Non-forest,2162,2640
+S0186,Non-forest,2423,2064
+S0187,Non-forest,2459,2020
+S0188,Non-forest,2462,2410
+S0189,Non-forest,2522,2491
+S0190,Non-forest,2557,1461
+S0191,Non-forest,2565,1896
+S0192,Non-forest,2598,2360
+S0193,Non-forest,2607,2914
+S0194,Non-forest,2653,2214
+S0195,Non-forest,2655,2654
+S0196,Non-forest,2722,3178
+S0197,Non-forest,2731,2845
+S0198,Non-forest,2759,2232
+S0199,Non-forest,2775,1825
+S0200,Non-forest,2793,1806
+S0201,Non-forest,2811,3138
+S0202,Non-forest,2831,1891
+S0203,Non-forest,2843,2004
+S0204,Non-forest,2911,3001
+S0205,Non-forest,2915,2063
+S0206,Non-forest,2983,2198
+S0207,Non-forest,2991,3021
+S0208,Non-forest,2992,2156
+S0209,Non-forest,2999,2723
+S0210,Non-forest,3003,2711
+S0211,Non-forest,3128,2392
+S0212,Non-forest,3182,629
+S0213,Non-forest,3184,715
+S0214,Non-forest,3205,2200
+S0215,Non-forest,3236,1882
+S0216,Non-forest,3301,2173
+S0217,Non-forest,3344,3126
+S0218,Non-forest,3365,2309
+S0219,Non-forest,3368,545
+S0220,Non-forest,3382,2816
+S0221,Non-forest,3625,2195
+S0222,Non-forest,3650,2105
+S0223,Non-forest,3744,2495
+S0224,Non-forest,3874,1975
+S0225,Non-forest,4109,2087
+S0226,Vegetation gain,215,1710
+S0227,Vegetation gain,459,1421
+S0228,Vegetation gain,572,1565
+S0229,Vegetation gain,652,2193
+S0230,Vegetation gain,657,2554
+S0231,Vegetation gain,679,2439
+S0232,Vegetation gain,687,2959
+S0233,Vegetation gain,722,2282
+S0234,Vegetation gain,767,2414
+S0235,Vegetation gain,774,2389
+S0236,Vegetation gain,798,1265
+S0237,Vegetation gain,812,2746
+S0238,Vegetation gain,930,2055
+S0239,Vegetation gain,1025,2376
+S0240,Vegetation gain,1057,2308
+S0241,Vegetation gain,1225,3578
+S0242,Vegetation gain,1341,2479
+S0243,Vegetation gain,1345,2657
+S0244,Vegetation gain,1357,1069
+S0245,Vegetation gain,1416,1431
+S0246,Vegetation gain,1477,901
+S0247,Vegetation gain,1516,2739
+S0248,Vegetation gain,1723,1382
+S0249,Vegetation gain,1775,2021
+S0250,Vegetation gain,1788,3603
+S0251,Vegetation gain,1881,1800
+S0252,Vegetation gain,1939,3173
+S0253,Vegetation gain,1976,1507
+S0254,Vegetation gain,1983,2110
+S0255,Vegetation gain,1985,1502
+S0256,Vegetation gain,2053,2467
+S0257,Vegetation gain,2131,3322
+S0258,Vegetation gain,2133,3339
+S0259,Vegetation gain,2151,1646
+S0260,Vegetation gain,2206,1881
+S0261,Vegetation gain,2270,703
+S0262,Vegetation gain,2305,3211
+S0263,Vegetation gain,2483,2043
+S0264,Vegetation gain,2529,3014
+S0265,Vegetation gain,2551,2831
+S0266,Vegetation gain,2578,3008
+S0267,Vegetation gain,2689,1268
+S0268,Vegetation gain,2759,2071
+S0269,Vegetation gain,2797,897
+S0270,Vegetation gain,2801,1163
+S0271,Vegetation gain,2867,1648
+S0272,Vegetation gain,2869,2336
+S0273,Vegetation gain,2902,2161
+S0274,Vegetation gain,2956,3158
+S0275,Vegetation gain,3038,2978
+S0276,Vegetation gain,3042,1215
+S0277,Vegetation gain,3121,1959
+S0278,Vegetation gain,3135,2439
+S0279,Vegetation gain,3152,2426
+S0280,Vegetation gain,3158,3058
+S0281,Vegetation gain,3193,2386
+S0282,Vegetation gain,3227,2743
+S0283,Vegetation gain,3246,2957
+S0284,Vegetation gain,3375,2751
+S0285,Vegetation gain,3387,2725
+S0286,Vegetation gain,3422,190
+S0287,Vegetation gain,3437,2046
+S0288,Vegetation gain,3489,2558
+S0289,Vegetation gain,3532,2901
+S0290,Vegetation gain,3533,2550
+S0291,Vegetation gain,3573,3004
+S0292,Vegetation gain,3584,2418
+S0293,Vegetation gain,3622,2372
+S0294,Vegetation gain,3627,2425
+S0295,Vegetation gain,3716,2633
+S0296,Vegetation gain,3756,2211
+S0297,Vegetation gain,3826,1897
+S0298,Vegetation gain,3826,2494
+S0299,Vegetation gain,4046,2276
+S0300,Vegetation gain,4062,2593
