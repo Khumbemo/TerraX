@@ -706,7 +706,9 @@ def test_forest_loss_with_images_in_between(client, tmp_path):
     mid_cut, mid_regrown = upload("s2_2019-01-24.tif", cut), upload("s2_2020-01-14.tif", regrown)
     assert run(client, "forest", {"a": a, "b": b}, {"mode": "ndvi"})["result"]["loss"]["pixels"] == 0
     # Given out of order: sorted by date, so the cut is the first step.
-    res = run(client, "forest", {"a": a, "b": b, "between": [mid_regrown, mid_cut]}, {"mode": "ndvi"})["result"]
+    # By default a drop must last to the next image: this cut is back to 0.75 a year later, so it is not loss.
+    assert run(client, "forest", {"a": a, "b": b, "between": [mid_regrown, mid_cut]}, {"mode": "ndvi"})["result"]["loss"]["pixels"] == 0
+    res = run(client, "forest", {"a": a, "b": b, "between": [mid_regrown, mid_cut]}, {"mode": "ndvi", "lastingDrops": False})["result"]
     assert res["loss"]["pixels"] == 100 and [s["pixels"] for s in res["lossBySteps"]] == [100, 0, 0]
     assert res["lossBySteps"][0]["to"] == "s2_2019-01-24.tif"
     late = upload("s2_2022-01-08.tif", cut)

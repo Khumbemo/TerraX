@@ -147,6 +147,8 @@ export default function ForestLossTool({ onOutput, boundary }: Props) {
   const [b, setB] = useState<Slot | null>(null);
   // Images between the earlier and later one (yearly loss); read with the later image's bands.
   const [mids, setMids] = useState<StoredFile<RasterMeta>[]>([]);
+  // With images in between: a drop counts only if the next image is still that far below (not a one-image dip).
+  const [lasting, setLasting] = useState(true);
   const job = useJob();
   const busy = job.busy;
   const files = useUpload<RasterMeta>(['raster'], 'a GeoTIFF raster TerraX can read');
@@ -234,7 +236,7 @@ export default function ForestLossTool({ onOutput, boundary }: Props) {
         runJob<ForestJob>(
           'forest',
           { a: sa.file.id, b: sb?.file.id, between: m === 'ndvi' && between.length ? between.map(f => f.id) : undefined, biomass: em?.biomass, forestMap: fm?.file },
-          { mode: m, bandsA: sa.bands, bandsB: sb?.bands ?? {}, bandsBetween: sb?.bands ?? {}, forestThreshold: fThr, lossThreshold: lThr, canopyThreshold: cThr, mmuHa, boundary, emissions: em?.params, forestMap: fm?.params },
+          { mode: m, bandsA: sa.bands, bandsB: sb?.bands ?? {}, bandsBetween: sb?.bands ?? {}, lastingDrops: lasting, forestThreshold: fThr, lossThreshold: lThr, canopyThreshold: cThr, mmuHa, boundary, emissions: em?.params, forestMap: fm?.params },
           { signal, onProgress },
         ),
       msg => {
@@ -323,12 +325,17 @@ export default function ForestLossTool({ onOutput, boundary }: Props) {
               onFiles={loadMids}
             />
             {mids.length > 0 && (
-              <p className="field-hint">
-                Loss is then a drop from any image to the next, so clearings that regrew before the later image still count.{' '}
-                <button type="button" className="btn btn-small" id="forest-between-clear" onClick={() => { setMids([]); setOut(null); onOutput(null); }}>
-                  Remove them
-                </button>
-              </p>
+              <>
+                <p className="field-hint">
+                  Loss is then a drop from any image to the next, so clearings that regrew before the later image still count.{' '}
+                  <button type="button" className="btn btn-small" id="forest-between-clear" onClick={() => { setMids([]); setOut(null); onOutput(null); }}>
+                    Remove them
+                  </button>
+                </p>
+                <label className="check" title="A drop counts only if the next image is still that far below the value before it. A dip in one image, such as a cloud the mask missed, is then not loss, but neither is a clearing that regrew that much within one step. A drop into the later image always counts.">
+                  <input id="forest-lasting" type="checkbox" checked={lasting} onChange={e => setLasting(e.target.checked)} /> A drop must last to the next image
+                </label>
+              </>
             )}
           </div>
         </div>

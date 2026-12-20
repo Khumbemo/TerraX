@@ -6,7 +6,10 @@
    With images in between (for example one per year), loss is a drop of the
    threshold or more from any image to the next one with data at the pixel, so
    a clearing that regrows before the last date (shifting cultivation) still
-   counts; gain still compares the first and last image.
+   counts; gain still compares the first and last image. By default a drop must
+   last: the next image with data must still be the threshold below the value
+   before the drop, so a one-image dip (unmasked cloud or haze) is not loss; a
+   drop into the last image has nothing after it and counts as it is.
 2. Hansen et al. (2013) Global Forest Change "lossyear", with an optional
    "treecover2000" layer to define the baseline forest.
 3. Burn severity from the differenced Normalized Burn Ratio, dNBR = NBR(pre) −
@@ -239,12 +242,14 @@ def _range_error(counts: list[tuple[int, int]], name: str, what: str, hint: str)
 
 
 def analyze_ndvi_change(before: Raster, before_bands: dict, after: Raster, after_bands: dict, forest_thr: float, loss_thr: float, boundary=None, mmu_ha: float = 0,
-                        baseline=None, between: list[tuple[Raster, dict]] | None = None) -> dict:
+                        baseline=None, between: list[tuple[Raster, dict]] | None = None, lasting: bool = True) -> dict:
     """NDVI change. Forest at the start is NDVI ≥ `forest_thr` on the earlier image, or, with a `baseline`
     (processing/baseline.py), that map's forest; loss is ΔNDVI ≤ `loss_thr` on forest.
 
     `between`: images dated between the two (in date order, with their bands). Loss is then a drop of `loss_thr`
     or more from any image to the next one with data at the pixel; a pixel needs data on the first and last image.
+    With `lasting`, a drop counts only if the next image with data after it is still `loss_thr` or more below the
+    value before the drop; a drop into the last image cannot be checked and counts.
     """
     between = between or []
     if not same_grid(before.meta, after.meta):
@@ -284,10 +289,18 @@ def analyze_ndvi_change(before: Raster, before_bands: dict, after: Raster, after
         if steps is None:
             c[forest & (d <= loss_thr)] = 2
         else:
+            series = [m.astype(np.float64) for m in mids] + [v1]
+            # The next value with data after each image (NaN after the last), for checking that a drop lasts.
+            later = [np.full(v0.shape, np.nan)]
+            for nxt in reversed(series[1:]):
+                later.insert(0, np.where(np.isfinite(nxt), nxt, later[0]))
             prev, drop, first = v0.copy(), np.zeros(v0.shape), np.zeros(v0.shape, dtype=np.uint8)
-            for k, nxt in enumerate([m.astype(np.float64) for m in mids] + [v1], start=1):
+            for k, (nxt, after_it) in enumerate(zip(series, later, strict=True), start=1):
                 seen = valid & np.isfinite(nxt)
                 step = np.where(seen, nxt - prev, 0)
+                if lasting:
+                    stays = ~np.isfinite(after_it) | (after_it - prev <= loss_thr)
+                    step = np.where(stays, step, 0)
                 first[(first == 0) & forest & (step <= loss_thr)] = k
                 drop = np.minimum(drop, step)
                 prev = np.where(seen, nxt, prev)
@@ -324,9 +337,12 @@ def analyze_ndvi_change(before: Raster, before_bands: dict, after: Raster, after
     if between:
         notes += [v.note for v in vm]
         notes.append(f"Loss is a drop of {abs(loss_thr):g} or more from any image to the next one with data at the pixel ({len(between) + 1} steps through "
-                     f"{len(between)} image{'s' if len(between) > 1 else ''} in between), so a clearing that regrew before the last image still counts, but a slow decline spread over several steps can be missed, "
-                     "and one hazy or cloud-edged image in the series can add false loss. Gain compares the first and last image only. The patch table's mean change is "
-                     "each cell's largest drop.")
+                     f"{len(between)} image{'s' if len(between) > 1 else ''} in between), so a clearing that regrew before the last image still counts, but a slow decline spread over several steps can be missed. "
+                     + ("A drop counts only if it lasts: the next image with data is still "
+                        f"{abs(loss_thr):g} or more below the value before the drop, so a one-image dip (cloud or haze the mask missed) is not loss, but neither is a clearing "
+                        "that regrew that much by the next image; a drop into the last image cannot be checked and counts. "
+                        if lasting else "Every drop counts, so one hazy or cloud-edged image in the series can add false loss. ")
+                     + "Gain compares the first and last image only. The patch table's mean change is each cell's largest counted drop.")
     patches = _patch_step("ndvi", classes, plan, 1, mmu_ha, notes)
     t = _Totals(plan, classes)
     by_step = None

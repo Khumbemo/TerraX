@@ -47,7 +47,7 @@ def run(ctx: ToolContext, inputs: dict, params: dict) -> dict:
         mids, mid_notes = _between(ctx, inputs, a, b)
         try:
             r = fp.analyze_ndvi_change(a, bands(params, "bandsA"), b, bands(params, "bandsB"), f_thr, l_thr, bnd, mmu, baseline=base,
-                                       between=[(m, bands(params, "bandsBetween")) for m in mids])
+                                       between=[(m, bands(params, "bandsBetween")) for m in mids], lasting=params.get("lastingDrops", True) is not False)
         except ValueError as e:
             raise ToolError(str(e)) from None
     elif mode == "burn":

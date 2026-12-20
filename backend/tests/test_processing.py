@@ -443,7 +443,7 @@ def test_ndvi_change_with_yearly_images_counts_clearing_that_regrew(tmp_path):
     y0 = np.full((h, w), 0.8)
     y1, y2, y3 = y0.copy(), y0.copy(), y0.copy()
     y1[0:10, 0:10] = 0.3  # 100 px cut in step 1 (y0 -> y1) …
-    y2[0:10, 0:10] = 0.6  # … regrowing …
+    y2[0:10, 0:10] = 0.5  # … still 0.3 below the start a year later, so the drop lasted …
     y3[0:10, 0:10] = 0.8  # … back to the start by the last date
     y2[20:25, 20:30] = 0.4  # 50 px cut in step 2 and still cut at the end
     y3[20:25, 20:30] = 0.45
@@ -452,14 +452,19 @@ def test_ndvi_change_with_yearly_images_counts_clearing_that_regrew(tmp_path):
     y3[25:30, 0:4] = 0.55
     y2[0, 39] = 0.7  # a slow decline: 0.25 over two dates, but no single step of 0.2, so only the two-date rule counts it
     y3[0, 39] = 0.55
+    y1[10:15, 30:40] = 0.3  # 50 px dip in one image only (an unmasked cloud): loss only when every drop counts
+    y3[28:30, 30:40] = 0.3  # 20 px cut into the last image: nothing after it to check, so it counts
     first, last = tif(tmp_path, "s2_2018-01-04.tif", [y0]), tif(tmp_path, "s2_2021-01-03.tif", [y3])
     mids = [(tif(tmp_path, "s2_2019-01-24.tif", [y1]), {}), (tif(tmp_path, "s2_2020-01-14.tif", [y2]), {})]
     two = forest.analyze_ndvi_change(first, {}, last, {}, 0.5, -0.2)
-    assert two["loss"]["pixels"] == 50 + 20 + 1 and two["lossBySteps"] is None
+    assert two["loss"]["pixels"] == 50 + 20 + 1 + 20 and two["lossBySteps"] is None
     r = forest.analyze_ndvi_change(first, {}, last, {}, 0.5, -0.2, between=mids)
-    assert r["loss"]["pixels"] == 100 + 50 + 20
+    assert r["loss"]["pixels"] == 100 + 50 + 20 + 20
     assert [(s["from"], s["to"], s["pixels"]) for s in r["lossBySteps"]] == [
-        ("s2_2018-01-04.tif", "s2_2019-01-24.tif", 100), ("s2_2019-01-24.tif", "s2_2020-01-14.tif", 50 + 20), ("s2_2020-01-14.tif", "s2_2021-01-03.tif", 0)]
+        ("s2_2018-01-04.tif", "s2_2019-01-24.tif", 100), ("s2_2019-01-24.tif", "s2_2020-01-14.tif", 50 + 20), ("s2_2020-01-14.tif", "s2_2021-01-03.tif", 20)]
+    assert any("A drop counts only if it lasts" in n for n in r["notes"])
+    every = forest.analyze_ndvi_change(first, {}, last, {}, 0.5, -0.2, between=mids, lasting=False)
+    assert [s["pixels"] for s in every["lossBySteps"]] == [100 + 50, 50 + 20, 20] and any("Every drop counts" in n for n in every["notes"])
     assert sum(s["ha"] for s in r["lossBySteps"]) == approx(r["loss"]["ha"])
     assert r["gain"] == two["gain"] and r["forestBefore"]["pixels"] == two["forestBefore"]["pixels"]
     assert any("from any image to the next one with data" in n for n in r["notes"])
@@ -468,5 +473,12 @@ def test_ndvi_change_with_yearly_images_counts_clearing_that_regrew(tmp_path):
     # Loss patches below the minimum mapping unit become stable forest and leave the per-step areas too.
     small = forest.analyze_ndvi_change(first, {}, last, {}, 0.5, -0.2, between=mids, mmu_ha=ground(25 * 900 / 10000, first) * 1.001)
     assert small["loss"]["pixels"] == 100 + 50 and [s["pixels"] for s in small["lossBySteps"]] == [100, 50, 0]
+    # A dip that half-recovers, still 0.2 below the start in the next image, lasted.
+    y1b = y0.copy()
+    y1b[5:15, 15:20] = 0.3
+    y2b = y0.copy()
+    y2b[5:15, 15:20] = 0.55
+    held = [(tif(tmp_path, "s2_2019-01-25.tif", [y1b]), {}), (tif(tmp_path, "s2_2020-01-15.tif", [y2b]), {})]
+    assert [s["pixels"] for s in forest.analyze_ndvi_change(first, {}, tif(tmp_path, "s2_2021-01-04.tif", [y0]), {}, 0.5, -0.2, between=held)["lossBySteps"]] == [50, 0, 0]
     with pytest.raises(ValueError, match="different grid"):
         forest.analyze_ndvi_change(first, {}, last, {}, 0.5, -0.2, between=[(tif(tmp_path, "s2_2019-06-01.tif", [np.zeros((10, 10))]), {})])
