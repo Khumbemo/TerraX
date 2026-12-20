@@ -59,6 +59,8 @@ interface ForestResult {
   histogram?: ChangeHistogram;
   /** The largest loss or burned patches (all of them are in the CSV download). */
   patchTable?: PatchRow[];
+  /** Loss per step from one image to the next, when images in between were given (NDVI change). */
+  lossBySteps?: ({ from: string; to: string } & AreaUnit)[] | null;
   notes: string[];
 }
 
@@ -143,6 +145,8 @@ export default function ForestLossTool({ onOutput, boundary }: Props) {
   const [mode, setMode] = useState<Mode>('ndvi');
   const [a, setA] = useState<Slot | null>(null);
   const [b, setB] = useState<Slot | null>(null);
+  // Images between the earlier and later one (yearly loss); read with the later image's bands.
+  const [mids, setMids] = useState<StoredFile<RasterMeta>[]>([]);
   const job = useJob();
   const busy = job.busy;
   const files = useUpload<RasterMeta>(['raster'], 'a GeoTIFF raster TerraX can read');
@@ -164,6 +168,24 @@ export default function ForestLossTool({ onOutput, boundary }: Props) {
     setMode(m);
     setA(null);
     setB(null);
+    setMids([]);
+    setOut(null);
+    onOutput(null);
+  };
+
+  const loadMids = async (picked: File[]) => {
+    const list = await job.run(
+      'mids',
+      async signal => {
+        const got: StoredFile<RasterMeta>[] = [];
+        for (const p of picked) got.push(await files.upload(p, signal));
+        return got;
+      },
+      fail,
+      { lane: 'mids' },
+    );
+    if (!list) return;
+    setMids(list);
     setOut(null);
     onOutput(null);
   };
@@ -196,7 +218,7 @@ export default function ForestLossTool({ onOutput, boundary }: Props) {
     onOutput(null);
   };
 
-  const run = async (sa = a, sb = b, m: Mode = mode) => {
+  const run = async (sa = a, sb = b, m: Mode = mode, between = mids) => {
     if (!sa || (m !== 'hansen' && !sb)) return;
     const fThr = Number(forestThr), lThr = Number(lossThr), cThr = Number(canopyThr), mmuHa = Number(mmu);
     if (!Number.isFinite(mmuHa) || mmuHa < 0 || mmuHa > 1000) return fail('Set the minimum mapping unit between 0 (off) and 1,000 ha.');
@@ -211,8 +233,8 @@ export default function ForestLossTool({ onOutput, boundary }: Props) {
       (signal, onProgress) =>
         runJob<ForestJob>(
           'forest',
-          { a: sa.file.id, b: sb?.file.id, biomass: em?.biomass, forestMap: fm?.file },
-          { mode: m, bandsA: sa.bands, bandsB: sb?.bands ?? {}, forestThreshold: fThr, lossThreshold: lThr, canopyThreshold: cThr, mmuHa, boundary, emissions: em?.params, forestMap: fm?.params },
+          { a: sa.file.id, b: sb?.file.id, between: m === 'ndvi' && between.length ? between.map(f => f.id) : undefined, biomass: em?.biomass, forestMap: fm?.file },
+          { mode: m, bandsA: sa.bands, bandsB: sb?.bands ?? {}, bandsBetween: sb?.bands ?? {}, forestThreshold: fThr, lossThreshold: lThr, canopyThreshold: cThr, mmuHa, boundary, emissions: em?.params, forestMap: fm?.params },
           { signal, onProgress },
         ),
       msg => {
@@ -236,7 +258,8 @@ export default function ForestLossTool({ onOutput, boundary }: Props) {
     setMode(m);
     setA(s1);
     setB(s2);
-    await run(s1, s2, m);
+    setMids([]);
+    await run(s1, s2, m, []);
   };
 
   // Re-run with the new boundary when it changes after an analysis.
@@ -284,6 +307,32 @@ export default function ForestLossTool({ onOutput, boundary }: Props) {
           {b && mode !== 'hansen' && <BandPicker prefix="forest-b" burn={mode === 'burn'} slot={b} onChange={bands => setB({ ...b, bands })} />}
         </div>
       </div>
+
+      {mode === 'ndvi' && (
+        <div className="drop-pair">
+          <div>
+            <FileDrop
+              id="forest-between"
+              compact
+              label="Images in between (optional, for example one per year)"
+              accept={TIF}
+              hint="GeoTIFFs · date in each file name · read with the later image’s bands"
+              busy={job.active.includes('mids')}
+              loaded={mids.length ? `${mids.length} image${mids.length > 1 ? 's' : ''} in between` : null}
+              onFile={f => loadMids([f])}
+              onFiles={loadMids}
+            />
+            {mids.length > 0 && (
+              <p className="field-hint">
+                Loss is then a drop from any image to the next, so clearings that regrew before the later image still count.{' '}
+                <button type="button" className="btn btn-small" id="forest-between-clear" onClick={() => { setMids([]); setOut(null); onOutput(null); }}>
+                  Remove them
+                </button>
+              </p>
+            )}
+          </div>
+        </div>
+      )}
 
       <div className="param-row">
         {mode === 'ndvi' ? (
@@ -385,6 +434,30 @@ export default function ForestLossTool({ onOutput, boundary }: Props) {
             </span>
           </div>
 
+          {result.mode === 'ndvi' && result.lossBySteps && result.lossBySteps.length > 0 && (
+            <div className="render-window" id="forest-loss-steps">
+              <div className="eyebrow">Loss by step (first drop of each cell)</div>
+              <table>
+                <thead>
+                  <tr>
+                    <th>From</th>
+                    <th>To</th>
+                    <th>Loss</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {result.lossBySteps.map(s => (
+                    <tr key={`${s.from}-${s.to}`}>
+                      <td>{s.from}</td>
+                      <td>{s.to}</td>
+                      <td>{formatArea(s)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+
           {result.mode === 'hansen' && result.byYear.length > 0 && (
             <div className="render-window">
               <div className="eyebrow">Loss by year {result.byYear[0].area.ha === null ? '(pixels)' : '(hectares)'}</div>
@@ -408,6 +481,7 @@ export default function ForestLossTool({ onOutput, boundary }: Props) {
             patches={result.patchTable}
             patchCount={result.patches?.count}
             formatHa={ha => areaHa(ha, units)}
+            steps={Boolean(result.lossBySteps?.length)}
           />
 
           <Notes items={result.notes} />

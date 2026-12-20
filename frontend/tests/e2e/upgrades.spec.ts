@@ -458,3 +458,46 @@ with rasterio.open(${JSON.stringify(masked)}, 'w', **prof) as d:
   await expect(covered).toContainText('60.0 % of');
   expect(errors).toEqual([]);
 });
+
+test('forest loss: images in between count a clearing that regrew before the later image', async ({ page }) => {
+  // Forest everywhere; a 1 ha plot cut in 2019 and grown back by 2021, as in shifting cultivation.
+  const dir = mkdtempSync(join(tmpdir(), 'terrax-yearly-'));
+  execFileSync('python3', ['-c', `
+import numpy as np, rasterio
+from rasterio.transform import from_origin
+def write(name, v):
+    with rasterio.open(${JSON.stringify(dir)} + '/' + name, 'w', driver='GTiff', width=60, height=60, count=1, dtype='float32',
+                       crs='EPSG:32646', transform=from_origin(600000, 2850000, 10, 10)) as d:
+        d.write(v.astype('float32'), 1)
+base = np.full((60, 60), 0.8)
+cut, regrowing, end = base.copy(), base.copy(), base.copy()
+cut[10:20, 10:20] = 0.2
+regrowing[10:20, 10:20] = 0.6
+end[59, 59] = 0.79
+write('ndvi_2018-01-04.tif', base); write('ndvi_2019-01-24.tif', cut); write('ndvi_2020-01-14.tif', regrowing); write('ndvi_2021-01-03.tif', end)
+`]);
+  const errors = await start(page);
+  await openTool(page, 'Forest loss');
+  await page.setInputFiles('#forest-a', join(dir, 'ndvi_2018-01-04.tif'));
+  await page.setInputFiles('#forest-b', join(dir, 'ndvi_2021-01-03.tif'));
+  const go = page.locator('button.btn-primary:has-text("Estimate forest loss")');
+  await expect(go).toBeEnabled();
+  await go.click();
+  const loss = page.locator('.result-block .stat', { hasText: 'Forest loss' });
+  await expect(loss).toBeVisible();
+  const twoDate = await loss.innerText();
+  await expect(page.locator('#forest-loss-steps')).toHaveCount(0);
+  // Given out of date order: TerraX orders them by the dates in their names.
+  await page.setInputFiles('#forest-between', [join(dir, 'ndvi_2020-01-14.tif'), join(dir, 'ndvi_2019-01-24.tif')]);
+  await expect(page.locator('#forest-between').locator('..')).toContainText('2 images in between');
+  await go.click();
+  const steps = page.locator('#forest-loss-steps tbody tr');
+  await expect(steps).toHaveCount(3);
+  await expect(steps.nth(0)).toContainText('ndvi_2018-01-04.tif');
+  await expect(steps.nth(0)).toContainText('ndvi_2019-01-24.tif');
+  await expect(loss).not.toHaveText(twoDate);
+  await expect(page.locator('.result-block')).toContainText('from any image to the next one with data');
+  await page.click('#forest-between-clear');
+  await expect(page.locator('#forest-between-clear')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});

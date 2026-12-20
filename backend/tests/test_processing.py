@@ -435,3 +435,38 @@ def test_geographic_cell_spacing_matches_geodesic_distances():
         _, _, ew = g.inv(10.0, lat, 10.0 + d, lat)
         _, _, ns = g.inv(10.0, lat - d / 2, 10.0, lat + d / 2)
         assert geo.dx[1] == approx(ew, rel=1e-6) and geo.dy[1] == approx(ns, rel=1e-6), lat
+
+
+def test_ndvi_change_with_yearly_images_counts_clearing_that_regrew(tmp_path):
+    """Shifting cultivation: cut in year 2, regrown by the last date. Two dates miss it; the yearly steps catch it."""
+    w, h = 40, 30
+    y0 = np.full((h, w), 0.8)
+    y1, y2, y3 = y0.copy(), y0.copy(), y0.copy()
+    y1[0:10, 0:10] = 0.3  # 100 px cut in step 1 (y0 -> y1) …
+    y2[0:10, 0:10] = 0.6  # … regrowing …
+    y3[0:10, 0:10] = 0.8  # … back to the start by the last date
+    y2[20:25, 20:30] = 0.4  # 50 px cut in step 2 and still cut at the end
+    y3[20:25, 20:30] = 0.45
+    y1[25:30, 0:4] = np.nan  # 20 px with no data in the middle: compared across the gap (y0 -> y2)
+    y2[25:30, 0:4] = 0.5
+    y3[25:30, 0:4] = 0.55
+    y2[0, 39] = 0.7  # a slow decline: 0.25 over two dates, but no single step of 0.2, so only the two-date rule counts it
+    y3[0, 39] = 0.55
+    first, last = tif(tmp_path, "s2_2018-01-04.tif", [y0]), tif(tmp_path, "s2_2021-01-03.tif", [y3])
+    mids = [(tif(tmp_path, "s2_2019-01-24.tif", [y1]), {}), (tif(tmp_path, "s2_2020-01-14.tif", [y2]), {})]
+    two = forest.analyze_ndvi_change(first, {}, last, {}, 0.5, -0.2)
+    assert two["loss"]["pixels"] == 50 + 20 + 1 and two["lossBySteps"] is None
+    r = forest.analyze_ndvi_change(first, {}, last, {}, 0.5, -0.2, between=mids)
+    assert r["loss"]["pixels"] == 100 + 50 + 20
+    assert [(s["from"], s["to"], s["pixels"]) for s in r["lossBySteps"]] == [
+        ("s2_2018-01-04.tif", "s2_2019-01-24.tif", 100), ("s2_2019-01-24.tif", "s2_2020-01-14.tif", 50 + 20), ("s2_2020-01-14.tif", "s2_2021-01-03.tif", 0)]
+    assert sum(s["ha"] for s in r["lossBySteps"]) == approx(r["loss"]["ha"])
+    assert r["gain"] == two["gain"] and r["forestBefore"]["pixels"] == two["forestBefore"]["pixels"]
+    assert any("from any image to the next one with data" in n for n in r["notes"])
+    md = forest.forest_markdown(r, ["a", "b"])
+    assert "Forest loss (ΔNDVI ≤ -0.2 in any step)" in md and "| s2_2018-01-04.tif | s2_2019-01-24.tif | " in md
+    # Loss patches below the minimum mapping unit become stable forest and leave the per-step areas too.
+    small = forest.analyze_ndvi_change(first, {}, last, {}, 0.5, -0.2, between=mids, mmu_ha=ground(25 * 900 / 10000, first) * 1.001)
+    assert small["loss"]["pixels"] == 100 + 50 and [s["pixels"] for s in small["lossBySteps"]] == [100, 50, 0]
+    with pytest.raises(ValueError, match="different grid"):
+        forest.analyze_ndvi_change(first, {}, last, {}, 0.5, -0.2, between=[(tif(tmp_path, "s2_2019-06-01.tif", [np.zeros((10, 10))]), {})])

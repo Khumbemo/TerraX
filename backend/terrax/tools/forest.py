@@ -1,4 +1,4 @@
-"""Forest loss: two-date NDVI change, Hansen Global Forest Change and burn severity."""
+"""Forest loss: two-date (or yearly) NDVI change, Hansen Global Forest Change and burn severity."""
 
 from __future__ import annotations
 
@@ -19,6 +19,8 @@ SLOT_NAMES = {
     "hansen": ("Loss year (lossyear)", "Tree cover 2000"),
     "burn": ("Pre-fire image", "Post-fire image"),
 }
+#: Most images between the earlier and later one (yearly loss).
+MAX_BETWEEN = 30
 
 
 @tool("forest")
@@ -41,8 +43,11 @@ def run(ctx: ToolContext, inputs: dict, params: dict) -> dict:
         if l_thr >= 0:
             raise ToolError("Set the forest threshold between −1 and 1, and the loss threshold below 0 (for example −0.2).")
         base = _baseline(ctx, inputs, params, a) if inputs.get("forestMap") else None
+        assert b is not None  # required for ndvi
+        mids, mid_notes = _between(ctx, inputs, a, b)
         try:
-            r = fp.analyze_ndvi_change(a, bands(params, "bandsA"), b, bands(params, "bandsB"), f_thr, l_thr, bnd, mmu, baseline=base)
+            r = fp.analyze_ndvi_change(a, bands(params, "bandsA"), b, bands(params, "bandsB"), f_thr, l_thr, bnd, mmu, baseline=base,
+                                       between=[(m, bands(params, "bandsBetween")) for m in mids])
         except ValueError as e:
             raise ToolError(str(e)) from None
     elif mode == "burn":
@@ -78,6 +83,8 @@ def run(ctx: ToolContext, inputs: dict, params: dict) -> dict:
         fname = f"{base}_{kind}_patches.csv"
         downloads.append(ctx.download(f"Export {kind} patches (CSV)", fname, ctx.text(fname, fp.patch_csv(table)), "text/csv") | {"rows": len(table)})
     r["patchTable"] = table[: fp.TABLE_PATCHES]
+    if mode == "ndvi":
+        r["notes"][:0] = mid_notes
     if aligned:
         r["notes"].insert(0, aligned)
     md = fp.forest_markdown(r, [f"{slot[i]}: {n}" for i, n in enumerate(names)])
@@ -99,17 +106,57 @@ def run(ctx: ToolContext, inputs: dict, params: dict) -> dict:
     })
 
 
-def _align(ctx: ToolContext, a: Raster, b: Raster, names: tuple[str, str]) -> tuple[Raster, str]:
+def _align(ctx: ToolContext, a: Raster, b: Raster, names: tuple[str, str], out: str = "aligned.tif") -> tuple[Raster, str]:
     """The second image resampled onto the first one's grid, when both are georeferenced and overlap."""
     ctx.progress(0.1, f"Lining the {names[1].lower()} up with the {names[0].lower()}")
-    out = ctx.dir / "aligned.tif"
-    if not warp_to_grid(b.path, a.path, out):
+    path = ctx.dir / out
+    if not warp_to_grid(b.path, a.path, path):
         raise ToolError(f"The two images are on different grids ({a.meta.width}×{a.meta.height} vs {b.meta.width}×{b.meta.height}) and could not be lined up: "
                         "both need a coordinate reference system, and they must overlap. Export both dates with the same region, scale and CRS.")
     note = (f"The {names[1].lower()} ({b.meta.filename}, {b.meta.width}×{b.meta.height} pixels) was on a different grid, so it was resampled onto the "
             f"{names[0].lower()}'s grid ({a.meta.width}×{a.meta.height}) with bilinear interpolation. This smooths it slightly; exporting both dates "
             "with the same region, scale and CRS avoids it.")
-    return Raster(out, b.meta.filename, max_pixels=settings().max_pixels), note
+    return Raster(path, b.meta.filename, max_pixels=settings().max_pixels), note
+
+
+def _between(ctx: ToolContext, inputs: dict, a: Raster, b: Raster) -> tuple[list[Raster], list[str]]:
+    """Images between the earlier and later one, in date order (dates from the file names), on the earlier one's grid."""
+    from ..processing.dates import date_from_filename
+
+    ids = inputs.get("between") or []
+    if not isinstance(ids, list) or not all(isinstance(i, str) and i for i in ids):
+        raise ToolError("List the images in between by their file ids.")
+    if len(ids) > MAX_BETWEEN:
+        raise ToolError(f"Add at most {MAX_BETWEEN} images in between.")
+    if not ids:
+        return [], []
+    if len(set(ids) | {inputs.get("a"), inputs.get("b")}) < len(ids) + 2:
+        raise ToolError("An image in between is the same file as another image. Choose one image per date.")
+    found = []
+    for fid in ids:
+        f = ctx.file(fid)
+        if f.kind != "raster":
+            raise ToolError(f"{f.name} is not a GeoTIFF raster TerraX can read.")
+        found.append((Raster(f.path, f.name, max_pixels=settings().max_pixels), date_from_filename(f.name)))
+    undated = [r.meta.filename for r, d in found if d is None]
+    if undated:
+        raise ToolError(f"No date found in: {', '.join(undated)}. Put the acquisition date in each file name (for example S2_2021-01-03.tif), "
+                        "so the images in between can be put in order.")
+    start, end = date_from_filename(a.meta.filename), date_from_filename(b.meta.filename)
+    if start is None or end is None:
+        raise ToolError("Put the acquisition date in the earlier and later images' file names too (for example S2_2018-01-04.tif), "
+                        "so the images in between can be checked against them.")
+    dated = sorted(((r, d) for r, d in found if d is not None), key=lambda x: x[1])
+    days = [d for _, d in dated]
+    if len(set(days)) < len(days) or not all(start < d < end for d in days):
+        raise ToolError(f"Each image in between needs its own date after the earlier image ({start}) and before the later one ({end}).")
+    out, notes = [], []
+    for r, d in dated:
+        if not same_grid(a.meta, r.meta):
+            r, note = _align(ctx, a, r, ("Earlier image", f"Image of {d}"), out=f"aligned_{d}.tif")
+            notes.append(note)
+        out.append(r)
+    return out, notes
 
 
 def _baseline(ctx: ToolContext, inputs: dict, params: dict, a):

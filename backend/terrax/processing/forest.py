@@ -3,6 +3,10 @@
 1. Two-date NDVI differencing: forest = NDVI(before) ≥ forest threshold; loss =
    forest pixels whose ΔNDVI = NDVI(after) − NDVI(before) is at or below the loss
    threshold. Gain = non-forest pixels that rise by at least the same magnitude.
+   With images in between (for example one per year), loss is a drop of the
+   threshold or more from any image to the next one with data at the pixel, so
+   a clearing that regrows before the last date (shifting cultivation) still
+   counts; gain still compares the first and last image.
 2. Hansen et al. (2013) Global Forest Change "lossyear", with an optional
    "treecover2000" layer to define the baseline forest.
 3. Burn severity from the differenced Normalized Burn Ratio, dNBR = NBR(pre) −
@@ -235,23 +239,36 @@ def _range_error(counts: list[tuple[int, int]], name: str, what: str, hint: str)
 
 
 def analyze_ndvi_change(before: Raster, before_bands: dict, after: Raster, after_bands: dict, forest_thr: float, loss_thr: float, boundary=None, mmu_ha: float = 0,
-                        baseline=None) -> dict:
+                        baseline=None, between: list[tuple[Raster, dict]] | None = None) -> dict:
     """NDVI change. Forest at the start is NDVI ≥ `forest_thr` on the earlier image, or, with a `baseline`
-    (processing/baseline.py), that map's forest; loss is ΔNDVI ≤ `loss_thr` on forest."""
+    (processing/baseline.py), that map's forest; loss is ΔNDVI ≤ `loss_thr` on forest.
+
+    `between`: images dated between the two (in date order, with their bands). Loss is then a drop of `loss_thr`
+    or more from any image to the next one with data at the pixel; a pixel needs data on the first and last image.
+    """
+    between = between or []
     if not same_grid(before.meta, after.meta):
         raise ValueError(f"The two images are on different grids ({before.meta.width}×{before.meta.height} vs {after.meta.width}×{after.meta.height}, or different extents or CRS). Export both dates with the same region, scale and CRS so pixels line up.")
+    for r, _ in between:
+        if not same_grid(before.meta, r.meta):
+            raise ValueError(f"{r.meta.filename} is on a different grid from {before.meta.filename} ({r.meta.width}×{r.meta.height} vs {before.meta.width}×{before.meta.height}, or a different extent or CRS). Export every date with the same region, scale and CRS so pixels line up.")
     if loss_thr >= 0:
         raise ValueError("The loss threshold must be negative (a drop in NDVI).")
     vb = _Values(before, before_bands, "ndvi", ("nir", "red"))
     va = _Values(after, after_bands, "ndvi", ("nir", "red"))
+    vm = [_Values(r, bd, "ndvi", ("nir", "red")) for r, bd in between]
     plan = StripPlan(before, boundary)
     classes = np.zeros((plan.height, plan.width), dtype=np.uint8)
+    # Step (1 = first image to the next) of each loss cell's first drop, when there are images in between.
+    steps = np.zeros((plan.height, plan.width), dtype=np.uint8) if between else None
 
     thresholds = _nearby_thresholds(forest_thr) if baseline is None else []
 
-    def work(st: Strip) -> tuple[int, float, int, tuple[int, int], tuple[int, int], np.ndarray, np.ndarray, tuple[np.ndarray, np.ndarray], np.ndarray]:
+    def work(st: Strip) -> tuple[int, float, int, tuple[int, int], tuple[int, int], np.ndarray, np.ndarray, tuple[np.ndarray, np.ndarray], np.ndarray, list[tuple[int, int]]]:
         b, a = vb.rows(st.r0, st.r1), va.rows(st.r0, st.r1)
+        mids = [v.rows(st.r0, st.r1) for v in vm]
         rb, ra = _out_of_range(b), _out_of_range(a)
+        rm = [_out_of_range(m) for m in mids]
         inside = _clip_rows(st, b, a)
         # Compare in float64, as JavaScript did, so values exactly on a threshold are classed the same way.
         v0, v1 = b.astype(np.float64), a.astype(np.float64)
@@ -263,14 +280,28 @@ def analyze_ndvi_change(before: Raster, before_bands: dict, after: Raster, after
         forest = valid & (baseline.forest[st.rows] if baseline is not None else (v0 >= forest_thr))
         gain = valid & ~forest & (d >= -loss_thr)
         c[forest] = 1
-        c[forest & (d <= loss_thr)] = 2
+        drop = d  # the change that makes a loss cell: the two-date ΔNDVI, or each cell's largest step drop
+        if steps is None:
+            c[forest & (d <= loss_thr)] = 2
+        else:
+            prev, drop, first = v0.copy(), np.zeros(v0.shape), np.zeros(v0.shape, dtype=np.uint8)
+            for k, nxt in enumerate([m.astype(np.float64) for m in mids] + [v1], start=1):
+                seen = valid & np.isfinite(nxt)
+                step = np.where(seen, nxt - prev, 0)
+                first[(first == 0) & forest & (step <= loss_thr)] = k
+                drop = np.minimum(drop, step)
+                prev = np.where(seen, nxt, prev)
+            c[forest & (first > 0)] = 2
+            steps[st.rows] = np.where(c == 2, first, 0)
         c[gain] = 4
         c[valid & ~forest & ~gain] = 3
         classes[st.rows] = c
-        nearby = np.array([_cells(st, valid & (v0 >= ft) & (d <= loss_thr)) for ft in thresholds]).reshape(len(thresholds), 2)
-        return int(valid.sum()), float(d[valid].sum()), inside, rb, ra, _tally(st, b, a), _histogram(d[forest]), _change_on_target(st, plan.width, c == 2, d), nearby
+        nearby = np.array([_cells(st, valid & (v0 >= ft) & (drop <= loss_thr)) for ft in thresholds]).reshape(len(thresholds), 2)
+        return int(valid.sum()), float(d[valid].sum()), inside, rb, ra, _tally(st, b, a), _histogram(d[forest]), _change_on_target(st, plan.width, c == 2, drop), nearby, rm
 
     parts = plan.map(work)
+    for i, (r, _) in enumerate(between):
+        _range_error([p[9][i] for p in parts], r.meta.filename, "NDVI", "For multi-band imagery, assign the red and NIR bands.")
     _range_error([p[3] for p in parts], before.meta.filename, "NDVI", "For multi-band imagery, assign the red and NIR bands.")
     _range_error([p[4] for p in parts], after.meta.filename, "NDVI", "For multi-band imagery, assign the red and NIR bands.")
     n_valid = sum(p[0] for p in parts)
@@ -290,12 +321,24 @@ def analyze_ndvi_change(before: Raster, before_bands: dict, after: Raster, after
     _finish(plan, notes, sum(p[2] for p in parts))
     coverage = _coverage([p[5] for p in parts], notes, boundary is not None)
     sensitivity = _sensitivity(thresholds, np.sum([p[8] for p in parts], axis=0), forest_thr, notes, coverage) if thresholds else None
+    if between:
+        notes += [v.note for v in vm]
+        notes.append(f"Loss is a drop of {abs(loss_thr):g} or more from any image to the next one with data at the pixel ({len(between) + 1} steps through "
+                     f"{len(between)} image{'s' if len(between) > 1 else ''} in between), so a clearing that regrew before the last image still counts, but a slow decline spread over several steps can be missed, "
+                     "and one hazy or cloud-edged image in the series can add false loss. Gain compares the first and last image only. The patch table's mean change is "
+                     "each cell's largest drop.")
     patches = _patch_step("ndvi", classes, plan, 1, mmu_ha, notes)
     t = _Totals(plan, classes)
+    by_step = None
+    if steps is not None:
+        steps[classes != 2] = 0  # loss patches below the minimum mapping unit are stable forest now
+        names = [before.meta.filename, *(r.meta.filename for r, _ in between), after.meta.filename]
+        per = _Totals(plan, steps, len(names))
+        by_step = [{"from": names[k - 1], "to": names[k]} | per.unit(k) for k in range(1, len(names))]
     return {"mode": "ndvi", "coverage": coverage, "sensitivity": sensitivity, "histogram": _hist_result([p[6] for p in parts], "ΔNDVI on forest at the start"),
             "_change": _joined([p[7] for p in parts]), "forestThreshold": forest_thr if baseline is None else None, "forestRule": rule, "lossThreshold": loss_thr, "forestBefore": t.unit(1, 2), "loss": t.unit(2),
             "gain": t.unit(4), "validPixels": n_valid, "meanDelta": sum_d / n_valid if n_valid else None,
-            "classes": classes, "width": plan.width, "height": plan.height, "patches": patches, "notes": notes}
+            "classes": classes, "width": plan.width, "height": plan.height, "patches": patches, "notes": notes, "lossBySteps": by_step}
 
 
 def analyze_hansen(loss_year: Raster, tree_cover: Raster | None, canopy_thr: float, boundary=None, mmu_ha: float = 0) -> dict:
@@ -507,9 +550,12 @@ def forest_markdown(r: dict, names: list[str]) -> str:
     if r["mode"] == "ndvi":
         pct = r["loss"]["pixels"] / r["forestBefore"]["pixels"] * 100 if r["forestBefore"]["pixels"] else None
         lines += ["| Measure | Value |", "|---|---|", f"| Forest at start ({r['forestRule']}) | {fa(r['forestBefore'])} |",
-                  f"| Forest loss (ΔNDVI ≤ {r['lossThreshold']:g}) | {fa(r['loss'])} |",
+                  f"| Forest loss (ΔNDVI ≤ {r['lossThreshold']:g}{' in any step' if r.get('lossBySteps') else ''}) | {fa(r['loss'])} |",
                   f"| Loss as share of starting forest | {f'{pct:.2f} %' if pct is not None else '—'} |", f"| Vegetation gain on non-forest | {fa(r['gain'])} |",
                   f"| Mean ΔNDVI (all valid pixels) | {fmt(r['meanDelta'])} |", f"| Valid pixels compared | {r['validPixels']:,} |", *_coverage_rows(r), ""]
+        if r.get("lossBySteps"):
+            lines += ["### Loss by step (first drop of each cell)", "", "| From | To | Loss |", "|---|---|---|",
+                      *[f"| {s['from']} | {s['to']} | {fa(s)} |" for s in r["lossBySteps"]], ""]
     elif r["mode"] == "burn":
         v = r["validPixels"]
         lines += ["| Measure | Value |", "|---|---|", f"| Burned area (dNBR ≥ 0.1) | {fa(r['burned'])} |", f"| Mean dNBR (all valid pixels) | {fmt(r['meanDnbr'])} |",
