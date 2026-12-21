@@ -94,7 +94,9 @@ gives wider intervals, which the paper must report.
 ## Accuracy and area from AI labels (provisional)
 
 **The labels are not a human interpretation.** All 300 points were labelled by an AI assistant (Claude, in this
-session) from the yearly Sentinel-2 views above, blind to the map class (the key was joined only after the last label),
+session) from the yearly Sentinel-2 views above, without the key (it was joined only after the last label), but not
+fully blind to the map class: each view showed the point id, and TerraX numbers points class by class (S0001–S0075
+Stable forest, S0076–S0150 Forest loss, S0151–S0225 Non-forest, S0226–S0300 Vegetation gain),
 following `LABELLING.md`, with a confidence and a note for each point (`sample/ai_labels.csv`). They come from the same
 10 m sensor as the map, not from finer imagery, so they cannot see what the map cannot, and an AI reading of image
 chips has not been validated for this task. Until a person has checked at least a random subset, treat every number
@@ -183,7 +185,7 @@ This round changes two things and draws a new sample.
 | --- | --- | --- |
 | Forest at the start | Hansen GFC v1.13 tree cover in 2000 ≥ 30 %, set to 0 where Hansen maps loss in 2001–2017 (`hansen_baseline.py`), patches of at least 0.5 ha: 72,191.9 ha | Forest from before 2018, independent of the Sentinel-2 images; 30 % was the owner's choice. Hansen's 2000–2012 gain layer is not used, so forest grown since 2000 is missing |
 | Images in between | 2019-01-24, 2020-01-14, 2021-01-03, 2022-01-08, 2023-01-03, 2024-01-23 (the yearly views' dates, same grid and mask as the main images) | Clearings that regrow before 2025 show up only between the two dates |
-| Loss | NDVI drop of 0.2 or more from any January to the next ("count every drop", the owner's choice), patches under 0.5 ha removed | Needs TerraX with images in between, Khumbemo/TerraX#105, not yet merged |
+| Loss | NDVI drop of 0.2 or more from any January to the next ("count every drop", the owner's choice), patches under 0.5 ha removed | Needs TerraX with images in between, Khumbemo/TerraX#105 |
 
 | | Two dates | Yearly |
 | --- | ---: | ---: |
@@ -206,7 +208,10 @@ like `sample/`. **These are different points from the first sample**: TerraX num
 S0155 here is not S0155 there.
 
 Labelled the same way as the first sample, with the same caveat: **an AI assistant labelled all 300 points from the
-10 m yearly views, blind to the map class; no person has checked them** (`sample_hansen_yearly/ai_labels.csv`, with
+10 m yearly views; no person has checked them**. The views were meant to be blind to the map class but were not
+fully: they showed the point id, and TerraX numbers its points class by class (S0001–S0075 Stable forest, S0076–S0150
+Forest loss, S0151–S0225 Non-forest, S0226–S0300 Vegetation gain), so the id gave the class away. The same holds for
+the first sample. See the lasting-drops round below, which hides the ids (`sample_hansen_yearly/ai_labels.csv`, with
 the years of clearing and regrowth where seen). Confidence: 87 high, 117 medium, 96 low. Two "Can't tell" (S0054,
 S0297) are left out. Conventions used where the protocol is silent: a cloudy 2018 view was read from 2019; grey-mauve
 secondary growth was labelled Stable forest (low confidence); a cell teal in 2018 and mauve or red by 2025 was
@@ -240,7 +245,7 @@ hide up to about 2,760 ha more; about 171 points there would be needed. What the
   year in 2024 (S0078 has an unmasked cloud). Forest does not clear and regrow to its old NDVI in a year, so these
   are cloud or haze that the scene classification did not mask, and "count every drop" counts them. The 2019→2020
   step (742.4 ha) is likely inflated. Requiring a drop to last to the next image, or a stricter cloud mask, would
-  remove most of them; neither is done here.
+  remove most of them; the lasting-drops round below does the first.
 - **Hansen's 2000 tree cover misses forest.** 27 of 75 Non-forest points were labelled Stable forest (14 with low
   confidence, partly the grey-mauve convention above), and 8 were labelled loss. Forest that grew after 2000 is not
   in the baseline.
@@ -248,6 +253,76 @@ hide up to about 2,760 ha more; about 171 points there would be needed. What the
 - **Mapped gain is still mostly not gain**: 39 of 74 gain points were labelled Non-forest.
 - Seen while labelling: the 2019-01-24 views often have a teal-green cast over the whole frame, which can look like
   clearing (labels compared structure, not colour alone); 2020-01-14 and 2024-01-23 have clouds the mask missed.
+
+## Rerun: lasting drops
+
+The yearly run counted every drop, so a one-image dip from cloud or haze the mask missed became loss. TerraX now has a
+setting, on by default, that counts a drop only if it lasts: the next image with data must still be 0.2 or more below
+the value before the drop (Khumbemo/TerraX#106, not yet merged). A drop into the last image (2024→2025) cannot be
+checked and counts; that was the owner's choice. Everything else is as in the yearly run.
+
+| | Yearly, every drop | Yearly, lasting drops |
+| --- | ---: | ---: |
+| Forest loss | 3,391.2 ha, 2,132 patches, largest 45.1 ha | 875.0 ha, 615 patches, largest 31.5 ha |
+| Loss removed by the 0.5 ha minimum | 2,880.3 ha in 55,603 patches | 1,188.5 ha in 25,036 patches |
+| Vegetation gain | 582.4 ha | 582.4 ha |
+| TerraX loss pixels that Hansen also maps (2018–2024) | 26.6 % | 41.2 % |
+| Hansen loss pixels that TerraX also maps | 42.9 % | 17.1 % |
+| 90 m blocks: TerraX loss blocks with Hansen loss | 36.5 % | 53.7 % |
+| 90 m blocks: Hansen loss blocks with TerraX loss | 55.9 % | 22.8 % |
+
+Loss by step (first counted drop of each cell), in hectares: 2018→2019 94.1, 2019→2020 80.1, 2020→2021 84.3,
+2021→2022 107.9, 2022→2023 206.2, 2023→2024 121.4, 2024→2025 181.0. The 2019→2020 step that cloud had inflated fell
+from 742.4 to 80.1 ha. The rule also drops jhum whose NDVI was back within 0.2 of its old value by the next January,
+which is part of why the map lost three quarters of its loss. Report and agreement in `results/hansen_lasting/`.
+
+### New sample, partly blind
+
+Drawn by the same API call on this run: 300 points, 75 per class (shares of the mapped area: Stable forest 80.07 %,
+Forest loss 0.98 %, Non-forest 18.29 %, Vegetation gain 0.65 %). Files in `sample_hansen_lasting/`.
+
+- **Non-forest and Vegetation gain (150 points) are the same points as in the yearly sample.** These two classes do not
+  change between the runs, and TerraX drew the same ids at the same places. Their labels were copied from
+  `sample_hansen_yearly/ai_labels.csv` (matched by id and checked by latitude and longitude) and are marked "reused" in
+  the notes. They carry the id caveat above.
+- **Stable forest and Forest loss (150 points) were labelled blind.** `yearly_views.py --blind` shows each point under a
+  new number in a random order (seed 20261220) with no id; the key from number to id, `key/blind_order.csv`, was joined
+  only after all 150 were labelled. Same labeller (an AI assistant), same views and conventions as before; no person has
+  checked them. Confidence of the blind labels: 37 high, 76 medium, 37 low. One "Can't tell" (S0061, cloud in every
+  year) and the reused S0297 are left out.
+
+| Map \ label | Stable forest | Forest loss | Non-forest | Vegetation gain |
+| --- | ---: | ---: | ---: | ---: |
+| Stable forest | 56 | 9 | 8 | 1 |
+| Forest loss | 2 | 69 | 4 | 0 |
+| Non-forest | 27 | 8 | 38 | 2 |
+| Vegetation gain | 14 | 2 | 39 | 19 |
+
+| Class | User's accuracy | Producer's accuracy | Mapped (ha) | Estimated (ha, 95 % CI) |
+| --- | --- | --- | ---: | ---: |
+| Stable forest | 75.7 ± 9.8 % | 90.0 ± 2.9 % | 71,317 | 59,967 ± 7,242 |
+| Forest loss | 92.0 ± 6.2 % | 7.2 ± 3.5 % | 875 | 11,232 ± 5,469 |
+| Non-forest | 50.7 ± 11.4 % | 50.6 ± 16.7 % | 16,289 | 16,317 ± 5,409 |
+| Vegetation gain | 25.7 ± 10.0 % | 9.7 ± 12.8 % | 582 | 1,548 ± 1,982 |
+
+Overall accuracy 70.9 ± 8.2 %. Full output in `results/hansen_lasting/accuracy_ai_labels.{txt,json}`. What the labels
+suggest, if they hold up:
+
+- **What is mapped as loss is loss.** 69 of 75 mapped-loss points were labelled loss (yearly run: 45 of 75). Only 2
+  were labelled Stable forest, against 22 before, so the rule removed the cloud dips. 12 of the 69 had regrown by 2025.
+- **Most loss is now off the map.** Producer's accuracy for loss fell to 7.2 %. 9 of 74 Stable-forest points were
+  labelled loss (7 low confidence, 2 medium); with Stable forest weighing 80 % of the area, those 9 points carry the
+  estimate of 11,232 ± 5,469 ha. All 9 are pixels that the every-drop run had also mapped as stable, so the rule did
+  not move them there.
+- **The blind labels found loss the earlier labels did not.** In the yearly sample, 0 of 74 Stable-forest points were
+  labelled loss; here 9 of 74 (Fisher's exact test, p = 0.003). The two strata are not the same pixels, and only 3.5 %
+  of this stratum was loss in the every-drop map, so a different map does not explain it. Seeing the map class in
+  the earlier rounds may have pulled labels toward the map, or the blind labeller may over-call faint clearings; this
+  sample cannot tell which. Counting the 21 low-confidence loss labels as Stable forest (a sensitivity check, not a
+  result) gives loss 3,710 ± 2,811 ha, user's accuracy 78.7 % and producer's accuracy 18.6 %.
+- **The rule trades one error for another.** Every drop: more loss mapped, a third of it false. Lasting drops: almost
+  none false, most missed. Neither run's loss estimate is tight; both sit above Hansen's 2,104.8 ha for 2018–2024.
+- The Non-forest and gain rows are the reused labels, so they repeat the yearly round's findings.
 
 ## Rebuild
 
@@ -284,6 +359,13 @@ python scripts/sample_district.py hansen-yearly
 python scripts/labelling_sheet.py sample_hansen_yearly
 python scripts/yearly_views.py sample_hansen_yearly yearly_hy
 python scripts/accuracy_district.py sample_hansen_yearly/ai_labels.csv sample_hansen_yearly/key/kohima_sample_key.csv sample_hansen_yearly/key/sample_meta.json results/hansen_yearly/accuracy_ai_labels.json
+# Rerun: lasting drops (needs TerraX with the lasting-drop setting, Khumbemo/TerraX#106)
+python scripts/run_terrax_district.py hansen-lasting                         # -> out_district_hansen_lasting
+python scripts/agree.py out_district_hansen_lasting kohima_district_s2_20180104_red_nir_forest_change.tif dl/hansen_district.npz 18-24
+python scripts/sample_district.py hansen-lasting
+python scripts/labelling_sheet.py sample_hansen_lasting
+python scripts/yearly_views.py sample_hansen_lasting yearly_hl --blind --skip sample_hansen_yearly/kohima_labelling_sheet.csv
+python scripts/accuracy_district.py sample_hansen_lasting/ai_labels.csv sample_hansen_lasting/key/kohima_sample_key.csv sample_hansen_lasting/key/sample_meta.json results/hansen_lasting/accuracy_ai_labels.json
 ```
 
 Rerunning the chain gives the identical sample and sheet (checked).

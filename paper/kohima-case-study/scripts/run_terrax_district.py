@@ -4,14 +4,16 @@
 - worldcover (default): ESA WorldCover 2020 tree cover (class 10) -> out_district
 - hansen: Hansen GFC tree cover 2000 >= 30 %, minus Hansen loss 2001-2017 (hansen_baseline.py) -> out_district_hansen
 - hansen-yearly: the same, with the January images of 2019-2024 in between, so loss is a drop from any January to the
-  next (needs TerraX with images in between, Khumbemo/TerraX#105) -> out_district_hansen_yearly
+  next, every drop counted (needs TerraX with images in between, Khumbemo/TerraX#105) -> out_district_hansen_yearly
+- hansen-lasting: the same, but a drop counts only if it lasts to the next image (Khumbemo/TerraX#106)
+  -> out_district_hansen_lasting
 
-Usage: python run_terrax_district.py [worldcover|hansen|hansen-yearly]
+Usage: python run_terrax_district.py [worldcover|hansen|hansen-yearly|hansen-lasting]
 """
 import json
 import sys
 
-from baselines import BASELINES, WITH_YEARLY, YEARLY
+from baselines import BASELINES, EXTRA, WITH_YEARLY, YEARLY
 from pyproj import Geod
 from shapely.geometry import shape
 from terrax.local import run
@@ -27,7 +29,7 @@ r = run("forest",
         {"a": "inputs/kohima_district_s2_20180104_red_nir.tif", "b": "inputs/kohima_district_s2_20250102_red_nir.tif",
          "forestMap": forest_map, **({"between": YEARLY} if choice in WITH_YEARLY else {})},
         {"mode": "ndvi", "bandsA": BANDS, "bandsB": BANDS, "bandsBetween": BANDS, "mmuHa": 0.5, "lossThreshold": -0.2,
-         "forestMap": forest_spec,
+         "forestMap": forest_spec, **EXTRA.get(choice, {}),
          "boundary": {"name": "Kohima district", "geojson": fc, "areaM2": area}},
         out=out_dir)
 res = r["result"]

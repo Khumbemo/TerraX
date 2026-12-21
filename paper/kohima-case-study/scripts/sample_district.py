@@ -2,14 +2,14 @@
 Forest loss with the same settings as run_terrax_district.py, then POST /api/jobs/{id}/validation/sample
 (300 points, at least 75 per class; TerraX's fixed default seed, so the same inputs give the same sample).
 
-Usage: python sample_district.py [worldcover|hansen|hansen-yearly]   (key files go to <sample folder>/key, see baselines.py)
+Usage: python sample_district.py [worldcover|hansen|hansen-yearly|hansen-lasting]   (key files go to <sample folder>/key, see baselines.py)
 """
 import json
 import os
 import sys
 
 os.environ.update({"TERRAX_STORAGE": os.path.abspath("api_storage"), "TERRAX_EAGER": "true", "TERRAX_RATE_LIMITS": "false"})
-from baselines import BASELINES, SAMPLE_DIRS, WITH_YEARLY, YEARLY
+from baselines import BASELINES, EXTRA, SAMPLE_DIRS, WITH_YEARLY, YEARLY
 from fastapi.testclient import TestClient
 from pyproj import Geod
 from shapely.geometry import shape
@@ -38,7 +38,7 @@ if choice in WITH_YEARLY:
     ids["between"] = [upload(p) for p in YEARLY]
 BANDS = {"red": 0, "nir": 1}
 params = {"mode": "ndvi", "bandsA": BANDS, "bandsB": BANDS, "bandsBetween": BANDS, "mmuHa": 0.5, "lossThreshold": -0.2,
-          "forestMap": forest_spec,
+          "forestMap": forest_spec, **EXTRA.get(choice, {}),
           "boundary": {"name": "Kohima district", "geojson": fc, "areaM2": area}}
 job = c.post("/api/jobs", json={"tool": "forest", "inputs": ids, "params": params}).json()
 assert job["state"] == "done", job.get("message")

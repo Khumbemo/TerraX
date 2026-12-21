@@ -1,0 +1,137 @@
+{
+ "labels": [
+  "Stable forest",
+  "Forest loss",
+  "Non-forest",
+  "Vegetation gain"
+ ],
+ "counts": [
+  [
+   56,
+   9,
+   8,
+   1
+  ],
+  [
+   2,
+   69,
+   4,
+   0
+  ],
+  [
+   27,
+   8,
+   38,
+   2
+  ],
+  [
+   14,
+   2,
+   39,
+   19
+  ]
+ ],
+ "proportions": [
+  [
+   0.6059671063717795,
+   0.09738757066689314,
+   0.0865667294816828,
+   0.01082084118521035
+  ],
+  [
+   0.0002619850501187869,
+   0.009038484229098148,
+   0.0005239701002375738,
+   0.0
+  ],
+  [
+   0.06584204996825906,
+   0.019508755546150836,
+   0.09266658884421647,
+   0.004877188886537709
+  ],
+  [
+   0.0012370569645597219,
+   0.0001767224235085317,
+   0.0034460872584163678,
+   0.001678863023331051
+  ]
+ ],
+ "samples": 298,
+ "totalArea": 89063.51918227162,
+ "overallAccuracy": 0.7093510424684253,
+ "overallCi": 0.08152151196578564,
+ "classes": [
+  {
+   "label": "Stable forest",
+   "samples": 74,
+   "mappedArea": 71316.92253857995,
+   "mappedShare": 0.8007422477055658,
+   "userAccuracy": 0.7567567567567568,
+   "userCi": 0.09842041925123586,
+   "producerAccuracy": 0.8999847437659442,
+   "producerCi": 0.029201095589017397,
+   "areaShare": 0.673308198354717,
+   "area": 59967.19763974608,
+   "areaCi": 7241.842546476177,
+   "sparse": null
+  },
+  {
+   "label": "Forest loss",
+   "samples": 75,
+   "mappedArea": 874.9991451271113,
+   "mappedShare": 0.009824439379454509,
+   "userAccuracy": 0.92,
+   "userCi": 0.061811764565448214,
+   "producerAccuracy": 0.07167056036601381,
+   "producerCi": 0.03517999080934905,
+   "areaShare": 0.12611153286565063,
+   "area": 11231.936926485552,
+   "areaCi": 5468.852080092188,
+   "sparse": null
+  },
+  {
+   "label": "Non-forest",
+   "samples": 75,
+   "mappedArea": 16289.235223189242,
+   "mappedShare": 0.18289458324516406,
+   "userAccuracy": 0.5066666666666667,
+   "userCi": 0.11391046678637004,
+   "producerAccuracy": 0.5058126712892751,
+   "producerCi": 0.16722403461210802,
+   "areaShare": 0.1832033756845532,
+   "area": 16316.737364538116,
+   "areaCi": 5408.870733069272,
+   "sparse": null
+  },
+  {
+   "label": "Vegetation gain",
+   "samples": 74,
+   "mappedArea": 582.3622753753167,
+   "mappedShare": 0.006538729669815673,
+   "userAccuracy": 0.25675675675675674,
+   "userCi": 0.10021046788757437,
+   "producerAccuracy": 0.09661468331220159,
+   "producerCi": 0.12829012025603168,
+   "areaShare": 0.017376893095079112,
+   "area": 1547.6472515018618,
+   "areaCi": 1982.1366195474473,
+   "sparse": {
+    "extraShare": 0.04965788493604418,
+    "stratum": "Stable forest",
+    "count": 1,
+    "points": 74,
+    "suggestedPoints": 108,
+    "text": "The area of Vegetation gain may be underestimated, and its interval is too narrow: only 1 of the 74 points in Stable forest (and few in any other class) were Vegetation gain, and with so few the share hidden there is barely known (up to 4,423 more, against \u00b1 1,982). About 108 points in Stable forest would bring that within the interval."
+   }
+  }
+ ],
+ "unsampled": [],
+ "warnings": [
+  "The area of Vegetation gain may be underestimated, and its interval is too narrow: only 1 of the 74 points in Stable forest (and few in any other class) were Vegetation gain, and with so few the share hidden there is barely known (up to 4,423 more, against \u00b1 1,982). About 108 points in Stable forest would bring that within the interval."
+ ],
+ "leftOut": [
+  "S0061",
+  "S0297"
+ ]
+}
