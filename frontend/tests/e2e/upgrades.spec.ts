@@ -472,7 +472,7 @@ def write(name, v):
 base = np.full((60, 60), 0.8)
 cut, regrowing, end = base.copy(), base.copy(), base.copy()
 cut[10:20, 10:20] = 0.2
-regrowing[10:20, 10:20] = 0.6
+regrowing[10:20, 10:20] = 0.5
 end[59, 59] = 0.79
 write('ndvi_2018-01-04.tif', base); write('ndvi_2019-01-24.tif', cut); write('ndvi_2020-01-14.tif', regrowing); write('ndvi_2021-01-03.tif', end)
 `]);
@@ -497,6 +497,12 @@ write('ndvi_2018-01-04.tif', base); write('ndvi_2019-01-24.tif', cut); write('nd
   await expect(steps.nth(0)).toContainText('ndvi_2019-01-24.tif');
   await expect(loss).not.toHaveText(twoDate);
   await expect(page.locator('.result-block')).toContainText('from any image to the next one with data');
+  // On by default: the cut is still 0.3 below the start a year later, so it lasted.
+  await expect(page.locator('#forest-lasting')).toBeChecked();
+  await expect(page.locator('.result-block')).toContainText('A drop counts only if it lasts');
+  await page.uncheck('#forest-lasting');
+  await go.click();
+  await expect(page.locator('.result-block')).toContainText('Every drop counts');
   await page.click('#forest-between-clear');
   await expect(page.locator('#forest-between-clear')).toHaveCount(0);
   expect(errors).toEqual([]);
