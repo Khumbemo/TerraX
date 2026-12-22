@@ -6,7 +6,7 @@ import { downloadBlob } from './download';
 import type { LatLngBounds } from './geo';
 
 /** Base URL of the API: empty for the same origin (the dev server and nginx proxy /api). */
-const API_BASE = (import.meta.env.VITE_API_BASE ?? '').replace(/\/$/, '');
+const API_BASE = (import.meta.env?.VITE_API_BASE ?? '').replace(/\/$/, '');
 
 export const apiUrl = (path: string) => (/^https?:\/\//.test(path) ? path : `${API_BASE}${path.startsWith('/') ? '' : '/'}${path}`);
 
@@ -36,7 +36,43 @@ function detail(json: unknown, status: number): string {
   return status === 404 ? 'Not found on the server (it may have expired).' : `The server returned HTTP ${status}.`;
 }
 
-export async function request<T>(path: string, init: RequestInit & { json?: unknown } = {}): Promise<T> {
+let firstWrite: Promise<unknown> | null = null;
+let identified = false;
+
+/**
+ * Sends a request that can create something on the server (an upload, a sample, a job, a report). A browser without
+ * a guest cookie gets one from its first such request; two sent at once would get two different guests, and the
+ * browser would keep only one, so whatever was made under the other would no longer be found. Until the server has
+ * answered one, these requests therefore go one at a time; after that, freely. Reads never wait.
+ */
+export async function oneIdentity<T>(send: () => Promise<T>): Promise<T> {
+  if (identified) return send();
+  if (firstWrite) {
+    await firstWrite.catch(() => undefined);
+    return oneIdentity(send);
+  }
+  const p = send();
+  firstWrite = p;
+  try {
+    const value = await p;
+    identified = true;
+    return value;
+  } catch (err) {
+    // An answer from the server, even an error, carries the cookie; a request that never arrived (offline, cancelled) does not.
+    if (err instanceof ApiError && err.status !== 0) identified = true;
+    throw err;
+  } finally {
+    firstWrite = null;
+  }
+}
+
+const READS = new Set(['GET', 'HEAD', 'OPTIONS']);
+
+export function request<T>(path: string, init: RequestInit & { json?: unknown } = {}): Promise<T> {
+  return READS.has((init.method ?? 'GET').toUpperCase()) ? send<T>(path, init) : oneIdentity(() => send<T>(path, init));
+}
+
+async function send<T>(path: string, init: RequestInit & { json?: unknown }): Promise<T> {
   const { json, headers, ...rest } = init;
   let res: Response;
   try {
@@ -113,6 +149,10 @@ export interface StoredFile<M = Record<string, any>> {
 
 /** Uploads a file (with progress) and returns what the server found in it. */
 export function uploadFile(file: File, onProgress?: (fraction: number) => void, signal?: AbortSignal): Promise<StoredFile> {
+  return oneIdentity(() => sendFile(file, onProgress, signal));
+}
+
+function sendFile(file: File, onProgress?: (fraction: number) => void, signal?: AbortSignal): Promise<StoredFile> {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open('POST', apiUrl('/api/files'));

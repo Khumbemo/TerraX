@@ -119,7 +119,10 @@ async def observe(request: Request, call_next):
     route = getattr(request.scope.get("route"), "path", None) or ("/api/*" if request.url.path.startswith("/api/") else "static")
     metrics.request(request.method, route, status, elapsed)
     response.headers["X-Request-ID"] = rid
-    if new_guest:
+    # A new guest is kept only from a request that can create something (an upload, a sample, a job). A first visit
+    # sends many reads at once (the site, the account, map tiles, space weather), each without a cookie; if each set
+    # its own guest, the browser would keep whichever answered last, and an upload made under another would vanish.
+    if new_guest and request.method not in ("GET", "HEAD", "OPTIONS"):
         auth.set_cookie(response, request, auth.GUEST_COOKIE, new_guest, 400 * 86400)
     if request.url.path.startswith("/api/") and route not in ("/api/health", "/api/metrics"):
         p1: Principal | None = getattr(request.state, "principal", None)

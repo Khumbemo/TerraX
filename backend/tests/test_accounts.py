@@ -72,6 +72,19 @@ def test_a_guest_cannot_reach_another_guests_files_jobs_or_results(app):
     assert [f["id"] for f in mine["files"]] == [fid] and mine["usedBytes"] > 0
 
 
+def test_a_first_visit_gets_one_guest_from_its_first_write(app):
+    # A browser's first page load sends many reads at once, none with a cookie. If each read handed out its own guest,
+    # the browser would keep whichever answered last, and an upload made under another guest would then be "not found".
+    c = new_client(app)
+    for path in ("/api/site", "/api/auth/me", "/api/jobs", "/api/maps/catalog"):
+        assert c.get(path).status_code == 200
+        assert "terrax_guest" not in c.cookies, path
+    fid = sample(c)
+    guest = c.cookies["terrax_guest"]
+    assert c.get("/api/auth/me").status_code == 200 and c.cookies["terrax_guest"] == guest  # reads keep it
+    assert c.post("/api/jobs", json={"tool": "terrain", "inputs": {"dem": fid}}).status_code == 202
+
+
 def test_hydrology_and_landcover_follow_ups_check_the_owner(app):
     a, b = new_client(app), new_client(app)
     dem = sample(a)
@@ -418,10 +431,11 @@ def test_command_line_administration(monkeypatch, capsys):
 
 def test_cookies_for_an_app_shown_in_another_sites_frame(app, monkeypatch):
     c = new_client(app)
-    lax = c.get("/api/auth/me").headers["set-cookie"].lower()
+    first_write = {"json": {"name": "terrain_dem_synthetic.tif"}}  # a guest is handed out by the first write, not by reads
+    lax = c.post("/api/samples", **first_write).headers["set-cookie"].lower()
     assert "httponly" in lax and "samesite=lax" in lax and "partitioned" not in lax
     monkeypatch.setenv("TERRAX_COOKIE_SAMESITE", "none")
-    framed = new_client(app).get("/api/auth/me").headers["set-cookie"].lower()
+    framed = new_client(app).post("/api/samples", **first_write).headers["set-cookie"].lower()
     assert "samesite=none" in framed and "secure" in framed and "partitioned" in framed  # third-party frames (Hugging Face Spaces) keep the cookie
 
 
