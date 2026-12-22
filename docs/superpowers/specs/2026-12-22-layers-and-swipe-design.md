@@ -1,6 +1,8 @@
 # Stacked result layers and swipe compare
 
-Status: draft for approval. Nothing is built yet.
+Status: approved 2026-12-22. Nothing is built yet.
+
+Planning turned up four corrections, listed at the end.
 
 Items marked **(my call)** were not asked for or decided in conversation. They are proposals to accept or change.
 
@@ -145,3 +147,14 @@ Two pull requests, so each can be tested and merged alone:
 
 - Older-style pictures without tiles are stretched to their bounding box, so their edges are approximate. The existing note stays and applies per layer. Compare should not be used to judge cell-level alignment on them.
 - Comparing two layers shows differences to the eye. It does not measure change; the change tools do that.
+
+## Corrections from planning
+
+Reading the code for the plan changed four details:
+
+1. **Expired results need their own check.** The map library ignores "not found" tiles without raising an error, so an expired layer would just look blank. TerraX asks the server for the layer's picture when a layer is switched on and when the Layers menu opens.
+2. **Three more test files name the old map layers** (`upgrades`, `tools`, `residential`). Only the layer lookups in them change; what they check stays the same.
+3. **Shapes keep their own switch.** Today you can hide a result's outlines or contours and keep its picture. Each layer keeps that as "Shapes" or "Raster footprint".
+4. **A shapes-only result that comes back in a different place moves the map**, because a different file can have the same name.
+
+Until Compare is built, the overlap line reads: "Overlapping colours mix. Switch one off to read the other."
