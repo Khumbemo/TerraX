@@ -232,7 +232,7 @@ Decisions:
   - Browser: Terrain sample, `DELETE /api/jobs/{id}` from the page, open the menu → the message shows, and Remove works.
 - [ ] **Step 2: See them fail** (`resultGone` is not exported; the rename gives 2 rows; no message).
 - [ ] **Step 3: Implement.**
-- [ ] **Step 4: See them pass**, with the four existing `land cover:` tests.
+- [ ] **Step 4: See them pass**, with the five existing `land cover:` tests.
 - [ ] **Step 5: Commit** "Layers: keep one layer per renamed map, and say when a result has expired".
 
 ### Task 4: Phone, README and the full check
