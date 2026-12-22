@@ -258,7 +258,7 @@ hide up to about 2,760 ha more; about 171 points there would be needed. What the
 
 The yearly run counted every drop, so a one-image dip from cloud or haze the mask missed became loss. TerraX now has a
 setting, on by default, that counts a drop only if it lasts: the next image with data must still be 0.2 or more below
-the value before the drop (Khumbemo/TerraX#106, not yet merged). A drop into the last image (2024→2025) cannot be
+the value before the drop (Khumbemo/TerraX#106). A drop into the last image (2024→2025) cannot be
 checked and counts; that was the owner's choice. Everything else is as in the yearly run.
 
 | | Yearly, every drop | Yearly, lasting drops |
