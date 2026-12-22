@@ -5,10 +5,16 @@ between years are in the imagery. No map class and no NDVI change are shown. Mas
 
 Outputs <out>/NNNN_ID.png in the labelling sheet's order.
 
-Usage: python yearly_views.py [sample folder] [out folder]   (defaults: sample, yearly)
+With --blind: TerraX numbers its points class by class, so an id gives away the map class. The views then show only
+a new number, in a new random order, and are saved as <out>/NNNN.png; <sample folder>/key/blind_order.csv maps the
+numbers back to ids. With --skip SHEET, points at the same place as in that other labelling sheet (already labelled
+there) are left out.
+
+Usage: python yearly_views.py [sample folder] [out folder] [--blind] [--skip other_sheet.csv]   (defaults: sample, yearly)
 """
 import csv
 import os
+import random
 import sys
 
 import numpy as np
@@ -19,12 +25,28 @@ YEARS = [("2018", "dl/district_20180104.npz", "dl/rgb_20180104.npz", "01-04"), (
          ("2020", "dl/year_20200114.npz", None, "01-14"), ("2021", "dl/year_20210103.npz", None, "01-03"),
          ("2022", "dl/year_20220108.npz", None, "01-08"), ("2023", "dl/year_20230103.npz", None, "01-03"),
          ("2024", "dl/year_20240123.npz", None, "01-23"), ("2025", "dl/district_20250102.npz", "dl/rgb_20250102.npz", "01-02")]
-D = sys.argv[1] if len(sys.argv) > 1 else "sample"
-OUT = sys.argv[2] if len(sys.argv) > 2 else "yearly"
+args = sys.argv[1:]
+BLIND = "--blind" in args
+SKIP = args[args.index("--skip") + 1] if "--skip" in args else None
+pos = [a for i, a in enumerate(args) if not a.startswith("--") and not (i and args[i - 1] == "--skip")]
+D = pos[0] if pos else "sample"
+OUT = pos[1] if len(pos) > 1 else "yearly"
 with open(f"{D}/key/kohima_sample_key.csv") as f:
     cell = {r["point_id"]: (int(r["row"]), int(r["col"])) for r in csv.DictReader(f)}
 with open(f"{D}/kohima_labelling_sheet.csv") as f:
     sheet = list(csv.DictReader(f))
+if SKIP:
+    with open(SKIP) as f:
+        done = {(r["lat"], r["lon"]) for r in csv.DictReader(f)}
+    sheet = [s for s in sheet if (s["lat"], s["lon"]) not in done]
+if BLIND:
+    random.Random(20261220).shuffle(sheet)
+    for i, s in enumerate(sheet, start=1):
+        s["order"] = str(i)
+    with open(f"{D}/key/blind_order.csv", "w", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["blind_order", "point_id"])
+        w.writerows([s["order"], s["point_id"]] for s in sheet)
 
 data = {}
 for y, main, rgb, _ in YEARS:
@@ -60,12 +82,12 @@ for s in sheet:
     r, c = cell[s["point_id"]]
     canvas = Image.new("RGB", (8 * (size + 6) + 70, 2 * (size + 18) + 46), (20, 24, 30))
     d = ImageDraw.Draw(canvas)
-    d.text((8, 6), f"#{s['order']}  {s['point_id']}  {float(s['lat']):.6f}, {float(s['lon']):.6f}   January of each year, 410 m across; sample cell at the centre of the yellow 50 m frame; grey = cloud or shadow", fill=(255, 255, 255), font=font)
+    d.text((8, 6), f"#{s['order']}  {'' if BLIND else s['point_id']}  {float(s['lat']):.6f}, {float(s['lon']):.6f}   January of each year, 410 m across; sample cell at the centre of the yellow 50 m frame; grey = cloud or shadow", fill=(255, 255, 255), font=font)
     for i, (combo, name) in enumerate(((("red", "green", "blue"), "natural"), (("nir", "red", "green"), "false colour"))):
         d.text((8, 30 + i * (size + 18) + size // 2), name, fill=(200, 200, 200), font=font)
         for j, (y, _, _, md) in enumerate(YEARS):
             x, yy = 70 + j * (size + 6), 24 + i * (size + 18)
             d.text((x, yy), f"{y}-{md}", fill=(220, 220, 220), font=font)
             canvas.paste(panel(y, combo, r, c), (x, yy + 14))
-    canvas.save(f"{OUT}/{int(s['order']):04d}_{s['point_id']}.png")
+    canvas.save(f"{OUT}/{int(s['order']):04d}.png" if BLIND else f"{OUT}/{int(s['order']):04d}_{s['point_id']}.png")
 print(len(sheet), "yearly pages", canvas.size)

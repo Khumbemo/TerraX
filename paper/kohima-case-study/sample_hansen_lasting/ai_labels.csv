@@ -1,0 +1,301 @@
+order,point_id,reference_class,confidence,clearing_years,regrowth_years,notes
+1,S0279,Non-forest,medium,,,reused from sample_hansen_yearly S0279: open grass/field slope; cell teal all clear years (2020 cloud)
+2,S0010,Forest loss,low,2021,2023,"blind view #14: mauve-pink forest at the cell 2018-20; dark cell with a teal clearing at its south-west edge 2021, dark 2022; mauve-grey 2023 and 2025; teal patch 30 m east 2024"
+3,S0006,Stable forest,medium,,,"blind view #98: pink-red forest at the cell every year; clearings and cloud to the east and south, not at the cell"
+4,S0122,Forest loss,medium,2025,,blind view #40: mauve forest at the cell 2018-24 (2019 greyer across the frame); a fresh teal jhum clearing covers the cell 2025
+5,S0263,Non-forest,high,,,reused from sample_hansen_yearly S0263: dense town all years
+6,S0028,Stable forest,medium,,,blind view #141: pink-mauve forest at the cell every year on a ridge edge; no clearing
+7,S0159,Non-forest,low,2019,,reused from sample_hansen_yearly S0159: grey-mauve fallow next to fields 2018 (not dense forest); cleared 2019; field/bare after; loss if 2018 was forest
+8,S0253,Non-forest,medium,,,reused from sample_hansen_yearly S0253: field/fallow mosaic; cell cleared field 2018-21; low fallow regrowth 2022-25
+9,S0221,Non-forest,medium,,,reused from sample_hansen_yearly S0221: open grassland at the cell all years; 2018 cell at a shadow/cloud edge
+10,S0220,Stable forest,medium,,,reused from sample_hansen_yearly S0220: forest/scrub all years; 2019 whole view greyer-teal (dry season or haze) with no clearing at cell
+11,S0235,Stable forest,low,,,reused from sample_hansen_yearly S0235: jhum mosaic; cell at the edge of clearings in 2019-22 but stays red; 2018 hazy cloud edge; 2023 cloud
+12,S0056,Stable forest,low,,,blind view #105: pink-mauve tree mosaic at the cell every year near a village; small cloud bits in 2019 and 2022 nearby; no clearing at the cell
+13,S0188,Non-forest,high,,,reused from sample_hansen_yearly S0188: buildings and road in town all years
+14,S0289,Non-forest,medium,,,reused from sample_hansen_yearly S0289: village mosaic; cell built or bare (teal-dark) all years
+15,S0181,Non-forest,medium,,,"reused from sample_hansen_yearly S0181: fallow/field patch inside forest; cell grey-teal all years, slightly greener 2025"
+16,S0284,Vegetation gain,low,,,"reused from sample_hansen_yearly S0284: fallow/scrub mosaic; cell teal-green 2018-19, mauve-red from 2021; possible regrowth, not clear forest in 2018; relabelled Vegetation gain per LABELLING.md (not forest 2018, clearly more vegetation 2025)"
+17,S0097,Forest loss,medium,2021,,blind view #116: mixed mauve-teal vegetation at the cell 2018-19 beside fields; a new road junction is built next to the cell in 2020 and the cell is cyan cleared ground from 2021 to 2025
+18,S0033,Stable forest,medium,,,blind view #138: mauve-pink forest at the cell every year; a new road runs well west of the cell from 2022
+19,S0270,Stable forest,medium,,,"reused from sample_hansen_yearly S0270: 2018 cloud; forest at the cell 2019-25, beside a path/clearing strip that greens over"
+20,S0268,Non-forest,low,,,"reused from sample_hansen_yearly S0268: dense town; cell in a dark tree/shadow patch inside the town, not clearly forest; 2018-19 and 2022 partly cloud"
+21,S0001,Stable forest,low,,,"blind view #50: pink forest at the cell most years; a small cyan speck inside the frame in 2023 only, dark mauve again 2024-25; treated as a brief disturbance"
+22,S0192,Non-forest,high,,,reused from sample_hansen_yearly S0192: town all years
+23,S0063,Stable forest,high,,,blind view #113: mauve-red forest with deep shadows at the cell every year; tiny cloud specks away from the cell
+24,S0242,Vegetation gain,low,,,"reused from sample_hansen_yearly S0242: fallow mosaic; cell teal-mauve 2018-19, mauve-red from 2021; possible regrowth; relabelled Vegetation gain per LABELLING.md (not forest 2018, clearly more vegetation 2025)"
+25,S0093,Forest loss,high,2025,,blind view #11: mauve-red forest at the cell 2018-24 (2023 slightly paler); large fresh jhum clearing covers the cell 2025
+26,S0081,Forest loss,medium,2019,2021,"blind view #13: mauve forest at the cell 2018 (teal fallow nearby); bright teal jhum clearing covers the cell 2019; 2020 cloud; mauve-teal 2021, grey-teal 2022, mauve again 2023-25"
+27,S0172,Stable forest,medium,,,reused from sample_hansen_yearly S0172: forest at the cell all years; small clearing to the right 2021-23
+28,S0288,Non-forest,medium,,,reused from sample_hansen_yearly S0288: jhum/fallow mosaic; cell teal-mauve in all clear years; 2020 cloud
+29,S0165,Stable forest,low,,,"reused from sample_hansen_yearly S0165: forest edge beside fallow; cell dark mauve 2018, grey-teal 2019 (whole view greyer), red from 2020; could be fallow regrowth"
+30,S0280,Non-forest,high,,,reused from sample_hansen_yearly S0280: village fields/clearing at the cell all years
+31,S0060,Stable forest,low,,,blind view #55: dark shaded mauve pixel at the cell every year within forest on a steep slope; cloud and shadow patches nearby; no clearing
+32,S0100,Forest loss,high,2019,,"blind view #91: mauve forest at the cell 2018; a wide new road cut through the cell from 2019, cyan 2019-22, still teal-bare 2023-25"
+33,S0128,Forest loss,high,2020,,"blind view #72: pink-red forest at the cell 2018-19 (2018 haze nearby); a new road runs through the cell from 2020, narrower but still bare 2022-25"
+34,S0191,Non-forest,medium,,,reused from sample_hansen_yearly S0191: field/fallow mosaic; cell teal in all clear years; 2019 partly cloud
+35,S0243,Forest loss,low,2020,2023,"reused from sample_hansen_yearly S0243: jhum; cell mauve-teal 2018 (forest-like but mixed), inside/edge of clearing 2020-22 (green-grey), mauve again 2023-25"
+36,S0152,Forest loss,high,2019,,"reused from sample_hansen_yearly S0152: forest 2018; large clearing or landslide covers the cell from 2019, bare all later years"
+37,S0293,Non-forest,low,,,"reused from sample_hansen_yearly S0293: grass/field mosaic; cell on a narrow grey-mauve tree or scrub strip between fields, all years similar"
+38,S0155,Forest loss,medium,2023,,"reused from sample_hansen_yearly S0155: forest (grey-mauve) 2018-22; green-teal clearing at the cell 2023-24, partly mauve 2025"
+39,S0227,Stable forest,medium,,,reused from sample_hansen_yearly S0227: 2018 cloud; forest at the cell 2019-25 beside a road; 2020 haze blob nearby
+40,S0262,Non-forest,low,,,"reused from sample_hansen_yearly S0262: fallow/scrub mosaic, grey-mauve; cell at the edge of a green clearing in 2022, mauve again 2024-25; maybe low secondary forest"
+41,S0273,Non-forest,high,,,reused from sample_hansen_yearly S0273: town all years
+42,S0090,Forest loss,high,2024,,"blind view #90: red-mauve forest at the cell 2018-23 (2020 a bright cloud over the cell); a large clearing covers the cell 2024, cyan-teal with roads 2025"
+43,S0066,Forest loss,low,2023,,"blind view #127: a mauve-pink tree patch at the cell inside a dense town 2018-22 (2020 cloud); cyan built ground spreads over the cell 2023-24, mauve-teal mix 2025"
+44,S0031,Stable forest,medium,,,"blind view #118: pink forest at the cell every year; a road to the north and haze to the south in 2018, not at the cell"
+45,S0080,Forest loss,high,2025,,blind view #108: mauve-red forest at the cell 2018-24; a new cyan road or slide cuts through the cell in 2025
+46,S0019,Stable forest,medium,,,"blind view #129: mauve forest at the cell every year; narrow tracks and a 2025 clearing lie north and south of the cell, not at it"
+47,S0047,Stable forest,medium,,,"blind view #100: pink forest at the cell in every clear year; heavy cloud around it in 2018, 2020 and 2023-25 but the cell itself is mostly clear; a track to the east 2021-22"
+48,S0079,Forest loss,high,2021,,"blind view #74: mauve forest at the cell 2018-19, 2020 cloud; a cyan road or clearing runs through the cell from 2021 and widens by 2025"
+49,S0215,Stable forest,low,,,"reused from sample_hansen_yearly S0215: forest with a narrow teal path/stream strip through the cell in every clear year (2019, 2021-23, 2025); 2018, 2020, 2024 cloud"
+50,S0187,Non-forest,high,,,reused from sample_hansen_yearly S0187: town all years
+51,S0206,Non-forest,high,,,reused from sample_hansen_yearly S0206: town edge and fields; cell teal/built all years
+52,S0158,Forest loss,medium,2019,2022,"reused from sample_hansen_yearly S0158: mauve forest 2018; bright clearing at the cell 2019, teal-mauve 2020-22, mauve 2023-25; beside a road"
+53,S0103,Forest loss,high,2022,,"blind view #70: pink forest at the cell 2018-20; a small bare speck at the cell 2021, then a new road cut through the cell from 2022, cyan 2022-25"
+54,S0048,Stable forest,low,,,blind view #150: mauve-pink tree cover at the cell on the edge between a dense town (cyan) and forest; the same mixed edge in every year 2018-25
+55,S0145,Non-forest,low,,,"blind view #61: rotational jhum mosaic; the cell is already teal (cleared) in 2018, cyan 2019 and 2021, teal 2022-24 and greying to mauve by 2025; 2020 cloud"
+56,S0281,Non-forest,high,,,reused from sample_hansen_yearly S0281: cell in an open teal field/fallow strip all clear years; 2020 cloud
+57,S0027,Stable forest,low,,,"blind view #148: grey-mauve secondary vegetation at the cell every year; teal-grey tint 2019-20 with cloud and fields nearby, mauve-grey 2021-25; no clear clearing"
+58,S0051,Stable forest,high,,,blind view #112: dense dark red forest at the cell every year; no clearing
+59,S0298,Vegetation gain,low,,,"reused from sample_hansen_yearly S0298: cell on the edge of a teal strip (path or cleared line) in 2018-19 that grows over; mauve-red from 2020; relabelled Vegetation gain per LABELLING.md (not forest 2018, clearly more vegetation 2025)"
+60,S0196,Stable forest,low,,,reused from sample_hansen_yearly S0196: grey-mauve scrub/forest beside a road that is widened 2021-25; cell itself stays mauve
+61,S0208,Non-forest,high,,,reused from sample_hansen_yearly S0208: town all years
+62,S0071,Non-forest,medium,,,"blind view #27: grass/fallow slope (pale green in false colour) at the cell in all years, below a red forest strip 50 m north"
+63,S0053,Stable forest,medium,,,blind view #42: mauve canopy at the cell 2018-25; teal tracks 100 m away
+64,S0025,Stable forest,medium,,,blind view #47: bright pink-mauve vegetation at the cell every year; cloud patches nearby but the cell is clear; no clearing seen
+65,S0043,Forest loss,low,2023,,"blind view #122: mauve forest at the cell 2018-22 east of a river or road bed; a small cyan cut at the cell 2023, teal 2024-25"
+66,S0230,Stable forest,medium,,,"reused from sample_hansen_yearly S0230: forest at the cell in all clear years near a village road; 2020 masked, 2023 cloud edge"
+67,S0104,Forest loss,high,2022,,blind view #93: mauve-pink forest at the cell 2018-21; a bright cyan clearing or building pad covers the cell from 2022 and stays bare to 2025
+68,S0065,Stable forest,medium,,,"blind view #65: pink forest at the cell every year; cloud patches to the north, the cell is clear"
+69,S0216,Forest loss,low,2025,,"reused from sample_hansen_yearly S0216: mauve-grey forest/scrub mosaic 2018-24 (2018, 2020 haze); new road cut cyan through the cell in 2025"
+70,S0046,Non-forest,medium,,,"blind view #115: teal-cyan fields or settlement ground at the cell in every year 2018-25, no change"
+71,S0184,Non-forest,high,,,reused from sample_hansen_yearly S0184: village/built-up at the cell all years
+72,S0193,Non-forest,high,,,reused from sample_hansen_yearly S0193: open fields at the cell all years
+73,S0287,Non-forest,high,,,reused from sample_hansen_yearly S0287: open grassland all years; 2020 cloud shadow
+74,S0009,Stable forest,medium,,,blind view #103: mauve-red forest at the cell every year; no clearing
+75,S0118,Forest loss,low,2022,,"blind view #39: grey-mauve vegetation at the cell beside a road 2018 (forest or scrub, unclear); teal-grey 2019-21; a bright building at the cell from 2022, cyan 2023-25"
+76,S0247,Stable forest,medium,,,reused from sample_hansen_yearly S0247: forest at the cell; jhum clearing just north-west in 2019 regrows; 2018 cloud edge tints the cell
+77,S0256,Non-forest,low,,,"reused from sample_hansen_yearly S0256: village/scrub mosaic; cell mixed mauve-teal, bright in 2019 (partly masked)"
+78,S0212,Non-forest,high,,,reused from sample_hansen_yearly S0212: open grass/field patch inside forest at the cell all years
+79,S0200,Stable forest,low,,,reused from sample_hansen_yearly S0200: mauve-red tree patch at the town edge in all clear years (2024 masked); 2018 dark; may be under the size threshold
+80,S0299,Non-forest,medium,,,"reused from sample_hansen_yearly S0299: 2018 cloud; grass/fallow mosaic, cell teal-mauve 2019-25"
+81,S0108,Forest loss,medium,2024,,"blind view #85: mauve forest at the cell 2018-22; a large clearing reaches the cell edge in 2023 and covers the cell in cyan 2024, teal 2025"
+82,S0058,Stable forest,high,,,blind view #5: dense red canopy at the cell 2018-25
+83,S0077,Forest loss,medium,2022,2023,"blind view #33: mauve-pink forest at the cell 2018-21; a jhum clearing covers the cell 2022 (green-teal); grey-mauve 2023-24, nearly pink again 2025"
+84,S0018,Stable forest,medium,,,"blind view #89: pink forest at the cell every year; haze in 2018 south-east of the cell, no clearing"
+85,S0115,Stable forest,low,,,"blind view #36: tree clump at the edge of a bright built/bare area; mauve at the cell 2018, 2021-23 and 2025, teal-cyan in the bright, hazy-looking 2020 and 2024 images; 2019 masked"
+86,S0269,Vegetation gain,low,,,"reused from sample_hansen_yearly S0269: cell on a landslide/clearing strip already teal in 2018, bright 2019-21, regreening 2022-25 but still teal-mauve; relabelled Vegetation gain per LABELLING.md (not forest 2018, clearly more vegetation 2025)"
+87,S0021,Forest loss,medium,2024,,blind view #30: red-mauve forest at the cell 2018-22; a dark teal strip reaches the cell's west side 2023 and covers it in teal 2024; teal-mauve 2025
+88,S0111,Forest loss,high,2023,,blind view #140: mauve forest at the cell 2018-22 with an older clearing to the west; a large cyan clearing with buildings and a road covers the cell 2023-25
+89,S0259,Vegetation gain,low,,,"reused from sample_hansen_yearly S0259: jhum clearing open at the cell in 2018-19 (teal), mauve-grey regrowth from 2020; possible gain but not dense by 2025; relabelled Vegetation gain per LABELLING.md (not forest 2018, clearly more vegetation 2025)"
+90,S0226,Stable forest,low,,,reused from sample_hansen_yearly S0226: forest crossed by a narrow teal path/stream at the cell in every year; 2019 partly masked
+91,S0189,Non-forest,medium,,,reused from sample_hansen_yearly S0189: small teal clearing or building at the cell in all years
+92,S0119,Forest loss,low,2023,,blind view #34: field/tree mosaic; mauve trees at the cell 2018-22; teal with a bright spot at the cell 2023-24; mauve-grey 2025
+93,S0114,Forest loss,medium,2025,,blind view #131: grey-mauve vegetation at the cell 2018-24; a teal clearing lies just east in 2021 and greys by 2023; a new teal jhum clearing covers the cell 2025
+94,S0087,Forest loss,high,2021,,"blind view #44: mauve forest at the cell 2018-20; a new road cut and clearing cover the cell from 2021, bare road at the cell 2023-25"
+95,S0054,Stable forest,high,,,blind view #135: dense dark red forest at the cell every year; no clearing
+96,S0059,Stable forest,medium,,,blind view #63: mauve forest at the cell every year; jhum patches and a 2024 slide lie nearby but not at the cell; 2020 haze to the south
+97,S0246,Non-forest,medium,,,reused from sample_hansen_yearly S0246: cell on a teal river/stream channel through forest in all years
+98,S0095,Forest loss,high,2021,,"blind view #104: mauve forest at the cell 2018-19 (teal tracks nearby 2019, 2020 cloud and shadow); a large cyan clearing reaches the cell 2021 and covers it 2022, teal-bare 2023-25"
+99,S0004,Non-forest,low,,,"blind view #53: field and fallow mosaic around the cell already in 2018 (teal-mauve mix at the cell), cyan at the cell 2019 and 2021-25, 2020 cloud"
+100,S0082,Forest loss,medium,2023,,blind view #20: mauve forest at the cell 2018-22 (a clearing 60 m north-west from 2021); teal clearing reaches the cell 2023 and stays teal 2024-25
+101,S0107,Forest loss,high,2022,,"blind view #76: mauve forest at the cell 2018-21 (2020 cloud over the cell); a new wide road cuts through the cell from 2022, bright cyan 2022-25"
+102,S0148,Forest loss,high,2025,,blind view #15: red forest at the cell 2018-24 (road works 80 m north from 2022); fresh green-teal clearing covers the cell 2025
+103,S0088,Forest loss,high,2021,2023,"blind view #49: mauve forest at the cell 2018-20; a large jhum clearing covers the cell 2021-22 (bright cyan); grey-mauve regrowth from 2023 with roads around, mauve-grey by 2025"
+104,S0223,Non-forest,high,,,reused from sample_hansen_yearly S0223: cell in a large teal field/bare patch in all years
+105,S0042,Stable forest,low,,,blind view #3: mauve vegetation at the cell 2018-23 and 2025; a little teal at the east edge in 2024 only; road widened 80 m east from 2019
+106,S0011,Forest loss,low,2019,2022,blind view #19: edge point: grey-mauve at the cell 2018 beside a small grey-teal plot; the plot covers the cell in teal 2019-21; mauve-grey again 2022-25
+107,S0089,Forest loss,medium,2019,2021,"blind view #80: mauve forest at the cell 2018; a cyan jhum clearing at the cell 2019, teal-grey 2020, mauve-grey regrowth 2021-25"
+108,S0265,Non-forest,low,,,"reused from sample_hansen_yearly S0265: field/fallow mosaic; cell bright teal 2018-19, grey-teal-mauve 2020-25; some regrowth but not clearly more vegetation"
+109,S0164,Stable forest,high,,,reused from sample_hansen_yearly S0164: forest all years; a faint track nearby
+110,S0098,Forest loss,high,2022,,blind view #16: pink-mauve forest at the cell 2018-21; a large cyan bare clearing (quarry or construction) covers the cell 2022-25
+111,S0234,Stable forest,medium,,,reused from sample_hansen_yearly S0234: 2018 cloud over the cell; mauve forest 2019-25 (2023 masked)
+112,S0199,Non-forest,high,,,reused from sample_hansen_yearly S0199: town all years
+113,S0067,Stable forest,medium,,,blind view #143: dark shaded mauve forest at the cell on a steep slope every year; small cloud bits in 2019 and 2022 away from the cell
+114,S0003,Vegetation gain,medium,,,blind view #132: a small teal-cyan clearing at the cell in 2018-19 inside pink forest; teal-mauve 2020 and pink-mauve 2021-25 as it closes over
+115,S0012,Stable forest,medium,,,"blind view #99: mauve-red forest at the cell every year; a teal clearing band to the north-east and a grey-mauve fallow patch west of the cell, not at it"
+116,S0112,Forest loss,high,2022,,"blind view #136: mauve forest at the cell 2018-21 next to an existing teal clearing to the east; a new wide road runs through the cell from 2022 (partly cloudy that year), cyan 2023-25"
+117,S0232,Stable forest,medium,,,reused from sample_hansen_yearly S0232: mauve-red forest at the cell in all clear years; clearing just east; 2020 masked
+118,S0197,Non-forest,high,,,reused from sample_hansen_yearly S0197: open field/grass mosaic at the cell all years
+119,S0267,Stable forest,low,,,"reused from sample_hansen_yearly S0267: 2018 dark shadow, unusable; cell on a small dark tree patch among fields 2019-25"
+120,S0038,Stable forest,medium,,,blind view #60: pink-mauve forest texture at the cell every year; no clearing
+121,S0163,Non-forest,medium,,,reused from sample_hansen_yearly S0163: cell in a teal clearing already open in 2018 and in all later clear years; 2020 masked
+122,S0161,Non-forest,medium,,,reused from sample_hansen_yearly S0161: village edge; cell on teal track lines and small fields in all years
+123,S0185,Stable forest,low,,,"reused from sample_hansen_yearly S0185: grey-mauve forest beside a fallow patch; cell greyer in 2019 (whole view greyer), mauve 2020-25"
+124,S0049,Non-forest,medium,,,"blind view #38: teal-grey grass/field beside a track at the cell 2018; a building at the cell from 2019, bare and built ground widening to 2025"
+125,S0135,Forest loss,low,2021,,blind view #128: a small mauve tree patch at the cell 2018-20 inside a built area (2019 and 2022 partly cloudy); dark navy or teal at the cell 2021-25 with cyan built ground around; may be a dark roof or shadow
+126,S0194,Non-forest,high,,,reused from sample_hansen_yearly S0194: town all years
+127,S0260,Stable forest,low,,,reused from sample_hansen_yearly S0260: bright spot at the cell 2018-21 sits next to masked cloud (likely unmasked cloud edge); mauve-red forest 2022-25
+128,S0285,Vegetation gain,medium,,,"reused from sample_hansen_yearly S0285: jhum clearing at the cell open 2018-19 (teal); 2020 cloud; green-grey 2021, grey-mauve regrowth 2022-25"
+129,S0109,Forest loss,medium,2024,,blind view #26: mauve-pink forest at the cell 2018-23 (a thin teal track 50 m west 2020-21); teal clearing covers the cell 2024-25
+130,S0132,Forest loss,high,2025,,blind view #133: red-mauve forest at the cell 2018-23 (2018 haze) with clearings growing around it; a teal speck at the cell edge 2024 and a large cyan clearing covering the cell 2025
+131,S0210,Stable forest,low,,,reused from sample_hansen_yearly S0210: grey-mauve secondary forest/fallow mosaic; cell mauve-grey all years; road built to the south 2022
+132,S0168,Stable forest,medium,,,reused from sample_hansen_yearly S0168: dark mauve forest at the cell all years; fallow patches to the west
+133,S0121,Forest loss,medium,2021,2023,blind view #17: grey-mauve forest at the cell 2018 and 2020 (2019 greyer overall); teal jhum clearing covers the cell 2021-22; grey-mauve regrowth 2023-25
+134,S0096,Forest loss,high,2020,,"blind view #78: mauve forest at the cell 2018-19; a cyan clearing or building pad at the cell from 2020, still bare 2021-25 and widening"
+135,S0140,Forest loss,low,2021,,"blind view #75: dark mauve-grey vegetation at the cell 2018 beside a quarry and road network; teal-mauve 2019-20, a cyan bare patch or building at the cell from 2021, bright 2023-25"
+136,S0294,Non-forest,medium,,,reused from sample_hansen_yearly S0294: field/fallow mosaic; cell teal-grey in all years
+137,S0007,Stable forest,medium,,,"blind view #66: pink forest at the cell every year; bright haze across the cell in 2018 and haze or a bright bank south of it in 2023, no clearing"
+138,S0245,Vegetation gain,low,,,"reused from sample_hansen_yearly S0245: cell on the edge of an open fallow, teal in 2018 and teal-grey 2019-20; mauve-red 2021-25"
+139,S0035,Stable forest,medium,,,"blind view #124: pink-mauve forest at the cell every year; bluish haze in 2018 and 2024 over the area, no clearing at the cell"
+140,S0068,Stable forest,medium,,,blind view #2: red-mauve tree strip at the cell in all clear years among fallow mosaic; 2020 masked
+141,S0248,Non-forest,high,,,reused from sample_hansen_yearly S0248: village tracks/fields; cell teal or bright in all years
+142,S0022,Stable forest,low,,,"blind view #69: dark mauve-red tree cover at the cell at the edge of a built area; 2018 bluish haze, 2020 cloud; the built area stays south and east of the cell"
+143,S0005,Stable forest,medium,,,"blind view #7: pink canopy at the cell 2018-25; a dark grey clearing 2021-22 sits just south-west of the cell and a grey patch 2023 to the east, neither covers it"
+144,S0278,Non-forest,low,,,reused from sample_hansen_yearly S0278: cell on the boundary of a tree line and a large grass/field area; mostly teal in all years
+145,S0236,Stable forest,high,,,reused from sample_hansen_yearly S0236: forest all years; a track appears to the west from 2020
+146,S0286,Vegetation gain,low,,,"reused from sample_hansen_yearly S0286: cell on a road bank beside a road loop: teal-mauve 2018-19, mauve-pink 2020-25 as the bank greens; low because the cell is mixed"
+147,S0169,Non-forest,low,,,reused from sample_hansen_yearly S0169: scrub/fallow mosaic near a village; cell dark teal-mauve in all years
+148,S0123,Forest loss,medium,2020,2024,"blind view #147: dark mauve vegetation at the cell 2018 (scene teal-tinted 2019); a teal-cyan jhum clearing covers the cell 2020-21, 2022 partly cloudy, teal 2023, mauve-teal 2024 and mauve 2025 as it regrows"
+149,S0070,Stable forest,low,,,"blind view #144: dark mauve-pink vegetation at the cell among teal fields; 2018 bluish haze, 2019 partly cloudy, 2020 cloud; mauve-pink at the cell 2021-25"
+150,S0139,Forest loss,medium,2022,2024,"blind view #73: mauve vegetation at the cell 2018 and 2020-21 (whole scene teal-tinted in 2019); a large bright cyan clearing covers the cell 2022, teal 2023, grey-mauve regrowth 2024-25"
+151,S0266,Vegetation gain,low,,,reused from sample_hansen_yearly S0266: fallow clearing at the cell teal 2018-19; grey-mauve regrowth 2020-25 among tracks
+152,S0241,Vegetation gain,medium,,,"reused from sample_hansen_yearly S0241: small teal clearing at the cell in 2018; grey-mauve 2019, mauve-red forest 2020-25"
+153,S0213,Stable forest,high,,,reused from sample_hansen_yearly S0213: dense forest all years
+154,S0143,Forest loss,medium,2024,,blind view #45: dark grey-mauve vegetation at the cell 2018-23 in a fallow mosaic; a long teal slip or channel covers the cell 2024-25
+155,S0061,Can't tell,low,,,"blind view #137: heavy cloud and cloud shadow over most of the frame in every year; only a few mauve pixels at the cell are visible, too little to judge change"
+156,S0167,Non-forest,low,,,reused from sample_hansen_yearly S0167: village edge; cell mixed mauve-teal (gardens/scrub) in all clear years; 2020 masked
+157,S0133,Forest loss,medium,2024,,blind view #41: hazy 2018 and grey 2019 views; mauve-dark forest at the cell 2020-23 among small teal clearings; teal at the cell 2024 and a large bright bare clearing over it 2025
+158,S0217,Forest loss,high,2024,,reused from sample_hansen_yearly S0217: mauve forest 2018-23; green-teal clearing covers the cell 2024-25
+159,S0136,Forest loss,medium,2023,,blind view #58: mauve-pink vegetation at the cell 2018-21 at a village edge; teal at the cell from 2022 and a bright roof or bare pad at the cell 2023-25 as the built area grows
+160,S0126,Non-forest,medium,,,blind view #25: a track already crosses the cell in 2018 (teal); widened to a bare road 2019-25; scrub beside it
+161,S0041,Stable forest,medium,,,"blind view #12: 2018 unmasked cloud over the cell, 2020 masked; red-pink canopy at the cell 2019 and 2021-25 beside a large persistent mask"
+162,S0295,Vegetation gain,low,,,"reused from sample_hansen_yearly S0295: fallow mosaic; cell teal 2018-19, 2020 masked, mauve-teal 2021-25"
+163,S0195,Non-forest,low,,,reused from sample_hansen_yearly S0195: grey-mauve jhum fallow patch distinct from the red forest around (2018-21); cleared again 2022 (green); grey-mauve 2023-25
+164,S0094,Forest loss,medium,2023,,"blind view #28: mauve forest at the cell 2018-22; a large cyan clearing spreads up to the cell 2023 (cell teal), teal 2024, teal-mauve 2025"
+165,S0183,Stable forest,low,,,"reused from sample_hansen_yearly S0183: grey-mauve patch in 2018, teal-green in 2019 (the 2019 date is greener in many views), mauve 2020-25; no clear clearing"
+166,S0153,Stable forest,high,,,reused from sample_hansen_yearly S0153: forest at the cell all years; jhum clearings to the south in 2019 regrow
+167,S0117,Forest loss,high,2022,,"blind view #110: mauve-pink forest at the cell 2018-21 (2019 partly cloudy); a bright building pad or clearing at the cell from 2022, still bare 2023-25"
+168,S0129,Non-forest,medium,,,"blind view #83: the cell sits on a teal-cyan road or cleared edge of a settlement already in 2018, cyan in every clear year 2020-25; 2019 and 2022 partly cloudy"
+169,S0037,Non-forest,low,,,"blind view #24: grey-teal grass/scrub slope at the cell 2018-25, never red; forest edge 100 m south"
+170,S0272,Non-forest,high,,,reused from sample_hansen_yearly S0272: cell on a road/teal strip beside a water body and fields in all years
+171,S0160,Stable forest,medium,,,reused from sample_hansen_yearly S0160: mauve forest at the cell all years; small clearings just west and south (2021-22); 2020 cloud
+172,S0014,Stable forest,medium,,,blind view #22: 2018 unmasked cloud shadow (dark teal) over the cell; mauve-red canopy at the cell 2019-25; a teal plot 60 m south in all years
+173,S0271,Non-forest,low,,,"reused from sample_hansen_yearly S0271: 2018 cloud over the cell; jhum fallow mosaic, cell green-teal 2019 and green-mauve 2020-25, never dense red"
+174,S0026,Stable forest,medium,,,"blind view #109: mauve forest at the cell every year; a jhum patch to the west and a 2024 road to the west, not at the cell"
+175,S0190,Non-forest,low,,,"reused from sample_hansen_yearly S0190: 2018 dark haze; cell dark teal at the edge of town fields 2019-25, no clear forest"
+176,S0110,Forest loss,medium,2023,,"blind view #88: the cell lies on a dark teal valley line (shadow or stream) in mauve forest 2018-21, 2022 partly cloudy; a cyan road is cut along that line through the cell 2023-25"
+177,S0229,Vegetation gain,low,,,reused from sample_hansen_yearly S0229: cell at a track junction with a small teal clearing 2018-19; mauve 2021-25 beside the track
+178,S0036,Forest loss,low,2019,2020,"blind view #142: grey-mauve secondary vegetation at the cell 2018 in a jhum mosaic; cyan-teal at the cell 2019, mauve again 2020-21, teal tint 2022 and mauve-teal 2023-25; recurrent light clearing"
+179,S0086,Forest loss,medium,2019,,"blind view #31: mauve forest at the cell 2018 beside a small bright spot; a building site spreads over the cell from 2019 (cyan 2019-20, bright 2024, teal-cyan 2025)"
+180,S0125,Forest loss,medium,2025,,blind view #126: mauve forest at the cell 2018-24; a new cyan road or slide cuts through the cell in 2025
+181,S0170,Stable forest,low,,,reused from sample_hansen_yearly S0170: grey-mauve secondary forest among tracks; cell mauve-grey all years
+182,S0290,Non-forest,low,,,reused from sample_hansen_yearly S0290: cell on a teal ridge/edge patch in 2018-19 and teal-mauve 2021-25; 2020 cloud
+183,S0130,Forest loss,medium,2019,,"blind view #43: mauve forest at the cell 2018 with a teal speck at its corner; a small bright structure or clearing at the cell from 2019, cyan 2021-25 as roads spread around it"
+184,S0120,Forest loss,low,2019,,"blind view #92: mauve-grey vegetation with a teal strip at the cell in 2018 at the edge of a clearing; cyan at the cell from 2019 as roads and buildings spread, bright 2023-25"
+185,S0214,Non-forest,high,,,reused from sample_hansen_yearly S0214: village/town at the cell all years; 2019 and 2022 partly masked
+186,S0228,Non-forest,low,,,reused from sample_hansen_yearly S0228: cell on an unpaved road already there in 2018; road teal through 2025 though fainter from 2023
+187,S0261,Non-forest,medium,,,reused from sample_hansen_yearly S0261: 2018 and 2020 cloud; cell on a long green-teal field strip inside forest 2019-25
+188,S0282,Non-forest,medium,,,reused from sample_hansen_yearly S0282: cell in a teal-green fallow/field patch in all years
+189,S0218,Non-forest,medium,,,"reused from sample_hansen_yearly S0218: field/village mosaic; cell teal in all clear years (2018-19, 2022 partly masked)"
+190,S0029,Stable forest,medium,,,blind view #29: mauve/dark canopy at the cell among pink forest in all years; masked cloud and its shadow 50-100 m east most years
+191,S0144,Forest loss,medium,2021,,"blind view #106: grey-mauve secondary vegetation at the cell 2018 and 2020 in a jhum mosaic (whole scene teal 2019); a cyan jhum clearing covers the cell 2021, teal 2022 and teal-grey 2023-25"
+192,S0085,Forest loss,high,2024,,blind view #62: pink-mauve forest at the cell 2018-23; a large cyan slide or clearing covers the cell 2024-25
+193,S0244,Non-forest,high,,,reused from sample_hansen_yearly S0244: riverbed/sand bar at the cell all years; 2019 mostly masked
+194,S0016,Stable forest,medium,,,"blind view #86: mauve forest at the cell every year; jhum clearings to the north-west and south-east, not at the cell"
+195,S0127,Forest loss,low,2019,,"blind view #146: dark grey-mauve vegetation at the cell 2018 in a village and field mosaic; teal at the cell 2019, cyan 2020, teal 2021-23, a new road at or beside the cell 2024-25"
+196,S0276,Stable forest,medium,,,reused from sample_hansen_yearly S0276: 2018 cloud over the cell; mauve-red forest 2019-25 beside a dark patch
+197,S0154,Stable forest,medium,,,"reused from sample_hansen_yearly S0154: mauve forest at the cell; a small clearing touches it in 2022 only; 2025 cloud, 2024 forest"
+198,S0076,Stable forest,medium,,,blind view #54: pink forest at the cell 2018-24; a narrow cyan track passes just west of the cell 2019-20 and revegetates by 2021; 2025 cloud
+199,S0013,Forest loss,low,2023,,"blind view #119: dark mauve vegetation at the cell beside an existing road junction 2018-22; the road and a clearing widen into the cell 2023-24 (cyan), dark teal-cyan 2025"
+200,S0178,Forest loss,low,2021,2023,"reused from sample_hansen_yearly S0178: jhum mosaic; cell blue-mauve 2018-20 (secondary forest or old fallow), green-teal clearing 2021, teal-mauve 2022, mauve 2023-25"
+201,S0008,Stable forest,medium,,,blind view #21: mauve-red canopy at the cell 2018-25; small teal spots 100 m away in 2019 and 2022
+202,S0209,Vegetation gain,low,,,reused from sample_hansen_yearly S0209: grey-teal fallow/scrub at the cell 2018-22 (teal 2019); clearly redder mauve 2023-25
+203,S0239,Non-forest,low,,,reused from sample_hansen_yearly S0239: 2018 cloud over the cell; small teal clearing at the cell already in 2019 and through 2025; may have been cleared 2018-19 (unknown)
+204,S0238,Non-forest,medium,,,reused from sample_hansen_yearly S0238: 2018 cloud; cell on a green-teal field/fallow strip 2019-25
+205,S0171,Stable forest,low,,,"reused from sample_hansen_yearly S0171: grey-mauve secondary forest mosaic; cell mauve-grey in most years, tealer on the 2019 and 2024 dates (whole view)"
+206,S0074,Stable forest,medium,,,blind view #35: dark wooded ravine (shadow line) through mauve forest at the cell in all clear years; 2020 masked
+207,S0116,Forest loss,medium,2022,,blind view #67: mauve vegetation at the cell 2018-21 (teal tint 2019); a large clearing covers the area in 2022 with cloud over the cell itself; cyan cleared ground at the cell 2023-25
+208,S0124,Forest loss,high,2025,,blind view #96: mauve forest at the cell 2018-23 with a track to the south; a clearing reaches nearby in 2024 and a new road cuts through the cell in 2025
+209,S0292,Vegetation gain,medium,,,"reused from sample_hansen_yearly S0292: cell on a teal fallow strip 2018-19, teal-mauve 2020-21, mauve-red forest 2022-25"
+210,S0030,Non-forest,low,,,blind view #52: dark blue-grey pixel at the east edge of a teal clearing that is present in every year 2018-25; may be shadow or field edge; no change
+211,S0204,Non-forest,medium,,,"reused from sample_hansen_yearly S0204: field/fallow mosaic; cell teal in all years, inside a spreading bright clearing from 2021"
+212,S0198,Stable forest,low,,,"reused from sample_hansen_yearly S0198: dark mauve forest strip among fallow; cell tealer in 2019 only, mauve 2020-25"
+213,S0264,Vegetation gain,low,,,reused from sample_hansen_yearly S0264: cell at the edge of a clearing with a teal spot 2018-22; mauve 2023-25
+214,S0078,Forest loss,medium,2022,,"blind view #79: red-mauve forest at the cell 2018-21 (2020 cloud); a teal jhum clearing covers the cell 2022, teal-grey 2023-25 without clear regrowth"
+215,S0149,Forest loss,medium,2023,,blind view #84: red-mauve forest at the cell 2018-22 with narrow tracks close by from 2021; teal at the cell 2023 and a large jhum clearing covering it 2024-25
+216,S0073,Non-forest,medium,,,"blind view #56: olive-green grass or scrub hills with teal-mauve slopes and no tree canopy texture, same in every year 2018-25"
+217,S0205,Non-forest,high,,,reused from sample_hansen_yearly S0205: town all years; 2024 haze
+218,S0231,Stable forest,medium,,,reused from sample_hansen_yearly S0231: 2018 cloud edge; mauve-red forest at the cell 2019-25 with a small track to the east from 2021; 2023 partly masked
+219,S0222,Forest loss,low,2019,,reused from sample_hansen_yearly S0222: mauve forest at the cell edge in 2018; jhum clearing spreads to the cell 2019 and it stays teal-mauve through 2025
+220,S0057,Stable forest,medium,,,blind view #57: pink forest with deep shadows at the cell every year; small cloud gaps nearby; no clearing
+221,S0092,Forest loss,low,2022,2023,blind view #102: mauve forest at the cell 2018-21; the south edge of a teal jhum clearing covers the cell in 2022; mauve-teal again 2023-25 as the clearing regrows
+222,S0176,Stable forest,medium,,,"reused from sample_hansen_yearly S0176: mauve forest at the cell all years; jhum clearings around it from 2019, one touches its edge in 2020"
+223,S0062,Stable forest,high,,,blind view #59: dense red-pink forest at the cell every year; a road runs well north of the cell from 2019
+224,S0102,Forest loss,high,2020,,"blind view #6: mauve forest at the cell 2018-19; a new road cut through the cell from 2020 (white/cyan), still there 2025"
+225,S0131,Forest loss,high,2020,2024,"blind view #123: red forest at the cell 2018-19 (2018 haze); a new road through the cell 2020-21 (cyan), narrowing to teal 2022-23 and mostly grey-mauve 2024, teal again 2025"
+226,S0296,Non-forest,medium,,,reused from sample_hansen_yearly S0296: open grass/field slope at the cell in all years (2018 cloud edge)
+227,S0255,Non-forest,medium,,,reused from sample_hansen_yearly S0255: field/fallow mosaic; cell teal in all years
+228,S0237,Vegetation gain,medium,,,"reused from sample_hansen_yearly S0237: teal jhum clearing at the cell 2018-19; 2020 masked; mauve-grey 2021, mauve forest 2022-25"
+229,S0045,Forest loss,low,2023,,blind view #32: village mosaic; dark mauve trees at the cell 2018-22 between teal tracks; roads and bare ground widen over the cell from 2023 (teal-cyan 2023-25); 2019 and 2022 partly masked
+230,S0179,Non-forest,low,,,reused from sample_hansen_yearly S0179: town/fields; cell on a small dark tree group with teal around it in all years
+231,S0203,Non-forest,high,,,reused from sample_hansen_yearly S0203: town all years
+232,S0277,Stable forest,medium,,,reused from sample_hansen_yearly S0277: 2018 haze; mauve-red forest at the cell 2019-25 beside grass strips; 2020 masked; 2024 shadow edge
+233,S0039,Stable forest,high,,,"blind view #82: dense red forest at the cell every year; 2018 cloud to the north-west, 2020 fully cloudy"
+234,S0224,Stable forest,medium,,,reused from sample_hansen_yearly S0224: 2018 cloud edge; red forest at the cell 2019-25; a faint path runs nearby
+235,S0137,Forest loss,medium,2022,,"blind view #8: mauve-red forest at the cell 2018-21; green-teal clearing reaches the cell 2022, bright cyan 2023-24 beside the village, cyan-mauve 2025"
+236,S0207,Non-forest,medium,,,"reused from sample_hansen_yearly S0207: cell on a road/track junction in a mosaic, teal in all years"
+237,S0034,Stable forest,low,,,"blind view #120: grey-mauve secondary vegetation at the cell every year; a teal slide or clearing to the east in every year, not at the cell"
+238,S0141,Forest loss,medium,2024,,"blind view #64: grey-mauve secondary vegetation at the cell 2018-23 in a jhum mosaic (teal tint 2019, dark 2020); a large cyan clearing with a road covers the cell 2024-25"
+239,S0219,Non-forest,high,,,reused from sample_hansen_yearly S0219: open grassland at the cell all years
+240,S0257,Vegetation gain,low,,,"reused from sample_hansen_yearly S0257: cell at the edge of a teal fallow in 2018, teal-grey 2019; grey-mauve 2020-25"
+241,S0211,Stable forest,medium,,,reused from sample_hansen_yearly S0211: mauve forest at the cell all clear years; fields to the south-east; 2020 masked
+242,S0173,Forest loss,high,2023,,reused from sample_hansen_yearly S0173: mauve forest 2018-22; bright spot at the cell 2023 that becomes a bare clearing 2024-25
+243,S0113,Forest loss,low,2019,2021,"blind view #81: mixed mauve vegetation at the cell 2018 beside fields; cyan cleared at the cell 2019, 2020 dark shadow; teal-mauve at the cell 2021-25 among growing clearings"
+244,S0252,Vegetation gain,medium,,,"reused from sample_hansen_yearly S0252: jhum clearing already open at the cell in 2018 (dark teal), bright 2019; teal-grey 2020, teal-mauve 2021-23, mauve-grey regrowth 2024-25"
+245,S0142,Forest loss,high,2023,,blind view #134: red forest at the cell 2018-21; terraces and roads are cut next to the cell in 2022 (teal edge) and the cell is cyan cleared ground 2023-25
+246,S0300,Non-forest,medium,,,reused from sample_hansen_yearly S0300: village/field mosaic; cell teal in all clear years; 2020 masked
+247,S0050,Stable forest,medium,,,blind view #107: red-mauve forest at the cell every year; a 2019 jhum clearing lies just north-east of the cell and regrows by 2021
+248,S0075,Stable forest,low,,,blind view #125: mauve forest at the cell in every clear year (2020 cloud); a teal clearing sits just east of the cell in 2021 and regrows by 2022
+249,S0138,Forest loss,medium,2020;2023,2021,"blind view #130: red forest at the cell 2018-19 (2018 haze); a cyan slide or clearing at the cell 2020, pink-mauve again 2021-22; a larger cyan clearing covers the cell 2023 and stays 2024-25 (cloud nearby)"
+250,S0175,Non-forest,medium,,,reused from sample_hansen_yearly S0175: field/fallow slope; cell dark teal-mauve in all years
+251,S0105,Non-forest,low,,,"blind view #94: a small dark teal-blue speck sits at the cell in 2018 and stays dark or teal most years (pond, roof or deep shadow); haze over it in 2020; a new road passes east of the cell from 2023"
+252,S0157,Non-forest,low,,,"reused from sample_hansen_yearly S0157: 2018 cloud; cell on a road cut along the slope, teal 2019-25; state before 2019 unknown"
+253,S0101,Forest loss,high,2021,,"blind view #46: mauve forest at the cell 2018-19, 2020 cloud; a large clearing or slide covers the cell from 2021, bright cyan 2021-22, still teal 2024-25 with roads"
+254,S0147,Forest loss,medium,2023,,"blind view #114: red-mauve forest at the cell 2018-22 as a line of small clearings approaches from the west; a bright cyan clearing or building at the cell from 2023, larger 2024-25"
+255,S0083,Forest loss,high,2023,,"blind view #68: mauve forest at the cell 2018-22; a new road or slide cuts through the cell from 2023, cyan 2023-25"
+256,S0274,Non-forest,medium,,,reused from sample_hansen_yearly S0274: village and field mosaic; cell teal-grey with small dark tree clumps in all years
+257,S0249,Non-forest,low,,,"reused from sample_hansen_yearly S0249: cell at the top edge of a persistent teal grass/field patch inside forest, 2018-25; edge point"
+258,S0258,Vegetation gain,low,,2020,"reused from sample_hansen_yearly S0258: teal fallow/clearing at the cell 2018-19; grey-mauve regrowth from 2020 onward, not yet red forest"
+259,S0166,Stable forest,high,,,reused from sample_hansen_yearly S0166: red-mauve closed canopy at the cell 2018-25
+260,S0202,Non-forest,medium,,,reused from sample_hansen_yearly S0202: settlement edge; cell teal-cyan/grey built and bare mix in all clear years; 2020 and 2024 partly masked
+261,S0297,Can't tell,low,,,"reused from sample_hansen_yearly S0297: 2018 cloud; cell dark teal-grey between grassland and dark tree clumps 2019-25, not red in false colour; cannot tell shrub/shadow from tree cover"
+262,S0020,Stable forest,medium,,,"blind view #97: pink forest at the cell every year; haze to the south-west in 2018 and 2025, small cloud gaps away from the cell"
+263,S0186,Non-forest,medium,,,reused from sample_hansen_yearly S0186: dense built-up area; cell mixes cyan roofs and a dark tree/shadow clump in all years
+264,S0040,Stable forest,low,,,blind view #23: village/field mosaic; cell a grey-mauve tree clump between teal tracks in all years
+265,S0002,Stable forest,medium,,,blind view #1: pink-mauve canopy at the cell 2018-25; small teal spots nearby in 2019
+266,S0084,Forest loss,high,2023,,blind view #9: mauve forest 2018-22; a new road or slip in cyan runs through the cell 2023-25
+267,S0151,Stable forest,medium,,,reused from sample_hansen_yearly S0151: pink-mauve canopy at the cell 2018-25; teal fallow stripes nearby but not on the cell
+268,S0091,Forest loss,low,2022,2024,blind view #121: mauve forest at the cell 2018-21; the south-west edge of a teal jhum clearing covers the cell 2022-23; mauve-teal 2024 and mauve 2025 as it regrows
+269,S0017,Stable forest,medium,,,blind view #77: dark mauve forest patch at the cell every year inside a teal-grey fallow mosaic; the mosaic stays around it
+270,S0275,Non-forest,high,,,reused from sample_hansen_yearly S0275: cell inside a persistent teal bare/river-bed or grass strip 2018-25; 2019 and 2022 partly masked
+271,S0024,Stable forest,medium,,,blind view #37: mauve-red canopy at the cell 2018-25; 2020 has an unmasked cloud 80 m south-east
+272,S0015,Forest loss,medium,2024,,blind view #10: mauve-dark forest at the cell 2018-23 beside old fallow patches; teal reaches the cell 2024 and a teal clearing covers it 2025
+273,S0055,Stable forest,high,,,"blind view #149: dense dark red forest at the cell every year; cloud and shadow patches to the south-west, not at the cell"
+274,S0023,Stable forest,medium,,,"blind view #139: mauve forest at the cell every clear year (scene teal-tinted in 2019, 2020 cloud); a road runs north-east of the cell, not at it"
+275,S0201,Non-forest,low,,,"reused from sample_hansen_yearly S0201: fallow/jhum landscape; cell teal-mauve mix 2018, bright teal 2019 and 2021, grey-teal 2022-25; never red forest"
+276,S0180,Stable forest,low,,,reused from sample_hansen_yearly S0180: grey-mauve secondary vegetation at the cell 2018 and 2020-25; 2019 cell bluish teal (that date is teal across the frame); road 60 m away
+277,S0134,Forest loss,low,2023,,blind view #101: mauve-teal vegetation at the cell 2018-21 at the edge of a dense built area; cyan edge reaches the cell 2022 and the cell is cyan-white built ground 2023-25
+278,S0177,Stable forest,low,,,"reused from sample_hansen_yearly S0177: pale grey-mauve/lilac vegetation at the cell 2018-25 (light green in natural colour), could be bamboo or grassy secondary growth; river 150 m east"
+279,S0150,Forest loss,medium,2024,,"blind view #117: red-mauve forest at the cell 2018-22 (2018 haze, 2020 cloud); a teal jhum clearing lies just west in 2023 and covers the cell 2024, teal 2025"
+280,S0251,Non-forest,medium,,,"reused from sample_hansen_yearly S0251: village edge; cell teal-cyan and grey in all years, forest 80 m to the south"
+281,S0162,Non-forest,high,,,reused from sample_hansen_yearly S0162: built-up town edge; cell cyan-teal in all clear years; 2020 fully masked
+282,S0044,Stable forest,low,,,"blind view #4: mauve-pink 2018 and 2020, grey-teal 2019 and 2022 (masks around), mauve-grey 2023-25; a new road 100 m north from 2021, not at the cell"
+283,S0052,Stable forest,medium,,,"blind view #145: pink-mauve forest at the cell every year; a narrow teal track passes just east of the cell, not through it"
+284,S0099,Forest loss,high,2019,,"blind view #48: mauve forest at the cell 2018; a new road cut runs through the cell from 2019, bright cyan 2019-22, still bare 2023-25"
+285,S0254,Non-forest,medium,,,reused from sample_hansen_yearly S0254: contour terraces; cell grey-mauve between terrace lines in all clear years; 2020 cloud; roads widened 2022 nearby
+286,S0240,Forest loss,medium,2024,,"reused from sample_hansen_yearly S0240: 2018 unmasked cloud edge at the cell; dark mauve forest 2019-23; bright teal clearing at the cell 2024 (new jhum plots around), mauve-teal 2025"
+287,S0182,Non-forest,low,,,"reused from sample_hansen_yearly S0182: grass/fallow mosaic; cell dark teal-grey in all years, never red; scrubby texture"
+288,S0072,Stable forest,low,,,"blind view #95: grey-mauve secondary vegetation at the cell every year, slightly teal in 2019-20 and mauve again 2021-25; no clear clearing"
+289,S0032,Stable forest,medium,,,"blind view #51: pink-mauve vegetation at the cell every year; a track appears south of the cell in 2024-25, not at it"
+290,S0174,Vegetation gain,low,,2022,"reused from sample_hansen_yearly S0174: teal clearing at the cell 2018-21; grey-mauve 2022, mauve 2023-25 as it regrows"
+291,S0064,Stable forest,high,,,blind view #71: dense dark red forest at the cell every year; a track far to the north-east
+292,S0250,Non-forest,low,,,"reused from sample_hansen_yearly S0250: edge point on a teal river/bare channel; cell part teal, part mauve-grey vegetation in all years; 2019 and 2022 partly masked"
+293,S0146,Forest loss,high,2019,,blind view #18: red forest at the cell 2018; a new road cut runs through the cell from 2019 and stays bare to 2025
+294,S0106,Forest loss,medium,2023,,"blind view #111: mauve forest at the cell 2018-21, 2020 haze and 2022 cloud over the cell; a new road runs through or along the cell from 2023, cyan-teal 2023-25"
+295,S0291,Non-forest,medium,,,reused from sample_hansen_yearly S0291: cell on a teal road bend and its bare verge in all years
+296,S0069,Non-forest,medium,,,"blind view #87: smooth olive grass or scrub hills with no tree canopy texture, same pink-mauve tone in every year 2018-25"
+297,S0283,Non-forest,high,,,"reused from sample_hansen_yearly S0283: cell inside a teal/cyan bare patch (quarry or slip) 2018-25, which widens slightly over time"
+298,S0225,Stable forest,low,,,"reused from sample_hansen_yearly S0225: grey-mauve vegetation at the cell 2018-25, teal fallow patches 50 m north; 2024 cell slightly greyer"
+299,S0233,Vegetation gain,low,,2021,"reused from sample_hansen_yearly S0233: cell teal 2018 (next to a cloud mask, may be unmasked shadow) and 2019 with a bright pixel; mauve-teal 2020; red-mauve 2021-25"
+300,S0156,Stable forest,low,,,reused from sample_hansen_yearly S0156: grey-mauve/red mosaic; cell mauve-grey in all clear years; 2020 fully masked
