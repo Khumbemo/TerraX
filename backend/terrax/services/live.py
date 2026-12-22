@@ -176,7 +176,7 @@ def fetch_json(url: str, *, method: str = "GET", body: Any = None, timeout: floa
     except ValueError:
         data = None
     if r.status_code >= 400 and not (isinstance(data, dict) and (data.get("error") or data.get("errors") or data.get("messages"))):
-        raise ValueError(f"{httpx.URL(url).host} returned HTTP {r.status_code}.")
+        raise ValueError(f"{httpx.URL(url).host} returned HTTP {r.status_code}{_why(data) if isinstance(data, dict) else ''}.")
     if data is None:
         raise ValueError(f"{httpx.URL(url).host} returned a response that is not JSON.")
     return data
@@ -562,8 +562,21 @@ def sas_token(fetch=None, url: str = PC_SAS_TOKEN) -> str:
     j = (fetch or fetch_json)(url)
     token = j.get("token") if isinstance(j, dict) else None
     if not isinstance(token, str) or not token:
-        raise ValueError("The Planetary Computer did not issue a data token.")
+        raise ValueError(f"The Planetary Computer did not issue a data token{_why(j)}.")
     return token.lstrip("?")
+
+
+def _why(reply: Any) -> str:
+    """The service's own explanation for a refused request, so a failure says what went wrong (never a token's value)."""
+    if not isinstance(reply, dict):
+        return f" (it answered with {type(reply).__name__})"
+    for key in ("error", "message", "messages", "errors", "detail"):
+        v = reply.get(key)
+        if isinstance(v, dict):
+            v = v.get("message") or v.get("code") or v
+        if v:
+            return f": {str(v)[:300]}"
+    return f" (its answer had only: {', '.join(sorted(map(str, reply))[:10]) or 'nothing'})"
 
 
 def _sign(href: str, token: str) -> str:

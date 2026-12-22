@@ -229,8 +229,12 @@ def test_s1_search_body_items_and_token():
     assert live._allowed_s1_href(href.format("vh")) and not live._allowed_s1_href("https://evil.example.com/iw-vh.tiff")
     assert not live._allowed_s1_href("https://x.blob.core.windows.net.evil.com/a.tif") and not live._allowed_s1_href("http://x.blob.core.windows.net/a.tif")
     assert live.sas_token(lambda url: {"token": "se=2026&sig=abc", "msft:expiry": "2026-10-21T12:00:00Z"}) == "se=2026&sig=abc"
-    with pytest.raises(ValueError, match="did not issue"):
+    with pytest.raises(ValueError, match="did not issue a data token: nope"):
         live.sas_token(lambda url: {"error": "nope"})
+    with pytest.raises(ValueError, match="token: Rate limit exceeded"):  # the service's reason is passed on, whatever its shape
+        live.sas_token(lambda url: {"error": {"code": "TooManyRequests", "message": "Rate limit exceeded"}})
+    with pytest.raises(ValueError, match=r"its answer had only: msft:expiry\)"):
+        live.sas_token(lambda url: {"msft:expiry": "2026-10-21T12:00:00Z"})
     with pytest.raises(ValueError, match="unexpected response"):
         live.parse_s1_items([])
 
@@ -358,3 +362,19 @@ def test_sentinel2_median_composite_masks_clouds_and_aligns_grids(tmp_path, monk
     assert job["state"] == "done", job
     f = job["result"]["file"]
     assert f["kind"] == "raster" and f["meta"]["bands"] == 5 and f["name"].startswith("S2_median_2024-01-10_2024-03-10")
+
+
+def test_a_refused_request_says_why(monkeypatch):
+    import httpx
+
+    from terrax.services import live
+
+    def answer(status, body):
+        monkeypatch.setattr(httpx.Client, "request", lambda self, method, url, **kw: httpx.Response(status, json=body))
+
+    answer(403, {"message": "Subscription key required"})
+    with pytest.raises(ValueError, match="returned HTTP 403: Subscription key required"):
+        live.fetch_json("https://planetarycomputer.microsoft.com/api/sas/v1/token/sentinel-1-rtc")
+    answer(500, [1, 2])
+    with pytest.raises(ValueError, match=r"returned HTTP 500\.$"):
+        live.fetch_json("https://planetarycomputer.microsoft.com/api/sas/v1/token/sentinel-1-rtc")
