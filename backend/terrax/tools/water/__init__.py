@@ -121,7 +121,7 @@ def _hand_on_grid(ctx: ToolContext, inputs: dict, a: Raster, stream_km2: float, 
     from ...config import settings
     from ...processing.terrain import height_above_drainage
 
-    dem = raster(ctx, inputs, "dem", pixels=settings().dem_pixels)
+    dem = raster(ctx, inputs, "dem", pixels=settings().dem_pixels, heights=True)
     if not dem.meta.crs_wkt or not a.meta.crs_wkt or dem.transform is None or a.transform is None:
         raise ToolError("The DEM and the image both need a known coordinate reference system to be combined.")
     geo = ground_geometry(dem.meta, dem.gw, dem.gh)

@@ -117,7 +117,7 @@ def _raster(ctx: ToolContext, inputs: dict, slot: str) -> Raster | None:
         return None
     if f.kind != "raster":
         raise ToolError(f"{f.name} is not a GeoTIFF raster.")
-    return Raster(f.path, f.name, max_pixels=settings().dem_pixels)
+    return Raster(f.path, f.name, max_pixels=settings().dem_pixels, heights=True)
 
 
 def _on_grid(geom, transform, crs, chm: np.ndarray) -> bool:
@@ -162,7 +162,7 @@ HEIGHT_UNITS = {"m": 1.0, "ft": 0.3048, "usft": 1200 / 3937}
 
 def raster_height_unit(ref: Raster, choice: str | None) -> tuple[float, str]:
     """Metres per height unit of a raster, and how it was decided: the user's choice; else the vertical axis of a
-    compound CRS; else the horizontal unit (a CRS in feet nearly always comes with heights in feet, as LiDAR products
+    compound or 3-D CRS; else the horizontal unit (a CRS in feet nearly always comes with heights in feet, as LiDAR products
     in US state plane coordinates do); else metres."""
     if choice and choice != "auto":
         if choice not in HEIGHT_UNITS:
@@ -177,6 +177,11 @@ def raster_height_unit(ref: Raster, choice: str | None) -> tuple[float, str]:
     if vert is not None and vert.axis_info:
         k, unit = vert.axis_info[0].unit_conversion_factor or 1.0, vert.axis_info[0].unit_name
         return k, f"Heights read in the CRS's vertical unit ({unit})."
+    if crs.is_geographic:  # degrees measure positions, not heights
+        up = next((a for a in crs.axis_info if a.direction == "up"), None)
+        if up is not None and abs((up.unit_conversion_factor or 1.0) - 1.0) > 1e-9:
+            return up.unit_conversion_factor, f"Heights read in the CRS's vertical unit ({up.unit_name})."
+        return 1.0, "Heights read as metres (the CRS is in degrees, which say nothing about heights). If they are feet, set the height units to feet."
     k = crs.axis_info[0].unit_conversion_factor if crs.axis_info else 1.0
     if k and abs(k - 1.0) > 1e-9:
         return k, (f"Heights read in {crs.axis_info[0].unit_name} ({k:.7g} m), the unit of the raster's CRS, as its heights carry no unit of their own. "

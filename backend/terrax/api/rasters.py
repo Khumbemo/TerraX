@@ -35,11 +35,11 @@ def _preview(fn: Callable[..., Any], *args: Any) -> Any:
         raise HTTPException(422, f"This image could not be read: {why}.") from None
 
 
-def _raster(file_id: str, max_pixels: int | None = None) -> Raster:
+def _raster(file_id: str, max_pixels: int | None = None, heights: bool = False) -> Raster:
     f = storage.get_file(file_id)
     if f.kind != "raster":
         raise HTTPException(400, f"{f.name} is not a raster.")
-    return Raster(f.path, f.name, max_pixels=max_pixels)
+    return Raster(f.path, f.name, max_pixels=max_pixels, heights=heights)
 
 
 @media.get("/api/rasters/{file_id}/composite.png")
@@ -138,7 +138,7 @@ def watershed(job_id: str, req: OutletRequest, request: Request, p: Principal = 
     shade = d["shade"] if "shade" in d else display_grid(d["hillshade"])  # jobs saved before the display-size shade
     flow_png(storage.job_dir(job_id) / "artifacts", name, d["dem"], shade, acc, d["order"], mask, outlet)
     storage.save_artifacts(job_id, name)
-    r = _raster(res["demFile"], max_pixels=settings().dem_pixels)
+    r = _raster(res["demFile"], max_pixels=settings().dem_pixels, heights=True)
     fc = None
     out = patches_to_geojson(mask.astype(np.int32), 1, np.array([0.0, area]), r, lambda _i, a: {"name": "Watershed", "area_ha": round(a / 100) / 100})
     if out and r.gw == w and r.gh == h:
