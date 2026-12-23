@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { request } from '@terrax/core/api.ts';
 import type { AccountUser } from '@terrax/ui/account.tsx';
+import { tools } from '@terrax/ui/registry.ts';
 import { useToast } from '@terrax/ui/toast.tsx';
 
 type AdminUser = AccountUser & { usedBytes: number; jobs: number };
@@ -425,11 +426,13 @@ export default function AdminPanel() {
               <span>Tool</span>
               <select id="admin-job-tool" value={jobFilter.tool} onChange={e => setJobFilter({ ...jobFilter, tool: e.target.value })}>
                 <option value="">all</option>
-                {['forest', 'carbon', 'survey', 'residential', 'table', 'raster', 'stack', 'landcover', 'radar', 'water', 'canopy', 'terrain', 'hydrology', 'contours', 'photo'].map(t => (
-                  <option key={t} value={t}>
-                    {t}
-                  </option>
-                ))}
+                {tools()
+                  .flatMap(t => Object.entries(t.jobs))
+                  .map(([job, name]) => (
+                    <option key={job} value={job}>
+                      {name}
+                    </option>
+                  ))}
               </select>
             </label>
             <button type="button" className="btn btn-small" onClick={loadJobs}>

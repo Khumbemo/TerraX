@@ -326,3 +326,20 @@ test('a session the server no longer knows brings back the sign-in form, not a s
   await expect(page.locator('.history-item, #account-tab-history')).toHaveCount(0);
   expect(errors).toEqual([]);
 });
+
+test('history and admin list every analysis by its tool\'s name, also one of a tool that is gone', async ({ page }) => {
+  await start(page);
+  await page.click('#account-button');
+  await page.fill('#signin-email', 'admin@terrax.test');
+  await page.fill('#signin-password', 'e2e admin passphrase');
+  await page.click('#signin-submit');
+  await expect(page.locator('#account-button')).toHaveText('Administrator');
+  const jobs = ['water', 'sentinel_composite', 'landsat', 'gone'].map((tool, i) => ({ id: `j${i}`, tool, name: `file ${i}`, state: 'done', created: 1_780_000_000 - i, seconds: 1, expired: false }));
+  await page.route('**/api/jobs?limit=100', r => r.fulfill({ json: { jobs } }));
+  await page.click('#account-button');
+  await page.click('#account-tab-history');
+  await expect(page.locator('.history-tool')).toHaveText(['Water & floods', 'Sentinel-2 composite', 'Landsat scene', 'gone']);
+  await page.click('#account-tab-admin');
+  await page.click('#admin-section-jobs');
+  await expect(page.locator('#admin-job-tool option[value="landsat_composite"]')).toHaveText('Landsat composite');
+});

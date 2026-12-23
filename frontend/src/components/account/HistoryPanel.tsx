@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { apiUrl, request, type Download } from '@terrax/core/api.ts';
+import { jobName } from '@terrax/ui/registry.ts';
 import { useToast } from '@terrax/ui/toast.tsx';
 
 interface HistoryJob {
@@ -17,12 +18,6 @@ interface HistoryJob {
 interface JobDetail {
   result?: { name?: string; markdown?: string; downloads?: Download[] };
 }
-
-const TOOL_NAME: Record<string, string> = {
-  forest: 'Forest loss', carbon: 'Carbon & biomass', survey: 'Land survey', residential: 'Residential plot', table: 'Weather & climate', raster: 'Satellite imagery',
-  stack: 'Satellite series', sentinel: 'Sentinel-2 scene', sentinel1: 'Sentinel-1 scene', landcover: 'Land cover', terrain: 'Terrain', hydrology: 'Hydrology',
-  contours: 'Contours', photo: 'Photos', radar: 'Radar (Sentinel-1)', canopy: 'Canopy height',
-};
 
 const when = (t: number) => new Date(t * 1000).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
@@ -74,7 +69,7 @@ export default function HistoryPanel({ saveReport, guest }: { saveReport: (title
           return (
             <li key={j.id} className={`history-item state-${j.state}${j.expired ? ' expired' : ''}`}>
               <button type="button" className="history-row" aria-expanded={open === j.id} onClick={() => expand(j)}>
-                <span className="history-tool">{TOOL_NAME[j.tool] ?? j.tool}</span>
+                <span className="history-tool">{jobName(j.tool)}</span>
                 <span className="history-name">{j.name || '—'}</span>
                 <span className="history-when">{when(j.created)}</span>
                 <span className="history-state">{j.expired ? 'expired' : j.state === 'done' ? `done${j.seconds != null ? `, ${j.seconds.toFixed(1)} s` : ''}` : j.state}</span>
@@ -95,7 +90,7 @@ export default function HistoryPanel({ saveReport, guest }: { saveReport: (title
                   ) : null}
                   <div className="button-row">
                     {d?.markdown && (
-                      <button type="button" className="btn btn-small" onClick={() => saveReport(`${TOOL_NAME[j.tool] ?? j.tool}: ${d.name ?? j.name}`, d.name ?? j.name, d.markdown!)}>
+                      <button type="button" className="btn btn-small" onClick={() => saveReport(`${jobName(j.tool)}: ${d.name ?? j.name}`, d.name ?? j.name, d.markdown!)}>
                         Save to Reports
                       </button>
                     )}
