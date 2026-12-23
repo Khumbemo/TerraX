@@ -18,7 +18,7 @@ interface Props {
 function ProjectBar({ onExportProject, onImportProject }: Pick<Props, 'onExportProject' | 'onImportProject'>) {
   return (
     <div className="project-bar">
-      <span className="muted">Project file: the analysis boundary, target location, saved reports and preferences (never your API key).</span>
+      <span className="muted">Project file: the analysis boundary, target location, saved reports, results on the map and preferences (never your API key).</span>
       <div className="button-row push-right">
         <button type="button" id="project-export" className="btn btn-small" onClick={onExportProject}>
           Export project

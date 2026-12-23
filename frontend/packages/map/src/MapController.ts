@@ -13,6 +13,7 @@ import { MAP_READY } from './mapReady';
 import type { LatLngBounds } from '@terrax/core/geo.ts';
 import type { ResultLayer } from './layers';
 import { getLocalPmtiles, loadLocalPmtiles } from './pmtiles-store';
+import type { MapPlace } from './savedMap';
 import type { Boundary } from '@terrax/core/zonal.ts';
 import { DEPTH_CLASSES, FRP_CLASSES, fireHtml, quakeHtml, weatherGlyph, weatherHtml, type QuakeProps, type WeatherPoint } from './earth';
 
@@ -74,6 +75,8 @@ export interface MapView {
   east: number;
   north: number;
   zoom: number;
+  /** The centre of the part no panel covers. */
+  at: MapPlace;
 }
 
 export interface MapHandlers {
@@ -567,7 +570,7 @@ export class MapController {
     // The first result is the top one; each picture has its own shapes just above it. Shapes would hide a boundary being drawn.
     for (const l of st.layers.filter(x => x.visible).reverse()) {
       const { image } = l;
-      if (image) want(`res:${l.key}:image`, () => this.resultImage(`res:${l.key}:image`, image, l.opacity));
+      if (image && !l.lost) want(`res:${l.key}:image`, () => this.resultImage(`res:${l.key}:image`, image, l.opacity));
       if (l.shapes && !st.draw) want(`res:${l.key}:features`, () => this.features(`res:${l.key}:features`, l.geojson, l.bounds));
     }
     want('boundary', () => this.boundaryLayer(st.vis.boundary ? st.boundary : null));
@@ -597,7 +600,10 @@ export class MapController {
   private emitView() {
     if (!this.handlers.onView || this.destroyed) return;
     const b = this.map.getBounds();
-    this.handlers.onView({ west: b.getWest(), south: b.getSouth(), east: b.getEast(), north: b.getNorth(), zoom: this.map.getZoom() });
+    const c = this.map.getCenter();
+    const zoom = this.map.getZoom();
+    const at = { lat: c.lat, lon: c.lng, zoom, bearing: this.map.getBearing(), pitch: this.map.getPitch() };
+    this.handlers.onView({ west: b.getWest(), south: b.getSouth(), east: b.getEast(), north: b.getNorth(), zoom, at });
   }
 
   private quakesLayer(fc: FeatureCollection | null) {
@@ -689,6 +695,11 @@ export class MapController {
   /** Moves the view to a point (place search, place card). */
   flyTo(lat: number, lon: number, zoom?: number) {
     this.map.flyTo({ center: [lon, lat], zoom: zoom ?? Math.max(this.map.getZoom(), 8), duration: 1200, essential: true });
+  }
+
+  /** Puts the map back where a project left it. */
+  goTo(p: MapPlace) {
+    this.map.jumpTo({ center: [p.lon, p.lat], zoom: p.zoom, bearing: p.bearing, pitch: p.pitch });
   }
 
   private updatePick(p: { lat: number; lon: number } | null) {

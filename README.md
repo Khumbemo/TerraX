@@ -136,7 +136,13 @@ Results with a place on the map stay there when you open another tool or run one
 - Removing a layer only takes it off the map; the result stays on the server until it expires.
 - **Compare** puts a slider on the map with one result on each side, or a result beside the base map alone. Drag the slider or use the arrow keys on it; both sides move together. A new result or drawing a boundary closes it.
 - Compare shows differences to the eye and does not measure change; the change tools do that. Results without map tiles are only stretched to their bounding box, so do not judge single cells on them.
-- The list is not saved: reloading the page, ending the session or signing out empties it.
+- Reloading the page, ending the session or signing out empties the list. A project keeps it.
+
+**Projects** (your account → Projects, or **Reports → Export project** as a file) keep the results on the map with their names, order, opacity, legends and shapes, an open comparison, and where the map was. They also keep the boundary, target, reports and preferences; the base map and overlays are not included.
+
+- Pictures stay on the server and are deleted as usual (by default after 72 hours for guests, 30 days for accounts). A result whose picture is gone stays in the list, marked "No longer on the server. Run it again.", with its legend and shapes.
+- People you share a project with see your results' names, file names, legends and shapes, but not the pictures.
+- A project with results replaces those on the map; TerraX asks first.
 
 ### Base maps and overlays
 

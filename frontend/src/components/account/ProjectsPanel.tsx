@@ -19,7 +19,7 @@ interface Share {
 }
 
 /** Projects kept on the server: the same document as a .terrax.json export, shared with other accounts if wanted. */
-export default function ProjectsPanel({ currentProject, applyProject }: { currentProject: () => Project; applyProject: (p: Project, done: string) => void }) {
+export default function ProjectsPanel({ currentProject, applyProject }: { currentProject: () => Project; applyProject: (p: Project, done: string, own: boolean) => Promise<boolean> }) {
   const notify = useToast();
   const [list, setList] = useState<ProjectSummary[] | null>(null);
   const [name, setName] = useState(`Project ${new Date().toISOString().slice(0, 10)}`);
@@ -42,9 +42,15 @@ export default function ProjectsPanel({ currentProject, applyProject }: { curren
     }
   };
   const overwrite = async (p: ProjectSummary) => {
-    if (!window.confirm(`Replace “${p.name}” with the current boundary, target, reports and settings?`)) return;
     try {
-      await request(`/api/projects/${p.id}`, { method: 'PUT', json: { data: currentProject() } });
+      const next = currentProject();
+      let gone = '';
+      if (!next.map) {
+        const saved = parseProject((await request<{ data: unknown }>(`/api/projects/${p.id}`)).data).map?.layers.length ?? 0;
+        if (saved) gone = ` The ${saved === 1 ? 'result' : `${saved} results`} saved in it will be removed from it.`;
+      }
+      if (!window.confirm(`Replace “${p.name}” with the current boundary, target, reports, results on the map and settings?${gone}`)) return;
+      await request(`/api/projects/${p.id}`, { method: 'PUT', json: { data: next } });
       notify(`“${p.name}” updated.`, 'success');
       load();
     } catch (err) {
@@ -54,7 +60,7 @@ export default function ProjectsPanel({ currentProject, applyProject }: { curren
   const open = async (p: ProjectSummary) => {
     try {
       const r = await request<{ data: unknown }>(`/api/projects/${p.id}`);
-      applyProject(parseProject(r.data), `“${p.name}” opened`);
+      await applyProject(parseProject(r.data), `“${p.name}” opened`, p.access === 'owner');
     } catch (err) {
       fail(err);
     }
@@ -99,7 +105,7 @@ export default function ProjectsPanel({ currentProject, applyProject }: { curren
     <div className="projects-panel">
       <div className="param-row">
         <label className="param grow">
-          <span>Save the current boundary, target, reports and settings as</span>
+          <span>Save the current boundary, target, reports, results on the map and settings as</span>
           <input id="project-name" type="text" maxLength={200} value={name} onChange={e => setName(e.target.value)} />
         </label>
         <button type="button" id="project-save" className="btn btn-primary" onClick={save}>

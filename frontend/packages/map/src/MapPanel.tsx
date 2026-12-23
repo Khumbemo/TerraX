@@ -1,11 +1,12 @@
 import 'maplibre-gl/dist/maplibre-gl.css';
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type { FeatureCollection } from 'geojson';
 import { mapDef, resolveBase, withResultBase } from '@terrax/core/basemaps.ts';
 import { request } from '@terrax/core/api.ts';
 import type { Map as MlMap } from 'maplibre-gl';
 import { comparedLayers, type LayerState, type ResultLayer } from './layers';
 import MapCompare from './MapCompare';
+import type { MapPlace } from './savedMap';
 import { onLocalPmtilesChange } from './pmtiles-store';
 import { usePrefs } from '@terrax/ui/prefs.tsx';
 import { cellSize } from '@terrax/core/units.ts';
@@ -16,6 +17,9 @@ import { reportError } from '@terrax/core/errorReport.ts';
 import { OFFLINE_MAP_ID, offlineStatus, type OfflineStatus } from './offlineMaps';
 import LayersPanel, { type Legends, type Loaded } from './LayersPanel';
 import { MapController, type DrawState, type LayerStatus, type LayerVis, type LiveData, type MapState, type MapView } from './MapController';
+
+/** A place to go to: a flight there, or the exact view a project was saved with. A new `n` is a new request. */
+export type MapFocus = { n: number } & ({ lat: number; lon: number; zoom?: number } | { place: MapPlace });
 
 interface Props {
   target: { lat: number; lon: number; name: string };
@@ -31,7 +35,13 @@ interface Props {
   onPick?: (lat: number, lon: number) => void;
   onArea?: (id: string) => void;
   /** Fly here whenever `n` changes (place search, card). */
-  focus?: { lat: number; lon: number; zoom?: number; n: number } | null;
+  focus?: MapFocus | null;
+  /** The focus has been used: a map made later must not go there again. */
+  onFocused?: () => void;
+  /** Where a map made now starts, instead of at the target. */
+  startAt?: MapPlace | null;
+  /** The map came to rest here. */
+  onPlace?: (at: MapPlace) => void;
   /** The edges of the map that lie under panels: results, searches and the map's buttons keep clear of them. */
   insets?: Insets;
   /** The Layers panel: the app holds it, since it covers part of the map. */
@@ -96,7 +106,7 @@ function usePolled<T>(url: string | null, every: number): Loaded<T> {
   return st;
 }
 
-export default function MapPanel({ target, layers: results, onLayers, boundary = null, draw = null, areas = null, pick = null, onPick, onArea, focus = null, insets = NO_INSETS, layersOpen, onLayersOpen, onCompareStart, children }: Props) {
+export default function MapPanel({ target, layers: results, onLayers, boundary = null, draw = null, areas = null, pick = null, onPick, onArea, focus = null, onFocused, startAt = null, onPlace, insets = NO_INSETS, layersOpen, onLayersOpen, onCompareStart, children }: Props) {
   const el = useRef<HTMLDivElement>(null);
   const ctl = useRef<MapController | null>(null);
   const [mainMap, setMainMap] = useState<MlMap | null>(null);
@@ -104,7 +114,7 @@ export default function MapPanel({ target, layers: results, onLayers, boundary =
   const { theme, units, map: chosenMap } = usePrefs();
   // Satellite under a result unless the user picked a base map (basemaps.withResultBase).
   const { layers, zoom, compare } = results;
-  const topImage = layers.find(l => l.visible && l.image)?.image ?? null;
+  const topImage = layers.find(l => l.visible && l.image && !l.lost)?.image ?? null;
   const hasResult = topImage !== null || compare !== null;
   const mapSettings = useMemo(() => withResultBase(chosenMap, hasResult), [chosenMap, hasResult]);
   const [status, setStatus] = useState<Record<string, LayerStatus>>({});
@@ -168,6 +178,7 @@ export default function MapPanel({ target, layers: results, onLayers, boundary =
           setMapEpoch(e => e + 1);
         } else setStalled(true);
       });
+      if (startAt) ctl.current.goTo(startAt);
       setMainMap(ctl.current.map);
     } catch (err) {
       setEngineError(err instanceof Error ? err.message : String(err));
@@ -178,9 +189,17 @@ export default function MapPanel({ target, layers: results, onLayers, boundary =
       ctl.current = null;
       setMainMap(null);
     };
-    // The map is created once (and again only after losing its graphics); the target only sets where it starts.
+    // The map is created once (and again only after losing its graphics); the target or startAt only sets where it starts.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mapEpoch]);
+
+  const onView = useCallback(
+    (v: MapView) => {
+      setView(v);
+      onPlace?.(v.at);
+    },
+    [onPlace],
+  );
 
   // While comparing, each map draws its side's result alone; everything else is on both.
   const sides = useMemo(() => {
@@ -197,11 +216,14 @@ export default function MapPanel({ target, layers: results, onLayers, boundary =
   const rightState = useMemo<MapState | null>(() => sides && { ...common, layers: sides.right }, [common, sides]);
 
   useEffect(() => {
-    if (ctl.current) ctl.current.handlers = { onPick: compare ? undefined : onPick, onArea, onView: setView };
-  }, [onPick, onArea, compare, mapEpoch]);
+    if (ctl.current) ctl.current.handlers = { onPick: compare ? undefined : onPick, onArea, onView };
+  }, [onPick, onArea, onView, compare, mapEpoch]);
 
   useEffect(() => {
-    if (focus) ctl.current?.flyTo(focus.lat, focus.lon, focus.zoom);
+    if (!focus || !ctl.current) return;
+    if ('place' in focus) ctl.current.goTo(focus.place);
+    else ctl.current.flyTo(focus.lat, focus.lon, focus.zoom);
+    onFocused?.();
     // Only a new request (n) moves the map.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focus?.n]);
