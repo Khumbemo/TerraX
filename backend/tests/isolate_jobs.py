@@ -69,3 +69,8 @@ def run_act(job_id):
     for i in range(600):  # reports progress like a tool, which recreates nothing after a deletion
         time.sleep(0.05)
         storage.write_json(storage.job_dir(job_id) / "artifacts" / "part.json", {"i": i})
+
+
+def pid(*_args):
+    time.sleep(0.05)
+    return os.getpid()

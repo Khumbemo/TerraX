@@ -171,6 +171,9 @@ def test_follow_ups_after_the_disk_is_lost(client, bucket):
     a, b = use_sample(client, "forest_ndvi_2016_synthetic.tif"), use_sample(client, "forest_ndvi_2024_synthetic.tif")
     res = client.post("/api/jobs", json={"tool": "forest", "inputs": {"a": a, "b": b}, "params": {"mode": "ndvi"}}).json()["result"]
     fj = res["map"]["image"]["url"].split("/")[3]
+    forget(storage.job_dir(fj))  # a tile on another machine needs the picture's colours too
+    t = res["map"]["image"]["tiles"]
+    assert client.get(t["url"].replace("{z}", "0").replace("{x}", "0").replace("{y}", "0")).status_code in (200, 204)
     forget(storage.job_dir(fj), storage.root() / "files" / a)
     s = client.post(f"/api/jobs/{fj}/validation/sample", json={"total": 100, "minPerClass": 20})
     assert s.status_code == 200, s.text

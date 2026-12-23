@@ -18,6 +18,7 @@ from ..processing.photos import preview_jpg
 from ..processing.render import PREVIEW_MAX_SIDE, composite_rgba, png_bytes
 from ..processing.rio import Raster, qa_masked
 from ..signing import sign_urls
+from .apart import apart
 
 router = APIRouter()
 media = APIRouter()
@@ -126,14 +127,18 @@ class OutletRequest(BaseModel):
 @router.post("/api/terrain/{job_id}/watershed")
 def watershed(job_id: str, req: OutletRequest, request: Request, p: Principal = Depends(principal)) -> dict:
     """Watershed draining to the clicked cell (snapped to the strongest flow nearby) of a hydrology job."""
+    ratelimit.check("interactive", p.owner, auth.client_ip(request))
+    auth.own_job(p, job_id)
+    return apart("watershed", _watershed, job_id, req.col, req.row)
+
+
+def _watershed(job_id: str, col: float, row: float) -> dict:
     from ..processing.patches import patches_to_geojson
     from ..processing.terrain import snap_outlet
     from ..processing.terrain import watershed as basin_mask
     from ..tools.common import display_grid
     from ..tools.terrain import flow_png
 
-    ratelimit.check("interactive", p.owner, auth.client_ip(request))
-    auth.own_job(p, job_id)
     st = storage.job_status(job_id)
     res = storage.job_result(job_id)
     if st["tool"] != "hydrology" or not res:
@@ -143,7 +148,7 @@ def watershed(job_id: str, req: OutletRequest, request: Request, p: Principal = 
     acc, direction = d["acc"], d["dir"]
     h, w = acc.shape
     radius = max(3, round(0.02 * max(w, h)))
-    clicked = (min(h - 1, max(0, int(req.row))), min(w - 1, max(0, int(req.col))))
+    clicked = (min(h - 1, max(0, int(row))), min(w - 1, max(0, int(col))))
     outlet = snap_outlet(acc, clicked[1], clicked[0], radius, d["order"] > 0)
     moved = math.hypot(outlet[0] - clicked[0], outlet[1] - clicked[1])
     mask, cells = basin_mask(direction, outlet)

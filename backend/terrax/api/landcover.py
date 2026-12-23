@@ -23,6 +23,7 @@ from ..processing.landcover import duplicate_labels, label_key
 from ..processing.rio import Raster, grid_to_lonlat_arrays
 from ..processing.stats import fmt
 from ..signing import sign_urls
+from .apart import apart
 
 router = APIRouter()
 
@@ -98,6 +99,10 @@ def cochran_n(weights: np.ndarray, user_accuracy: float = 0.8, se: float = 0.01)
 @router.post("/api/landcover/{job_id}/sample")
 def sample(job_id: str, req: SampleRequest, p: Principal = Depends(principal)) -> dict:
     m, art = _job(job_id, p)
+    return apart("validation sample", _sample, job_id, req, m, art)
+
+
+def _sample(job_id: str, req: SampleRequest, m: _Map, art: Path) -> dict:
     d = np.load(art / "classes.npz")
     classes, row_area = d["classes"], d["rowArea"]
     k = len(m.labels)
