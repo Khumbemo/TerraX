@@ -1,0 +1,16 @@
+{
+  "name": "@terrax/tool-radar",
+  "version": "2.0.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "description": "Radar (Sentinel-1): one tool of the TerraX web app.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@terrax/core": "*",
+    "@terrax/ui": "*",
+    "react": "^19.0.1"
+  }
+}

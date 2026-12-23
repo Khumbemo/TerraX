@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import qrcode from 'qrcode-generator';
-import { request } from '../../lib/api';
-import { useAccount } from '../../lib/account';
-import { useToast } from '../../lib/toast';
+import { request } from '@terrax/core/api.ts';
+import { useAccount } from '@terrax/ui/account.tsx';
+import { useToast } from '@terrax/ui/toast.tsx';
 
 interface Session {
   id: string;

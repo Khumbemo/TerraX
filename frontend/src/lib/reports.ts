@@ -1,5 +1,5 @@
-import { getJSON, setJSON } from './storage';
-import type { ReportRecord } from './types';
+import { getJSON, setJSON } from '@terrax/core/storage.ts';
+import type { ReportRecord } from '@terrax/core/types.ts';
 
 const KEY = 'reports';
 const MAX_REPORTS = 25;

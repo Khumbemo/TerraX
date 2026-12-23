@@ -107,7 +107,7 @@ def colour(a: np.ndarray, recipe: dict[str, Any]) -> np.ndarray:
     if kind == "ramp":
         return ramp_rgba(a[0].astype(np.float64), float(recipe["min"]), float(recipe["max"]), recipe.get("colors"))
     if kind == "slope":
-        from ..tools.terrain import slope_rgba
+        from .terrain import slope_rgba
 
         return slope_rgba(a[0])
     if kind == "rgba":

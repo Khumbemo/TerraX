@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
-import { LEFT, runJob } from '../src/lib/api';
+import { LEFT, runJob } from '@terrax/core/api.ts';
 
 // Cancel must stop the work on the server, not only the waiting; leaving a tool must not.
 let calls: string[] = [];

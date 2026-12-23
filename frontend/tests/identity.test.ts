@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { request } from "../src/lib/api";
+import { request } from "@terrax/core/api.ts";
 
 // A browser without a guest cookie gets one from its first write. Two writes sent at once would each get a different
 // guest and the browser would keep only one, so the first writes go one at a time until the server has answered one.

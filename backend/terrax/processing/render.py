@@ -87,3 +87,12 @@ def png_bytes(rgba: np.ndarray) -> bytes:
     buf = io.BytesIO()
     Image.fromarray(rgba, "RGBA").save(buf, format="PNG", compress_level=6)
     return buf.getvalue()
+
+
+def grid_rgba(grid: np.ndarray, rgb: np.ndarray) -> np.ndarray:
+    """A picture from a grid and its colours (0…255); transparent where the grid has no data."""
+    out = np.zeros((*grid.shape, 4), dtype=np.uint8)
+    ok = np.isfinite(grid)
+    out[..., :3] = np.clip(np.round(np.nan_to_num(rgb)), 0, 255)
+    out[..., 3] = np.where(ok, 255, 0)
+    return out

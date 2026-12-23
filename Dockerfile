@@ -6,6 +6,7 @@
 FROM node:22-slim AS web
 WORKDIR /web
 COPY frontend/package.json frontend/package-lock.json ./
+COPY frontend/packages ./packages
 RUN npm ci
 COPY frontend/ ./
 RUN npm run build

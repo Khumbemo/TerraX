@@ -1,4 +1,4 @@
-"""Raw Sentinel-2 L2A and Landsat Collection 2 Level-2 downloads stacked into one reflectance GeoTIFF (processing/bandstack.py)."""
+"""Raw Sentinel-2 L2A and Landsat Collection 2 Level-2 downloads stacked into one reflectance GeoTIFF (tools/sentinel/bandstack.py)."""
 
 import tarfile
 import zipfile
@@ -90,7 +90,7 @@ def landsat(tmp_path, sat="09", tar=True):
 
 
 def _stack(paths):
-    from terrax.processing.bandstack import build, members, plan
+    from terrax.tools.sentinel.bandstack import build, members, plan
 
     p = plan(members([(q.name, q) for q in paths]))
     out = paths[0].parent / "out.tif"
@@ -133,7 +133,7 @@ def test_sentinel2_offset_read_from_the_data_without_the_metadata_file(tmp_path,
 
 
 def test_sentinel2_needs_the_metadata_file_or_scl(tmp_path):
-    from terrax.processing.bandstack import StackError
+    from terrax.tools.sentinel.bandstack import StackError
 
     with pytest.raises(StackError, match=r"Add MTD_MSIL2A\.xml"):
         _stack([s2_safe(tmp_path, mtd=False, scl=False)])
@@ -165,14 +165,14 @@ def test_landsat_band_files_uploaded_one_by_one(tmp_path):
     (["field_photo.jpg"], "No Sentinel-2 L2A or Landsat"),
 ])
 def test_refusals(tmp_path, names, match):
-    from terrax.processing.bandstack import Member, StackError, plan
+    from terrax.tools.sentinel.bandstack import Member, StackError, plan
 
     with pytest.raises(StackError, match=match):
         plan([Member(n, str(tmp_path / n)) for n in names])
 
 
 def test_one_scene_at_a_time_and_every_visible_band(tmp_path):
-    from terrax.processing.bandstack import Member, StackError, plan
+    from terrax.tools.sentinel.bandstack import Member, StackError, plan
 
     two = [Member(f"T43QGU_{d}T052139_B04_10m.jp2", "x") for d in ("20240105", "20240115")]
     with pytest.raises(StackError, match="2 tiles or dates"):
@@ -182,7 +182,7 @@ def test_one_scene_at_a_time_and_every_visible_band(tmp_path):
 
 
 def test_an_implausibly_large_band_is_refused(tmp_path, monkeypatch):
-    from terrax.processing import bandstack
+    from terrax.tools.sentinel import bandstack
 
     monkeypatch.setattr(bandstack, "MAX_SIDE", 10)
     with pytest.raises(bandstack.StackError, match="20 × 20 pixels"):

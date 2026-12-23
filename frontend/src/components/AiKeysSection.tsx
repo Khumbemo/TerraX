@@ -2,7 +2,7 @@
 // lists its models; up to three keys, tried in order, then the server's key, then the built-in assistant.
 import { useEffect, useState, type FormEvent } from 'react';
 import { detectKey, getAiMode, getAiStatus, getKeys, maskKey, MAX_KEYS, saveKeys, type AiKey, type AiMode, type AiStatus } from '../lib/ai';
-import { useToast } from '../lib/toast';
+import { useToast } from '@terrax/ui/toast.tsx';
 
 const MODE_TEXT: Record<AiMode, string> = {
   'own-key': 'On — using your key(s) from this browser',

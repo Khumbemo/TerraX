@@ -14,11 +14,11 @@ from terrax.processing.climate import MonthValue, compute_spi, monthly_anomalies
 from terrax.processing.dates import date_spacing, detect_day_month_order, parse_date_cell
 from terrax.processing.metrics import build_classification, detect_metric
 from terrax.processing.patches import apply_mmu, label_patches, patch_areas
-from terrax.processing.photo import read_exif
 from terrax.processing.rio import Ground
 from terrax.processing.stats import histogram, normal_cdf, quantile_sorted, summarize, trend_test
 from terrax.processing.table import read_table
 from terrax.processing.terrain import contour_grid, fill_depressions, flow_routing, nice_interval, snap_outlet, stream_lines, watershed
+from terrax.tools.photo.photo import read_exif
 
 from .conftest import SAMPLES
 
@@ -345,8 +345,8 @@ def test_plot_images_are_read_at_full_resolution_around_the_property(monkeypatch
     import json
     from pathlib import Path
 
-    from terrax.processing.encroachment import prepare_geo_stack
     from terrax.processing.rio import Raster
+    from terrax.tools.residential.encroachment import prepare_geo_stack
 
     samples = Path(__file__).resolve().parents[1] / "data" / "samples"
     bnd = {"geojson": json.loads((samples / "plot_boundary_synthetic.geojson").read_text())}
@@ -415,8 +415,8 @@ def test_plot_images_in_a_national_grid_are_placed_on_the_property(tmp_path):
     import rasterio
     from rasterio.warp import Resampling, calculate_default_transform, reproject
 
-    from terrax.processing.encroachment import compare_layers, prepare_geo_stack
     from terrax.processing.rio import Raster
+    from terrax.tools.residential.encroachment import compare_layers, prepare_geo_stack
 
     samples = Path(__file__).resolve().parents[1] / "data" / "samples"
     bnd = {"geojson": json.loads((samples / "plot_boundary_synthetic.geojson").read_text())}
@@ -759,7 +759,7 @@ def _forest_cloud(path, unit=1.0, crs="EPSG:32646", seed=8):
 
 @pytest.mark.parametrize(("unit", "crs"), [(1.0, "EPSG:32646"), (3937 / 1200, "+proj=tmerc +lat_0=0 +lon_0=93 +k=0.9996 +x_0=500000 +y_0=0 +datum=WGS84 +units=us-ft +vunits=us-ft")])
 def test_canopy_height_from_a_point_cloud(tmp_path, unit, crs):
-    from terrax.processing.canopy import analyze_canopy, chm_from_las
+    from terrax.tools.canopy.canopy import analyze_canopy, chm_from_las
 
     path = tmp_path / ("forest.laz" if unit == 1 else "forest_ft.las")
     trees = _forest_cloud(path, unit, crs)
@@ -818,7 +818,7 @@ def test_tree_top_window_is_a_circle_on_the_ground_for_non_square_cells():
     """Cells 0.5 m wide and 1 m high (as on a latitude–longitude grid at 60°): two trees 3.5 m apart, beyond the
     ~2.55 m window, are both found whether they stand east–west or north–south. A circle in cells (radius 4 cells of
     √(0.5 × 1) m) reached 4 m north–south and lost the lower tree."""
-    from terrax.processing.canopy import analyze_canopy
+    from terrax.tools.canopy.canopy import analyze_canopy
 
     def scene(dx, dy, along_x):
         h, w = int(20 / dy), int(20 / dx)

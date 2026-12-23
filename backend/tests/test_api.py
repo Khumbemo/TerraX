@@ -61,8 +61,8 @@ def test_forest_lines_up_a_second_image_on_another_grid(client, sample, tmp_path
     import rasterio
     from rasterio.windows import Window
 
-    from terrax.processing import forest
     from terrax.processing.rio import Raster
+    from terrax.tools.forest import forest
 
     later = sample("forest_ndvi_2024_synthetic.tif")
     with rasterio.open(later) as s:

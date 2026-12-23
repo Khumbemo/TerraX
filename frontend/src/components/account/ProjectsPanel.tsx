@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
-import { request } from '../../lib/api';
+import { request } from '@terrax/core/api.ts';
 import { parseProject, type Project } from '../../lib/project';
-import { useToast } from '../../lib/toast';
+import { useToast } from '@terrax/ui/toast.tsx';
 
 interface ProjectSummary {
   id: string;

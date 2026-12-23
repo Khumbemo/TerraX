@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { FeatureCollection } from "geojson";
-import type { LatLngBounds } from "../src/lib/geo";
+import type { LatLngBounds } from "@terrax/core/geo.ts";
 import {
   NO_LAYERS,
   addResult,
@@ -13,8 +13,9 @@ import {
   resultKey,
   zoomToLayer,
   type LayerState,
-} from "../src/lib/layers";
-import type { ToolOutput } from "../src/lib/tools/registry";
+} from "@terrax/map/layers.ts";
+import "../src/tools";
+import type { ToolOutput } from "@terrax/core/output.ts";
 
 const at: LatLngBounds = [
   [25, 94],

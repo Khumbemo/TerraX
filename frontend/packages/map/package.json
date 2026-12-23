@@ -1,0 +1,29 @@
+{
+  "name": "@terrax/map",
+  "version": "2.0.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "description": "The map: layers, basemaps, places, live Earth layers, and checking a map against reference points.",
+  "exports": {
+    "./*": "./src/*"
+  },
+  "dependencies": {
+    "@protomaps/basemaps": "^5.7.2",
+    "@terrax/core": "*",
+    "@terrax/ui": "*",
+    "d3-geo": "^3.1.2",
+    "maplibre-gl": "^6.11.2",
+    "pmtiles": "^4.5.0",
+    "react": "^19.0.1",
+    "react-dom": "^19.0.1",
+    "topojson-client": "^3.1.0",
+    "world-atlas": "^2.0.2"
+  },
+  "devDependencies": {
+    "@types/d3-geo": "^3.1.1",
+    "@types/geojson": "^7946.0.16",
+    "@types/react-dom": "^19.3.0",
+    "@types/topojson-client": "^3.1.5"
+  }
+}

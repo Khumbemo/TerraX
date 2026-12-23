@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useState } from 'react';
-import { usePrefs } from '../lib/prefs';
+import { usePrefs } from '@terrax/ui/prefs.tsx';
 
 interface Step {
   selector: string;

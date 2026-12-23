@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 from PIL import Image
 
-from terrax.processing.forest import CHANGE_CLASSES
+from terrax.tools.forest.forest import CHANGE_CLASSES
 
 SAMPLES = Path(__file__).resolve().parent.parent / "data" / "samples"
 COLOR = {c["label"]: tuple(c["color"]) for c in CHANGE_CLASSES}

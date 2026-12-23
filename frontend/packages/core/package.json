@@ -1,0 +1,17 @@
+{
+  "name": "@terrax/core",
+  "version": "2.0.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "description": "What every part of the TerraX web app shares, without React: the API client, units, geometry, storage and types.",
+  "exports": {
+    "./*": "./src/*"
+  },
+  "dependencies": {
+    "jspdf": "^4.2.1"
+  },
+  "devDependencies": {
+    "@types/geojson": "^7946.0.16"
+  }
+}

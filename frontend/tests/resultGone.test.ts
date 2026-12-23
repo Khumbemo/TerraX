@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { resultGone } from "../src/lib/api";
+import { resultGone } from "@terrax/core/api.ts";
 
 // Only the server's own "not found" means a result is gone: a lost connection or a server error may pass.
 test("a result is gone only when the server answers 404, asked past the browser's cache", async () => {

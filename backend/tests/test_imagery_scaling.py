@@ -7,8 +7,8 @@ import pytest
 import rasterio
 from rasterio.transform import from_origin
 
-from terrax.processing.rasterset import analyze_breaks, analyze_stack, dataset
 from terrax.processing.rio import Raster
+from terrax.tools.raster.rasterset import analyze_breaks, analyze_stack, dataset
 
 ORDER = ["blue", "green", "red", "nir", "swir1", "swir2"]
 BANDS = {k: i for i, k in enumerate(ORDER)}

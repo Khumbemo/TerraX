@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { isChunkError, retryImport } from '../src/lib/chunks';
+import { isChunkError, retryImport } from '@terrax/ui/chunks.ts';
 
 test('failed loads of app files are recognised in each browser’s wording', () => {
   assert.ok(isChunkError(new TypeError('Failed to fetch dynamically imported module: http://localhost:7860/assets/SurveyTool-DkZwKE8i.js')));

@@ -5,8 +5,8 @@
 //  2. "server": the TerraX server has its own key (TERRAX_AI_KEY or GEMINI_API_KEY).
 //  3. "off": neither; the built-in assistant (no AI model) answers.
 // A request tries the user's keys in order, then the server's, then the built-in assistant; each key has its own limit.
-import { request } from './api';
-import { getItem, removeItem, setItem } from './storage';
+import { request } from '@terrax/core/api.ts';
+import { getItem, removeItem, setItem } from '@terrax/core/storage.ts';
 
 export type AiMode = 'own-key' | 'server' | 'off';
 

@@ -9,13 +9,15 @@ import rasterio
 from pyproj import Transformer
 from rasterio.transform import from_origin
 
-from terrax.processing import forest, landcover, rasterset, survey, terrain
+from terrax.processing import landcover, survey, terrain
 from terrax.processing.climate import rainfall_summary
 from terrax.processing.dates import date_from_filename
 from terrax.processing.indices import INDICES
 from terrax.processing.metrics import build_classification, detect_metric
 from terrax.processing.rio import Raster, ground_geometry, qa_masked, sin_authalic
 from terrax.processing.zonal import boundary_mask, clip_to_boundary
+from terrax.tools.forest import forest
+from terrax.tools.raster import rasterset
 from tests.areas import REL, ground
 
 from .conftest import SAMPLES

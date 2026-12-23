@@ -3,9 +3,9 @@
 // Sheet (services/planet_facts.py). The pictures are views from above the ecliptic (north up, longitudes increasing
 // anticlockwise); sizes and distances are not to scale. "Play" steps through positions the server computed.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { request } from '../lib/api';
+import { request } from '@terrax/core/api.ts';
 import { RAD, bandedSurface, drawBall, drawEarth, drawStarfield, drawSun, earthRotationAngle, fitCanvas, flatSurface, hash, label, moonSurface, subsolarLongitude, type Surface } from '../lib/sky-render';
-import type { TelemetryView } from '../lib/prefs';
+import type { TelemetryView } from '@terrax/ui/prefs.tsx';
 
 export const TELEMETRY_VIEWS: [TelemetryView, string][] = [
   ['earth', 'Earth: sun and time'],

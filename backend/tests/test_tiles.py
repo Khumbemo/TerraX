@@ -5,9 +5,10 @@ import pytest
 import rasterio
 from rasterio.transform import from_origin
 
-from terrax.processing import forest, tiles
+from terrax.processing import tiles
 from terrax.processing.rio import Raster
 from terrax.processing.zonal import boundary_in_crs, boundary_mask, rows_mask
+from terrax.tools.forest import forest
 
 
 def _tif(path, arr, crs="EPSG:4326", origin=(94.0, 26.0), px=0.0005):
@@ -86,8 +87,8 @@ def test_burn_and_hansen_strips_equal_whole_grid(tmp_path, monkeypatch):
 
 def test_satellite_statistics_equal_whole_grid(monkeypatch):
     from terrax.processing.indices import compute_index_grid
-    from terrax.processing.rasterset import dataset
     from terrax.processing.stats import histogram, summarize
+    from terrax.tools.raster.rasterset import dataset
 
     from .conftest import SAMPLES
 

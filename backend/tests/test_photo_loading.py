@@ -6,8 +6,8 @@ import numpy as np
 import pytest
 from PIL import Image
 
-from terrax.processing import photo
-from terrax.processing.photo import MAX_SIDE, analyze_photo
+from terrax.tools.photo import photo
+from terrax.tools.photo.photo import MAX_SIDE, analyze_photo
 
 
 def _jpeg(path, w, h, orientation=None):

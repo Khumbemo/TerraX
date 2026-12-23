@@ -1,6 +1,6 @@
 import { Suspense, useState } from 'react';
-import { lazyRetry } from '../lib/chunks';
-import { usePrefs } from '../lib/prefs';
+import { lazyRetry } from '@terrax/ui/chunks.ts';
+import { usePrefs } from '@terrax/ui/prefs.tsx';
 
 const Intro = lazyRetry(() => import('./Intro'));
 const SEEN = 'terrax_intro_seen';

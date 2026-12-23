@@ -8,9 +8,10 @@ async function clickMapCentre(page: import('@playwright/test').Page) {
   await page.mouse.click(box.x + box.width / 2, box.y + box.height * 0.6);
 }
 
-/** Clicks exactly on the app's default target, Kohima (App.tsx: 25.674° N, 94.108° E), wherever the map was left. */
+/** Clicks exactly on the app's default target, Kohima (App.tsx: 25.674° N, 94.108° E), wherever the map was left.
+ *  Leaving a tool shrinks the map a moment later, so it takes its new size first: a point worked out on the tall map lies below the small one. */
 async function clickKohima(page: import('@playwright/test').Page) {
-  const p = await mapState<{ x: number; y: number }>(page, 'm => { m.jumpTo({ center: [94.108, 25.674] }); const q = m.project([94.108, 25.674]); return { x: q.x, y: q.y }; }');
+  const p = await mapState<{ x: number; y: number }>(page, 'm => { m.resize(); m.jumpTo({ center: [94.108, 25.674] }); const q = m.project([94.108, 25.674]); return { x: q.x, y: q.y }; }');
   const box = (await page.locator('.map-canvas').boundingBox())!;
   await page.mouse.click(box.x + p.x, box.y + p.y);
 }
@@ -37,8 +38,16 @@ test('place card: what is here, and tools opened at the clicked point', async ({
   expect(Math.abs(Number(await page.inputValue('#live-lat')) - lat)).toBeLessThan(1e-4);
   await expect(card).toHaveCount(0);
 
-  // Draw a boundary from here: Land survey in drawing mode with the first point placed.
+  // The same from another place starts afresh there.
   await backToTools(page);
+  await clickKohima(page);
+  await expect(card.locator('#place-nearest')).toContainText('Kohima');
+  await card.locator('#place-weather').click();
+  await expect.poll(async () => Math.abs(Number(await page.inputValue('#live-lat')) - 25.674)).toBeLessThan(0.01);
+  await backToTools(page);
+  await card.waitFor({ state: 'detached' });
+
+  // Draw a boundary from here: Land survey in drawing mode with the first point placed.
   await clickMapCentre(page);
   await page.click('#place-boundary');
   await expect(page.locator('.tool-workspace h2')).toHaveText('Land survey');

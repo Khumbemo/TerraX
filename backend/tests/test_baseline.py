@@ -1,4 +1,4 @@
-"""Forest at the start from a tree-cover, canopy height or class map (processing/baseline.py) instead of NDVI ≥ 0.5."""
+"""Forest at the start from a tree-cover, canopy height or class map (tools/forest/baseline.py) instead of NDVI ≥ 0.5."""
 
 import numpy as np
 import pytest

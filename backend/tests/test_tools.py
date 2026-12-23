@@ -316,7 +316,7 @@ def test_canopy_count_calibrated_by_field_plots(client, tmp_path):
     import json
     import math
 
-    from terrax.processing.canopy import calibrate_count
+    from terrax.tools.canopy.canopy import calibrate_count
 
     c = calibrate_count([2, 1, 3], [1, 1, 1], 25, 2.0)
     assert c["ratio"] == 2 and c["total"] == 50 and c["perHa"] == 25 and c["detectionRate"] == 0.5

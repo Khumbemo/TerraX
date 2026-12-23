@@ -1,8 +1,8 @@
 // Project files: the analysis boundary, target location, saved reports and
 // display preferences, exported as one JSON file and imported again.
 // API keys and the session are never included.
-import type { ReportRecord } from './types';
-import type { Boundary } from './zonal';
+import type { ReportRecord } from '@terrax/core/types.ts';
+import type { Boundary } from '@terrax/core/zonal.ts';
 
 const PROJECT_FORMAT = 'terrax-project';
 const PROJECT_VERSION = 1;
