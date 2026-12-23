@@ -140,4 +140,16 @@ test.describe('sheets', () => {
     await expect(page.locator('.feature-card h3').first()).toHaveText('Drawn plot');
     expect(errors).toEqual([]);
   });
+
+  test('phone: the keyboard never lands on a control the low sheet hides', async ({ page }) => {
+    const errors = await start(page);
+    await openTool(page, 'Terrain');
+    const handle = page.locator('#sheet-handle');
+    await handle.press('ArrowDown');
+    await expect(handle).toHaveAccessibleName('Tool panel height: low');
+    await page.keyboard.press('Tab');
+    await expect(handle).toHaveAccessibleName('Tool panel height: half');
+    await expect(page.locator('.tool-panel button:has-text("← All tools")')).toBeFocused();
+    expect(errors).toEqual([]);
+  });
 });

@@ -1,6 +1,6 @@
 # Map at the Centre Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
 **Goal:** With a tool open, the map fills the workspace, with the tool on the left and the layers on the right; on phones
 both are sheets over the map.
@@ -96,7 +96,7 @@ export function stageInsets(o: { narrow: boolean; width: number; height: number;
   tool: number; layers: number; stop: Stop }): Insets;            // tool, layers: covered px, 0 when closed
 ```
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```ts
 test('a sheet settles at the nearest height', () => {
@@ -113,7 +113,7 @@ test('a full sheet counts as a half one, so the map can still frame a result', (
   const o = { narrow: true, width: 412, height: 700, tool: 412, layers: 0 };
   assert.equal(stageInsets({ ...o, stop: 'half' }).bottom, 350);
   assert.equal(stageInsets({ ...o, stop: 'full' }).bottom, 350);
-  assert.equal(stageInsets({ ...o, stop: 'low' }).bottom, 72);
+  assert.equal(stageInsets({ ...o, stop: 'low' }).bottom, 88);
 });
 test('at least 160 px each way stay open, whatever the window', () => {
   const i = stageInsets({ narrow: false, width: 901, height: 300, tool: 600, layers: 312, stop: 'half' });
@@ -123,12 +123,12 @@ test('at least 160 px each way stay open, whatever the window', () => {
 });
 ```
 
-- [ ] **Step 2:** Run `npx tsx --test tests/workspace.test.ts`. Expected: FAIL, module not found.
-- [ ] **Step 3: Implement.** Stops are 72 px, 50 % and 100 % of the stage; the borders between them are 0.3 and 0.75. When too
+- [x] **Step 2:** Run `npx tsx --test tests/workspace.test.ts`. Expected: FAIL, module not found.
+- [x] **Step 3: Implement.** Stops are 88 px (72 cut off the name of the tool), 50 % and 100 % of the stage; the borders between them are 0.3 and 0.75. When too
   little stays open, take from `right` first, then `left`, never below 0. 160 px leaves 96 px after the 32 px margin that
   `fitBounds` adds on each side.
-- [ ] **Step 4:** Run it again. Expected: 4 pass. Run `npm run lint`. Expected: clean.
-- [ ] **Step 5:** Commit "Work out how much of the map the panels cover".
+- [x] **Step 4:** Run it again. Expected: 4 pass. Run `npm run lint`. Expected: clean.
+- [x] **Step 5:** Commit "Work out how much of the map the panels cover".
 
 ### Task 2: The map knows what is covered
 
@@ -145,20 +145,20 @@ onLayersOpen: (open: boolean) => void;
 
 `MapState` gains `insets: Insets`. `LayersPanel` takes what the panel's JSX uses today and keeps every id and class.
 
-- [ ] **Step 1: Write the failing test**, `the map keeps its view when the covered part changes`: in the page, read
+- [x] **Step 1: Write the failing test**, `the map keeps its view when the covered part changes`: in the page, read
   `getCenter()` and `getPadding()` through `window.__terraxMap`; open Terrain and run its sample. Assert that padding.left is
   above 400, and that the corners of the result's bounds, through `m.project`, lie between `padding.left` and
   `width − padding.right`. It passes only after Task 3; run it now to see it fail on `padding.left`.
-- [ ] **Step 2: Move the Layers contents** into `LayersPanel.tsx`; `MapPanel` keeps the button, `#map-cell-size` and the place
+- [x] **Step 2: Move the Layers contents** into `LayersPanel.tsx`; `MapPanel` keeps the button, `#map-cell-size` and the place
   of the panel. Run `npm run lint` and the layer, maps and earth specs. Expected: pass unchanged.
-- [ ] **Step 3: Apply the insets** in `MapController.update`, before the `fitBounds` block: when they differ from the last ones,
+- [x] **Step 3: Apply the insets** in `MapController.update`, before the `fitBounds` block: when they differ from the last ones,
   `map.setPadding(insets)`; if the map is moving and no new result is to be framed, wait for `moveend`, because `setPadding`
   stops a running flight. Give the pop-up the same padding (`Popup` has a `padding` option and `setPadding`).
-- [ ] **Step 4: Move what sits on the map** with CSS variables that `MapPanel` sets on `.map-container`: `--in-left` for the zoom
+- [x] **Step 4: Move what sits on the map** with CSS variables that `MapPanel` sets on `.map-container`: `--in-left` for the zoom
   buttons, search box, scale and notices; `--in-right` for the ⓘ credits; `--in-bottom` for everything at the bottom. All
   default to 0 px, so the front page does not move.
-- [ ] **Step 5:** Run the place, maps, earth, layers and worldmaps specs. Expected: pass.
-- [ ] **Step 6:** Commit "The map frames results in the part that is not covered".
+- [x] **Step 5:** Run the place, maps, earth, layers and worldmaps specs. Expected: pass.
+- [x] **Step 6:** Commit "The map frames results in the part that is not covered".
 
 ### Task 3: The tool panel over the map
 
@@ -176,7 +176,7 @@ useNarrow(): boolean                   // matchMedia('(max-width: 900px)'), foll
 `over` is false for tools without a map: then it renders as a plain block, as today. `covered` is true while the Layers
 sheet is open. It holds today's children in today's order: tool, report, results assistant.
 
-- [ ] **Step 1: Write the failing tests** (1440 × 1000)
+- [x] **Step 1: Write the failing tests** (1440 × 1000)
   - `a tool lies over a map that fills the workspace`: `.map-container` starts at x 0, is 1440 px wide and reaches the
     bottom of the window; `.tool-panel` lies on it, 576 px wide; the page itself does not scroll.
   - `hiding the tool keeps its work`: run Terrain's sample, click `#tool-panel-hide`; `.tool-panel` is hidden and
@@ -188,8 +188,8 @@ sheet is open. It holds today's children in today's order: tool, report, results
     points with the stubbed response from `earth.spec.ts`, click one near the tool panel; the pop-up starts right of it.
   - `the assistant still covers the whole screen from a tool`: open the results assistant in full; `elementFromPoint` at the
     top bar's centre is inside `.chat-overlay`.
-- [ ] **Step 2:** Run them. Expected: FAIL on the map's width and the missing ids.
-- [ ] **Step 3: Implement.**
+- [x] **Step 2:** Run them. Expected: FAIL on the map's width and the missing ids.
+- [x] **Step 3: Implement.**
   - `App.tsx`: wrap map and tool in `.map-stage`, always present so the map never remounts; it is `display: contents` on the
     front page, in Reports and for tools without a map. Notices from the administrators stay above the stage.
   - With a tool on a map, or in the map view, `.terrax-app` is `100dvh` high and the stage takes what the top bar leaves, so
@@ -200,17 +200,17 @@ sheet is open. It holds today's children in today's order: tool, report, results
     keeps its own drop-down, closed at the start.
   - Panels over the map use the solid panel colour in both themes, so text never sits on imagery.
   - Tool panel head: `#tool-panel-hide`, label "Hide the tool"; opener: `#tool-panel-show`, text "Show tool".
-- [ ] **Step 4:** Run `workspace.spec.ts`, including Task 2's test. Expected: pass.
-- [ ] **Step 5:** Map view: the bar stays, the map fills the rest of the workspace edge to edge, and Layers is the same right
+- [x] **Step 4:** Run `workspace.spec.ts`, including Task 2's test. Expected: pass.
+- [x] **Step 5:** Map view: the bar stays, the map fills the rest of the workspace edge to edge, and Layers is the same right
   panel. Run `place.spec.ts`. Expected: pass, full screen included.
-- [ ] **Step 6:** Commit "The map fills the workspace; the tool and the layers lie over it".
+- [x] **Step 6:** Commit "The map fills the workspace; the tool and the layers lie over it".
 
 ### Task 4: Sheets on phones
 
 **Files:** Modify `src/components/ToolPanel.tsx`, `src/App.tsx`, `packages/map/src/MapPanel.tsx`, `src/index.css`.
 Test: `tests/e2e/mobile.spec.ts`.
 
-- [ ] **Step 1: Write the failing tests** (Pixel 7)
+- [x] **Step 1: Write the failing tests** (Pixel 7)
   - `phone: the tool is a sheet over the map`: at the start the sheet covers half the stage (± 2 px); pressing
     `#sheet-handle` goes half → full → low → half; dragging the handle to 10 % of the height settles at low; Arrow up and
     Arrow down on the handle move one height; the page does not scroll.
@@ -223,23 +223,23 @@ Test: `tests/e2e/mobile.spec.ts`.
     "Drawn plot" appears.
   - `turning a tablet keeps the work`: run Terrain's sample at 1180 × 820, set the window to 820 × 1180 and back; the
     report stays, with one `POST /api/jobs` in all.
-- [ ] **Step 2:** Run them. Expected: FAIL, no `#sheet-handle`.
-- [ ] **Step 3: Implement.** The handle is a 44 px high button labelled "Tool panel height: half" (or low, full), with pointer
+- [x] **Step 2:** Run them. Expected: FAIL, no `#sheet-handle`.
+- [x] **Step 3: Implement.** The handle is a 44 px high button labelled "Tool panel height: half" (or low, full), with pointer
   capture and `touch-action: none`; on release `nearestStop` decides. The height changes with a 200 ms transition on
   `height`, none under `prefers-reduced-motion`. Starting to draw turns `full` into `half` and scrolls the sheet to its top,
   where the drawing bar is. The Layers sheet is at most 70 % of the stage, and starts closed. Respect
   `env(safe-area-inset-bottom)`.
-- [ ] **Step 4:** Run `mobile.spec.ts` with its two existing tests. Expected: pass.
-- [ ] **Step 5:** Commit "On phones the tool and the layers are sheets over the map".
+- [x] **Step 4:** Run `mobile.spec.ts` with its two existing tests. Expected: pass.
+- [x] **Step 5:** Commit "On phones the tool and the layers are sheets over the map".
 
 ### Task 5: Existing tests, guide and the whole check
 
 **Files:** Modify `tests/e2e/helpers.ts`, `boundary.spec.ts`, `accounts.spec.ts`, `tools.spec.ts`, `layers.spec.ts`,
 `mobile.spec.ts`, `README.md`, and this plan's boxes.
 
-- [ ] **Step 1: Helpers.** `openLayers(page)` and `closeLayers(page)` press the Layers button only when needed;
+- [x] **Step 1: Helpers.** `openLayers(page)` and `closeLayers(page)` press the Layers button only when needed;
   `openMap(page)` returns the box of the uncovered part from `getPadding()`.
-- [ ] **Step 2: Allowed changes to existing tests**, nothing else:
+- [x] **Step 2: Allowed changes to existing tests**, nothing else:
 
 | Test | Change |
 |---|---|
@@ -247,13 +247,13 @@ Test: `tests/e2e/mobile.spec.ts`.
 | `boundary.spec.ts`, drawing | The same clicks, measured from the uncovered part's corner |
 | `accounts.spec.ts:259`, "beside it, on the right" | The uncovered part of the map starts right of the tool |
 
-- [ ] **Step 3: README.** In the map section: how to hide the tool, the Layers panel, and the sheets on a phone.
-- [ ] **Step 4: Look at it.** Screenshots at 1440 × 900, 1201 × 800, 1000 × 800 and Pixel 7, dark and light, for Terrain,
+- [x] **Step 3: README.** In the map section: how to hide the tool, the Layers panel, and the sheets on a phone.
+- [x] **Step 4: Look at it.** Screenshots at 1440 × 900, 1201 × 800, 1000 × 800 and Pixel 7, dark and light, for Terrain,
   Forest loss, Residential plot and Land survey while drawing. Expected: no text over imagery, nothing cut off, zoom,
   search, scale and ⓘ all visible. Fix what is not.
-- [ ] **Step 5: Everything.** `npm run lint`, `npm test`, `npm run build`, the full browser suite (106 pass today, plus the
+- [x] **Step 5: Everything.** `npm run lint`, `npm test`, `npm run build`, the full browser suite (106 pass today, plus the
   new ones) and `pytest`. Expected: all pass, and the main file at most 5 kB above 542.54 kB.
-- [ ] **Step 6:** Commit "Tests and guide for the new layout".
+- [x] **Step 6:** Commit "Tests and guide for the new layout".
 
 ## Not in this plan
 

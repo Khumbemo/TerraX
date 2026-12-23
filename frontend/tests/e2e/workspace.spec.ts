@@ -137,3 +137,16 @@ test('turning a tablet keeps the work', async ({ page }) => {
   expect(jobs).toBe(1);
   expect(errors).toEqual([]);
 });
+
+test('another tool opens at its top', async ({ page }) => {
+  await page.setViewportSize({ width: 1201, height: 600 });
+  const errors = await start(page);
+  await runTerrain(page);
+  const panel = page.locator('.tool-panel');
+  await panel.evaluate(e => e.scrollTo({ top: 400 }));
+  expect(await panel.evaluate(e => e.scrollTop)).toBeGreaterThan(200);
+  await page.locator('button:has-text("← All tools")').click();
+  await openTool(page, 'Land survey');
+  expect(await panel.evaluate(e => e.scrollTop)).toBe(0);
+  expect(errors).toEqual([]);
+});

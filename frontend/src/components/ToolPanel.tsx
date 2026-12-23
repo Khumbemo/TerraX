@@ -75,6 +75,10 @@ export default function ToolPanel({ over, narrow, open, onOpen, stop, onStop, co
         className={`tool-panel${over ? ' over' : ''}${sheet ? ` sheet sheet-${stop}` : ''}${dragged !== null ? ' dragging' : ''}`}
         style={sheet && dragged !== null ? { height: dragged } : undefined}
         hidden={!shown}
+        onFocus={e => {
+          // The keyboard moved into a sheet too low to show where it is.
+          if (sheet && stop === 'low' && e.target.id !== 'sheet-handle' && e.target.matches(':focus-visible')) onStop('half');
+        }}
       >
         {sheet && (
           <button
