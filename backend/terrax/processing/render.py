@@ -14,6 +14,9 @@ from .stats import quantile_sorted
 VIRIDIS = ["#440154", "#482475", "#414487", "#355f8d", "#2a788e", "#21918c", "#22a884", "#44bf70", "#7ad151", "#bddf26", "#fde725"]
 _STOPS = np.array([[int(h[i : i + 2], 16) for i in (1, 3, 5)] for h in VIRIDIS], dtype=float)
 PREVIEW_MAX_SIDE = 512
+#: Saving large result pictures took more than half of the terrain tool's time at level 6. Level 3 is about three times as
+#: fast for files up to about a fifth larger on shaded layers (more on flat colours); the pixels are the same at any level.
+PNG_LEVEL = 3
 
 
 def hex_rgb(h: str) -> tuple[int, int, int]:
@@ -79,7 +82,7 @@ def preview(data: np.ndarray, max_side: int = PREVIEW_MAX_SIDE) -> np.ndarray:
 
 
 def save_png(rgba: np.ndarray, path: Path) -> Path:
-    Image.fromarray(rgba, "RGBA").save(path, compress_level=6)
+    Image.fromarray(rgba, "RGBA").save(path, compress_level=PNG_LEVEL)
     return path
 
 
