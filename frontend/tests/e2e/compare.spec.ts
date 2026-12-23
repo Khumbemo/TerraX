@@ -168,6 +168,31 @@ test('the slider is dragged or moved with the arrow keys', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+test('the picture’s edge moves together with the handle, not after it', async ({ page }) => {
+  const errors = await start(page);
+  await compare(page);
+  await page.evaluate(() => {
+    const handle = document.querySelector('[role=slider][aria-label^=Divider]')!;
+    const gaps: number[] = ((window as any).__gaps = []);
+    new MutationObserver(() => {
+      const at = handle.getBoundingClientRect();
+      gaps.push(Math.abs(at.x + at.width / 2 - document.querySelector('.compare-side')!.getBoundingClientRect().x));
+    }).observe(handle, { attributes: true, attributeFilter: ['aria-valuenow'] });
+  });
+  const open = await openMap(page);
+  const box = (await divider(page).boundingBox())!;
+  const y = box.y + box.height / 2;
+  await page.mouse.move(box.x + box.width / 2, y);
+  await page.mouse.down();
+  await page.mouse.move(open.x + open.width * 0.25, y, { steps: 10 });
+  await page.mouse.up();
+  await expect(divider(page)).toHaveAttribute('aria-valuenow', '25');
+  const gaps = await page.evaluate(() => (window as any).__gaps as number[]);
+  expect(gaps.length).toBeGreaterThan(3);
+  expect(Math.max(...gaps)).toBeLessThanOrEqual(1);
+  expect(errors).toEqual([]);
+});
+
 test('the slider stays in the open part when a panel opens or closes', async ({ page }) => {
   const errors = await start(page);
   await compare(page);

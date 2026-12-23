@@ -6,10 +6,11 @@ import zipfile
 from pathlib import Path
 from typing import Any
 
+from .processing.photos import PHOTO_EXT, open_photo
+
 RASTER_EXT = {".tif", ".tiff", ".vrt", ".img", ".jp2"}
-TABLE_EXT = {".csv", ".tsv", ".txt", ".xlsx", ".xlsm"}
+TABLE_EXT = {".csv", ".tsv", ".txt", ".xlsx", ".xlsm", ".xls"}
 VECTOR_EXT = {".geojson", ".json", ".kml", ".kmz", ".gpx", ".shp", ".gpkg"}
-IMAGE_EXT = {".jpg", ".jpeg", ".png", ".webp"}
 POINTCLOUD_EXT = {".las", ".laz"}
 
 
@@ -28,10 +29,8 @@ def describe(path: Path) -> tuple[str, dict[str, Any]]:
             from .processing.table import read_table
 
             return "table", read_table(path).summary()
-        if ext in IMAGE_EXT:
-            from PIL import Image
-
-            with Image.open(path) as im:
+        if ext in PHOTO_EXT:
+            with open_photo(path) as im:
                 exif = bool(im.getexif())
                 return "image", {"width": im.width, "height": im.height, "mode": im.mode, "format": im.format, "hasExif": exif}
         if ext == ".zip":

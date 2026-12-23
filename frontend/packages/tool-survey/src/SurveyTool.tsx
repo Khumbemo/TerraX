@@ -62,7 +62,7 @@ interface Props {
   onDraw: (pts: [number, number][] | null) => void;
 }
 
-const ACCEPT = '.geojson,.json,.kml,.kmz,.gpx,.gpkg,.csv,.tsv,.txt,.xlsx,.zip';
+const ACCEPT = '.geojson,.json,.kml,.kmz,.gpx,.gpkg,.csv,.tsv,.txt,.xlsx,.xls,.zip';
 
 export default function SurveyTool({ onOutput, boundary, onBoundary, drawPoints, onDraw }: Props) {
   const notify = useToast();

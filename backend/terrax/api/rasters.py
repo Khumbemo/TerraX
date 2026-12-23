@@ -14,6 +14,7 @@ from pydantic import BaseModel
 from .. import auth, isolate, ratelimit, storage
 from ..auth import Principal, principal
 from ..config import settings
+from ..processing.photos import preview_jpg
 from ..processing.render import PREVIEW_MAX_SIDE, composite_rgba, png_bytes
 from ..processing.rio import Raster, qa_masked
 from ..signing import sign_urls
@@ -24,6 +25,8 @@ media = APIRouter()
 
 #: Longest time for a preview or a pixel, seconds.
 PREVIEW_S = 120
+#: A photo preview is as large as Residential plot works with, since outlines are traced on it.
+PHOTO_SIDE = 1600
 
 
 def _preview(fn: Callable[..., Any], *args: Any) -> Any:
@@ -71,6 +74,19 @@ def _composite(file_id: str, bands: str, lo: float, hi: float, qa_band: int | No
             g[bad] = np.nan
     rgba, _ = composite_rgba(grids, (lo / 100, hi / 100))
     return png_bytes(rgba)
+
+
+@media.get("/api/files/{file_id}/preview.jpg")
+def photo_preview(file_id: str, request: Request, t: str | None = Query(None, max_length=80)) -> Response:
+    """An uploaded photo as an upright JPG, for browsers that cannot show the file itself (iPhone HEIC)."""
+    from ..signing import check
+
+    if not (t and check("file", file_id, t)):
+        auth.own_file(principal(request), file_id)
+    f = storage.get_file(file_id)
+    if f.kind != "image":
+        raise HTTPException(400, f"{f.name} is not a photo.")
+    return Response(_preview(preview_jpg, f.path, PHOTO_SIDE), media_type="image/jpeg", headers={"Cache-Control": "private, max-age=3600"})
 
 
 @router.get("/api/rasters/{file_id}/pixel")

@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import { openTool, resultLayerIds, start } from './helpers';
 
@@ -72,5 +73,22 @@ test('residential plot: same-view photos with a traced outline', async ({ page }
   expect(Math.abs(m2 - 15)).toBeLessThan(1.5);
   const depth = Number((await page.locator('.stat', { hasText: 'Deepest crossing' }).locator('.stat-value').innerText()).match(/[\d.]+/)![0]);
   expect(Math.abs(depth - 3)).toBeLessThan(0.3);
+  expect(errors).toEqual([]);
+});
+
+test('photo mode: iPhone HEIC photos are shown for tracing and compared', async ({ page }) => {
+  const errors = await start(page);
+  await openTool(page, 'Residential plot');
+  await page.click('button[role=radio]:has-text("Photos")');
+  const photo = (year: number) => ({ name: `plot_${year}-02-01.heic`, mimeType: 'image/heic', buffer: readFileSync(`../backend/tests/data/plot_${year}.heic`) });
+  await page.setInputFiles('#plot-images', [photo(2019), photo(2024)]);
+  const shown = page.locator('.trace-wrap img');
+  await expect.poll(() => shown.evaluate(e => (e as HTMLImageElement).naturalWidth)).toBe(500);
+  const svg = page.locator('.trace-svg');
+  const box = (await svg.boundingBox())!;
+  for (const [x, y] of [[150, 150], [350, 150], [350, 300], [150, 300]]) await svg.click({ position: { x: (x / 500) * box.width, y: (y / 450) * box.height } });
+  await page.fill('#plot-ground-width', '100');
+  await page.click('#plot-run');
+  await expect(page.locator('.report-card')).toContainText('HEIC');
   expect(errors).toEqual([]);
 });

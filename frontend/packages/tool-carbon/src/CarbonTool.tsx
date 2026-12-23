@@ -155,7 +155,7 @@ export default function CarbonTool({ onOutput }: Props) {
         Upload a tree inventory: the Forest-Capture survey CSV, or any table with species, DBH (cm) or girth/GBH (cm) and, ideally, height (m), plus plot and plot size
         (m²) columns. TerraX estimates above- and below-ground biomass, carbon and CO₂ equivalent per tree, per species and per hectare.
       </p>
-      <FileDrop id="carbon-file" label="Tree inventory" accept=".csv,.tsv,.txt,.xlsx" hint="Forest-Capture CSV · CSV or Excel with DBH/GBH, height, species" busy={job.active.includes('upload')} loaded={file?.name} onFile={load} />
+      <FileDrop id="carbon-file" label="Tree inventory" accept=".csv,.tsv,.txt,.xlsx,.xls" hint="Forest-Capture CSV · CSV or Excel with DBH/GBH, height, species" busy={job.active.includes('upload')} loaded={file?.name} onFile={load} />
       <div className="param-row">
         <div className="button-row push-right">
           <button
@@ -212,7 +212,7 @@ export default function CarbonTool({ onOutput }: Props) {
             id="carbon-density-file"
             compact
             label="Wood density table (optional)"
-            accept=".csv,.tsv,.txt,.xlsx"
+            accept=".csv,.tsv,.txt,.xlsx,.xls"
             hint="CSV or Excel with species (or binomial) and wood density (g/cm³), e.g. from the Global Wood Density Database; unlisted species use their genus mean"
             busy={job.active.includes('density')}
             loaded={densityFile?.name}
