@@ -4,8 +4,10 @@ metres) so areas and slopes are computed in real units."""
 
 from __future__ import annotations
 
+import hashlib
 import math
 import os
+import tempfile
 import uuid
 from contextlib import contextmanager
 from dataclasses import dataclass, field
@@ -106,8 +108,16 @@ def _undeclared_void(ds) -> float | None:
     return low if low in _VOID or low < -1e30 else None
 
 
+def _copies(path: Path) -> Path:
+    """Where the north-up copy of a file goes: beside an upload, so it is deleted with it; for a person's own file, a temporary folder."""
+    full = path.resolve()
+    if settings().storage_dir.resolve() in full.parents:
+        return path.parent / ".north-up"
+    return Path(tempfile.gettempdir()) / "terrax-north-up" / hashlib.sha256(str(full).encode()).hexdigest()[:16]
+
+
 def north_up(path: Path, heights: bool = False) -> Path:
-    """`path`, or for an image whose rows do not run west to east from the north, a north-up copy of it kept beside it
+    """`path`, or for an image whose rows do not run west to east from the north, a north-up copy of it
     (cells copied from the nearest one, so classes, flags and digital numbers keep their values; `heights` are interpolated
     between the four nearest, as copied ones would form steps that a slope is made of).
 
@@ -119,7 +129,7 @@ def north_up(path: Path, heights: bool = False) -> Path:
         grid = None if ds.transform is None or ds.transform.is_identity else _north_up_grid(ds.transform, ds.width, ds.height)
         if grid is None:
             return path
-        out = path.parent / ".north-up" / (path.stem + (".heights.tif" if heights else ".tif"))
+        out = _copies(path) / (path.stem + (".heights.tif" if heights else ".tif"))
         if out.exists() and out.stat().st_mtime >= path.stat().st_mtime:
             return out
         transform, width, height = grid
@@ -134,7 +144,7 @@ def north_up(path: Path, heights: bool = False) -> Path:
         crs = ds.crs or rasterio.crs.CRS.from_epsg(3857)  # without a CRS any will do: both sides are the same plane
         profile = {"driver": "GTiff", "dtype": dtype, "count": ds.count, "crs": ds.crs, "transform": transform, "width": width, "height": height, "nodata": nodata,
                    "tiled": True, "blockxsize": 256, "blockysize": 256, "compress": "deflate", "BIGTIFF": "IF_SAFER"}
-        out.parent.mkdir(exist_ok=True)
+        out.parent.mkdir(parents=True, exist_ok=True)
         tmp = out.with_name(f"{out.stem}.{uuid.uuid4().hex[:8]}.tmp")
         try:
             with WarpedVRT(ds, src_crs=crs, crs=crs, transform=transform, width=width, height=height, resampling=Resampling.bilinear if heights else Resampling.nearest,
