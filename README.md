@@ -119,6 +119,14 @@ The place card also shows the **elevation** of the clicked point. It comes from 
 - **The depth and FRP colour bins** are only for reading the map.
 - **Weather values** are model estimates for a grid cell, not station observations.
 
+### Results as layers
+
+Results with a place on the map stay there when you open another tool or run one again. **Layers** on the map lists them, the top one first. Each can be shown or hidden, faded, moved up or down, renamed, zoomed to and removed, and shows its own legend.
+
+- A new result goes on top and switches the others off, because overlapping colours mix and then match neither legend. Switch on as many as you want.
+- Removing a layer only takes it off the map; the result stays on the server until it expires.
+- The list is not saved: reloading the page, ending the session or signing out empties it.
+
 ### Base maps and overlays
 
 The map is MapLibre GL. Under **Settings → Map**, or with **Layers** on the map, you pick one base map and any number of overlays, each with its own opacity.
@@ -417,7 +425,7 @@ A key that fails or is over its limit is skipped, and the answer says which key 
 | Command | What it checks |
 |---|---|
 | `cd backend && pytest` | 356 tests (11 of them live, run with `TERRAX_LIVE=1`), on SQLite or (with `DATABASE_URL`) PostgreSQL: the command line and Python API on local files (GeoTIFF georeferencing, colour tables and values checked), notebook maps (overlays aligned with their polygons) and the quickstart notebook run end to end, object storage against an in-process S3 (moto; with `TERRAX_TEST_S3_ENDPOINT`, a real server, which CI runs with SeaweedFS), database backup and restore, interrupted jobs, accounts, sessions, two-factor sign-in (RFC 6238 test vectors), password reset and confirmation over a real SMTP exchange, single sign-on against a stand-in provider, signed links, the audit log, migrations, body limits, guest isolation, projects and sharing, admin rights, rate limits, quotas, retention, metrics and error records; statistics, dates, metrics, climate (Seasonal Kendall, SPI), hydrology, patches, carbon allometry, emissions (hand-computed totals, Monte Carlo against the normal interval, a biomass map resampled from another resolution and projection, the validated estimate), encroachment, forest/terrain/index results with known answers, boundary clipping, survey geodesy, EXIF, solar and Kp, live-data parsers, the live Earth layers on recorded USGS, FIRMS and Open-Meteo responses (and that the FIRMS key never reaches a browser), Sentinel-2 and Landsat window reading and composites (mocked catalogue, local files with known reflectance), forest-loss monitors (reference, cloud-masked candidates, two-observation confirmation, minimum patch, e-mailed alerts, ownership), water and floods (bimodality test, exact optical areas with a cloud mask, a speckled radar flood that leaves permanently dark ground out, water-body areas, perimeters, centroids and truncation on hand-made shapes, NDTI and NDCI per lake against hand-computed values with the mixed shore left out, water occurrence and per-date water on a cloudy five-date series), maps, assistant, AI keys from any provider (recognition by prefix and model listing, the Gemini, Anthropic and OpenAI-compatible protocols against stand-in providers, errors that never show the key, each key's own limit and the provider's Retry-After, falling back along the keys, private-address and redirect protection), every API tool, one-container hosting and strip processing equal to whole-grid results |
-| `cd frontend && npm run lint && npm test` | Type-check and unit tests for maps, projects, units, theme, vector export and the live-layer popups |
+| `cd frontend && npm run lint && npm test` | Type-check and unit tests for maps, result layers, projects, units, theme, vector export and the live-layer popups |
 | `cd frontend && npm run test:e2e` | Playwright on desktop and mobile against the real API (it starts uvicorn and `vite preview`); set `TERRAX_URL=http://localhost:8080` to test the Docker stack instead |
 | `Rscript clients/R/terrax/tests/run_tests.R` and `julia --project=clients/julia/TerraX -e 'using Pkg; Pkg.test()'` | The R and Julia clients on the samples. They check the web app's answers and that TerraX's error messages arrive as R and Julia errors. In R, `terra` also reads the class map. |
 | `QT_QPA_PLATFORM=offscreen /usr/bin/python3 -m unittest discover -s qgis-plugin/tests` | The QGIS plugin in a real, headless QGIS: every algorithm registers. The main ones run on the samples and give the web app's answers (184.15 ha of loss, 25 tree tops, 54.03 ha of disturbance). They also load labelled class maps, and TerraX's error messages reach QGIS. |
