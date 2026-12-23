@@ -15,7 +15,7 @@ import {
   zoomToLayer,
   type LayerState,
   type ResultLayer,
-} from "../lib/layers";
+} from "./layers";
 import { usePrefs } from "@terrax/ui/prefs.tsx";
 import { fmt } from "@terrax/core/stats.ts";
 import { toolInfo } from "@terrax/ui/registry.ts";

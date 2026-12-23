@@ -3,17 +3,17 @@
 // drawing and point identification. MapPanel.tsx owns one controller and
 // passes it the current React state with update().
 import type { GeoJSONSource, LayerSpecification, Map as MlMap, SourceSpecification, StyleSpecification } from 'maplibre-gl';
-import * as maplibregl from '../../lib/maplibre';
+import * as maplibregl from './maplibre';
 import type { Feature, FeatureCollection, Geometry } from 'geojson';
 import { mapDef, resolveBase, tileTemplates, type MapDef, type MapSettings } from '@terrax/core/basemaps.ts';
 import { apiUrl, request, type ResultImage } from '@terrax/core/api.ts';
 import { reportError } from '@terrax/core/errorReport.ts';
-import { MAP_READY } from '../../lib/mapReady';
+import { MAP_READY } from './mapReady';
 import type { LatLngBounds } from '@terrax/core/geo.ts';
-import type { ResultLayer } from '../../lib/layers';
-import { getLocalPmtiles, loadLocalPmtiles } from '../../lib/pmtiles-store';
+import type { ResultLayer } from './layers';
+import { getLocalPmtiles, loadLocalPmtiles } from './pmtiles-store';
 import type { Boundary } from '@terrax/core/zonal.ts';
-import { DEPTH_CLASSES, FRP_CLASSES, fireHtml, quakeHtml, weatherGlyph, weatherHtml, type QuakeProps, type WeatherPoint } from '../../lib/earth';
+import { DEPTH_CLASSES, FRP_CLASSES, fireHtml, quakeHtml, weatherGlyph, weatherHtml, type QuakeProps, type WeatherPoint } from './earth';
 
 export type LayerStatus = { state: 'loading' | 'ok' | 'error'; message?: string };
 

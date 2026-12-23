@@ -4,7 +4,7 @@
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { useEffect, useRef, useState } from 'react';
 import { mapDef } from '@terrax/core/basemaps.ts';
-import * as maplibregl from '../../lib/maplibre';
+import * as maplibregl from '../maplibre';
 
 export interface SampleLocation {
   id: string;

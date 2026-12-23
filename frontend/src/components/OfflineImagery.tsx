@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { formatBytes } from '@terrax/core/report.ts';
-import { offlineStatus, startOfflineDownload, type OfflineStatus } from '../lib/offlineMaps';
+import { offlineStatus, startOfflineDownload, type OfflineStatus } from '@terrax/map/offlineMaps.ts';
 import { useToast } from '@terrax/ui/toast.tsx';
 
 /** Settings → Map: download NASA Blue Marble once, then use it without internet. */

@@ -13,7 +13,7 @@ import {
   resultKey,
   zoomToLayer,
   type LayerState,
-} from "../src/lib/layers";
+} from "@terrax/map/layers.ts";
 import "../src/tools";
 import type { ToolOutput } from "@terrax/core/output.ts";
 

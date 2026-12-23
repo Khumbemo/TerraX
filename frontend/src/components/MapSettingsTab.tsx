@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 import { MAPS, gibsDefaultDate, MAP_GROUPS } from '@terrax/core/basemaps.ts';
-import { getLocalPmtiles, loadLocalPmtiles, onLocalPmtilesChange, setLocalPmtiles } from '../lib/pmtiles-store';
+import { getLocalPmtiles, loadLocalPmtiles, onLocalPmtilesChange, setLocalPmtiles } from '@terrax/map/pmtiles-store.ts';
 import { usePrefs } from '@terrax/ui/prefs.tsx';
 import { useToast } from '@terrax/ui/toast.tsx';
-import MapChooser from './MapChooser';
+import MapChooser from '@terrax/map/MapChooser.tsx';
 import OfflineImagery from './OfflineImagery';
 
 const GROUPS = MAP_GROUPS;

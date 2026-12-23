@@ -6,12 +6,12 @@ import { fmt } from '@terrax/core/stats.ts';
 import { useToast } from '@terrax/ui/toast.tsx';
 import { useJob } from '@terrax/ui/useJob.ts';
 import type { ToolOutput } from '@terrax/core/output.ts';
-import { resultKey } from '../../lib/layers';
+import { resultKey } from '@terrax/map/layers.ts';
 import type { Boundary } from '@terrax/core/zonal.ts';
 import FileDrop from '@terrax/ui/FileDrop.tsx';
 import JobStatus from '@terrax/ui/JobStatus.tsx';
 import { ArtifactImage, Downloads, Notes, Stat, useUpload } from '@terrax/ui/ToolKit.tsx';
-import MapValidation, { type AccuracyResult } from './MapValidation';
+import MapValidation, { type AccuracyResult } from '@terrax/map/validation/MapValidation.tsx';
 
 interface Props {
   onOutput: (out: ToolOutput | null) => void;

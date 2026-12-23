@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
-import { geoClient, type GeoAsk, type WorkerLike } from '../src/lib/geoWorker';
-import { buildIndex, searchIndex } from '../src/lib/placeIndex';
+import { geoClient, type GeoAsk, type WorkerLike } from '@terrax/map/geoWorker.ts';
+import { buildIndex, searchIndex } from '@terrax/map/placeIndex.ts';
 
 const topology = createRequire(import.meta.url)('world-atlas/countries-50m.json');
 

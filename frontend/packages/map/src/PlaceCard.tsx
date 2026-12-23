@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { request } from '@terrax/core/api.ts';
-import { countryAt } from '../lib/geoWorker';
+import { countryAt } from './geoWorker';
 import { usePrefs } from '@terrax/ui/prefs.tsx';
 import { elevationM, lengthM } from '@terrax/core/units.ts';
 

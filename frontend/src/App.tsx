@@ -7,7 +7,7 @@ import { lazyRetry } from '@terrax/ui/chunks.ts';
 import ChatPanel, { type ChatReply } from './components/ChatPanel';
 import ErrorBoundary from '@terrax/ui/ErrorBoundary.tsx';
 import LiveTelemetryDock from './components/LiveTelemetryDock';
-import type { DrawState } from './components/map/MapController';
+import type { DrawState } from '@terrax/map/MapController.ts';
 import PlanetaryTelemetry from './components/PlanetaryTelemetry';
 import ReportPanel from './components/ReportPanel';
 import SessionGate from './components/SessionGate';
@@ -16,7 +16,7 @@ import type { Target } from './components/SettingsModal';
 import ToolHub from './components/ToolHub';
 import { chat, getAiMode, type AiMode, type ChatTurn } from './lib/ai';
 import { downloadText, safeFilename } from '@terrax/core/download.ts';
-import { NO_LAYERS, addResult, keepsLayers, type LayerState } from './lib/layers';
+import { NO_LAYERS, addResult, keepsLayers, type LayerState } from '@terrax/map/layers.ts';
 import { usePrefs } from '@terrax/ui/prefs.tsx';
 import { buildProject, mergeReports, parseProject, type Project } from './lib/project';
 import { loadReports, saveReports } from './lib/reports';
@@ -29,14 +29,14 @@ import type { ReportRecord } from '@terrax/core/types.ts';
 import type { Boundary } from '@terrax/core/zonal.ts';
 
 // Tools and rarely needed views load on demand to keep the first load small.
-const MapPanel = lazyRetry(() => import('./components/MapPanel'));
+const MapPanel = lazyRetry(() => import('@terrax/map/MapPanel.tsx'));
 const ReportsView = lazyRetry(() => import('./components/ReportsView'));
 const SettingsModal = lazyRetry(() => import('./components/SettingsModal'));
 const Tour = lazyRetry(() => import('./components/Tour'));
 const AccountDialog = lazyRetry(() => import('./components/AccountDialog'));
 import SpaceBackground from './components/SpaceBackground';
-import PlaceSearch from './components/PlaceSearch';
-import PlaceCard from './components/PlaceCard';
+import PlaceSearch from '@terrax/map/PlaceSearch.tsx';
+import PlaceCard from '@terrax/map/PlaceCard.tsx';
 import { areasFromReports } from './lib/areas';
 
 const AI_MODE_TEXT: Record<AiMode, string> = {

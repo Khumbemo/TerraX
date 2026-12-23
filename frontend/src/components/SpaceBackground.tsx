@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { idbGet } from '@terrax/core/idb.ts';
-import { MAP_READY } from '../lib/mapReady';
+import { MAP_READY } from '@terrax/map/mapReady.ts';
 import { usePrefs } from '@terrax/ui/prefs.tsx';
 import { request } from '@terrax/core/api.ts';
 import { isSpaceImage, spaceImageUrl } from '@terrax/ui/backgrounds.ts';

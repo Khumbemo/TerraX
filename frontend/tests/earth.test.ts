@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
-import { DEPTH_CLASSES, FRP_CLASSES, ago, fireCollection, fireHtml, quakeFeedLabel, quakeHtml, utc, viewKey, weatherGlyph, weatherHtml, type FireRow, type QuakeProps, type WeatherPoint } from '../src/lib/earth';
+import { DEPTH_CLASSES, FRP_CLASSES, ago, fireCollection, fireHtml, quakeFeedLabel, quakeHtml, utc, viewKey, weatherGlyph, weatherHtml, type FireRow, type QuakeProps, type WeatherPoint } from '@terrax/map/earth.ts';
 
 // The backend's recordings of real responses (backend/tests/fixtures/earth).
 const usgs = JSON.parse(readFileSync(new URL('../../backend/tests/fixtures/earth/usgs_2.5_day.json', import.meta.url), 'utf8'));

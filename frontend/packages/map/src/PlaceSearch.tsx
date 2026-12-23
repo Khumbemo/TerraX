@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { searchPlaces } from '../lib/geoWorker';
-import type { PlaceHit } from '../lib/placeIndex';
+import { searchPlaces } from './geoWorker';
+import type { PlaceHit } from './placeIndex';
 
 interface Props {
   onSelect: (hit: PlaceHit) => void;

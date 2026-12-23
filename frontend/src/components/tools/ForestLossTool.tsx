@@ -16,7 +16,7 @@ import JobStatus from '@terrax/ui/JobStatus.tsx';
 import { ArtifactImage, Downloads, Notes, Stat, useUpload } from '@terrax/ui/ToolKit.tsx';
 import { ForestMapSettings, NDVI_FOREST, forestMapRequest, type ForestMapInputs } from './ForestMapPanel';
 import { EmissionSettings, EmissionsResult, NO_EMISSIONS, emissionRequest, type Emissions, type EmissionInputs } from './EmissionsPanel';
-import MapValidation, { type AccuracyResult } from './MapValidation';
+import MapValidation, { type AccuracyResult } from '@terrax/map/validation/MapValidation.tsx';
 import MonitorPanel from './MonitorPanel';
 import ForestBreakdown, { type ChangeHistogram, type PatchRow } from './ForestBreakdown';
 
