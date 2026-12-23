@@ -605,7 +605,7 @@ def encroachment_markdown(stack: dict, cmp: dict, timeline: list[dict], p: dict)
             lines.append(f"| {t['from']} | {at(t['changedInside'])} | {at(sum(x['areaInside'] for x in cr))} + {at(sum(x['areaJoinedInside'] for x in cr))} |")
         lines.append("")
     if any(l.get("blur") for l in stack["layers"]):
-        stack = {**stack, "notes": [*stack["notes"], f"At least one image is stored as JPG or WebP, which blurs edges and would make changes measure too large. Around each change, only cells with at least half the "
+        stack = {**stack, "notes": [*stack["notes"], f"At least one image is stored as JPG, WebP or HEIC, which blurs edges and would make changes measure too large. Around each change, only cells with at least half the "
                                     f"difference of the strongest cell within {JPG_BLUR_PX} image pixels were counted. A faint change right beside a strong one can therefore measure too small. Strong compression can also leave small, scattered false patches on rough ground such as grass. Uncompressed originals avoid all of this."]}
     lines += ["## Method and limits", "", *[f"- {n}" for n in stack["notes"]],
               f"- Each band of the later image was normalised to the earlier one by a linear fit refitted on unchanged-looking pixels (pseudo-invariant features); change magnitude is the RMS of the robustly standardised residuals. Changed = magnitude above {fmt(cmp['threshold'], 3)} (median + {p['sensitivity']:g} × robust SD, at least 2.5); patches under {at(p['minArea'])} were ignored.",

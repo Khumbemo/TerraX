@@ -21,7 +21,7 @@ from typing import Any
 from pyproj import Geod, Transformer
 
 from .stats import fmt
-from .table import decode_text, excel_rows
+from .table import decode_text, excel_rows, is_workbook
 
 GEOD = Geod(ellps="WGS84")
 ACRE_M2 = 4046.8564224
@@ -450,8 +450,8 @@ def parse_survey_file(path: Path, filename: str, close_ring: bool, crs: str | No
                       declination: float | None = None, traverse: dict | None = None) -> tuple[dict, str, list[str]]:
     """`traverse`, when given, receives the closure of a bearing–distance traverse."""
     ext = filename.rsplit(".", 1)[-1].lower() if "." in filename else ""
-    tables = ("csv", "txt", "tsv", "xlsx", "xlsm")
-    src = _excel_as_text(path) if ext in ("xlsx", "xlsm") else b"" if ext in ("kmz", "gpkg", "zip") else path.read_bytes()
+    tables = ("csv", "txt", "tsv", "xlsx", "xlsm", "xls")
+    src = _excel_as_text(path) if is_workbook(path) else b"" if ext in ("kmz", "gpkg", "zip") else path.read_bytes()
     warnings: list[str] = []
     if ext in ("geojson", "json"):
         try:

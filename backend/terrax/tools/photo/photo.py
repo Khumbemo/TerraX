@@ -17,6 +17,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageOps
 
+from ...processing.photos import open_photo
 from ...processing.report import format_bytes
 from ...processing.stats import fmt, summarize
 
@@ -79,7 +80,7 @@ def otsu(values: np.ndarray, bins: int = 256) -> float:
 
 def read_exif(path: Path) -> dict | None:
     try:
-        with Image.open(path) as im:
+        with open_photo(path) as im:
             ex = im.getexif()
     except Exception:  # malformed EXIF is not fatal
         return None
@@ -163,11 +164,11 @@ def _load_rgba(path: Path, filename: str) -> tuple[np.ndarray, int, int]:
     below the analysis size) and every image is shrunk in its own mode before the RGBA copy is made.
     """
     try:
-        im: Image.Image = Image.open(path)
+        im: Image.Image = open_photo(path)
     except Image.DecompressionBombError as e:
         raise ValueError(_too_large(filename, str(e))) from None
     except Exception:
-        raise ValueError(f"{filename} could not be decoded as an image. Use JPG, PNG or WebP (for GeoTIFFs use the Satellite imagery tool).") from None
+        raise ValueError(f"{filename} could not be decoded as an image. Use JPG, PNG, WebP or HEIC (for GeoTIFFs use the Satellite imagery tool).") from None
     try:
         sw, sh = im.size  # stored size, before any EXIF rotation
         s = min(1.0, MAX_SIDE / max(sw, sh))
@@ -184,7 +185,7 @@ def _load_rgba(path: Path, filename: str) -> tuple[np.ndarray, int, int]:
         turned = im.getexif().get(0x0112) in (5, 6, 7, 8)  # EXIF orientations that swap width and height
         im = ImageOps.exif_transpose(im.convert("RGBA"))
     except Exception:
-        raise ValueError(f"{filename} could not be decoded as an image. Use JPG, PNG or WebP (for GeoTIFFs use the Satellite imagery tool).") from None
+        raise ValueError(f"{filename} could not be decoded as an image. Use JPG, PNG, WebP or HEIC (for GeoTIFFs use the Satellite imagery tool).") from None
     width, height = (sh, sw) if turned else (sw, sh)
     return np.asarray(im), width, height
 

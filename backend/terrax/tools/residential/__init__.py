@@ -5,6 +5,7 @@ from __future__ import annotations
 import numpy as np
 from PIL import Image, ImageOps
 
+from ...processing.photos import LOSSY, open_photo
 from ...processing.rio import Raster
 from .. import tool
 from ..common import _digest, boundary, clean, number
@@ -61,8 +62,8 @@ def run(ctx: ToolContext, inputs: dict, params: dict) -> dict:
         photos = []
         for it, f in zip(items, files, strict=True):
             try:
-                opened = Image.open(f.path)
-                lossy = opened.format in ("JPEG", "MPO", "WEBP")  # MPO: a JPG as many phones write it
+                opened = open_photo(f.path)
+                lossy = opened.format in LOSSY
                 im = ImageOps.exif_transpose(opened).convert("RGBA")
             except Exception:
                 raise ToolError(f"{f.name} could not be decoded as an image.") from None

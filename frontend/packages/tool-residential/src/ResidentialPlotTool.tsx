@@ -99,7 +99,7 @@ export default function ResidentialPlotTool({ onOutput, boundary, onBoundary }: 
   const job = useJob();
   const busy = job.busy;
   const drops = useRef(0);
-  const images = useUpload(['raster', 'image'], 'an image (GeoTIFF, JPG, PNG or WebP)');
+  const images = useUpload(['raster', 'image'], 'an image (GeoTIFF, JPG, PNG, WebP or HEIC)');
   const vectors = useUpload(['vector', 'table', 'archive', 'other'], 'a boundary file');
   const [items, setItems] = useState<ImageItem[]>([]);
   const [params, setParams] = useState<EncroachmentParams>(DEFAULT_PARAMS);
@@ -134,13 +134,15 @@ export default function ResidentialPlotTool({ onOutput, boundary, onBoundary }: 
   const addFiles = async (files: File[]) => {
     for (const file of files) {
       if (mode === 'geo' && !/\.tiff?$/i.test(file.name)) return fail(`${file.name}: use GeoTIFFs here, or switch to “Photos” for JPG/PNG.`);
-      if (mode === 'photo' && !/\.(jpe?g|png|webp)$/i.test(file.name)) return fail(`${file.name}: use JPG, PNG or WebP photos here.`);
+      if (mode === 'photo' && !/\.(jpe?g|png|webp|hei[cf])$/i.test(file.name)) return fail(`${file.name}: use JPG, PNG, WebP or HEIC photos here.`);
     }
     const added = await job.run('files', async signal => {
       const out: ImageItem[] = [];
       for (const file of files) {
         const f = await images.upload(file, signal);
-        out.push({ id: f.id, file: f, local: mode === 'photo' ? URL.createObjectURL(file) : undefined, label: file.name.replace(/\.[^.]+$/, ''), date: dateFromFilename(file.name) });
+        // Most browsers cannot show an iPhone's HEIC photo, so the server sends it as a JPG.
+        const shown = /\.hei[cf]$/i.test(file.name) ? apiUrl(`/api/files/${f.id}/preview.jpg${f.token ? `?t=${encodeURIComponent(f.token)}` : ''}`) : URL.createObjectURL(file);
+        out.push({ id: f.id, file: f, local: mode === 'photo' ? shown : undefined, label: file.name.replace(/\.[^.]+$/, ''), date: dateFromFilename(file.name) });
       }
       return out;
     }, fail, { lane: `files-${++drops.current}` }); // each drop adds images: a later drop does not cancel an earlier one
@@ -264,14 +266,14 @@ export default function ResidentialPlotTool({ onOutput, boundary, onBoundary }: 
       )}
       <div className="drop-pair">
         {mode === 'geo' && (
-          <FileDrop id="plot-boundary" compact label="Property boundary" accept=".geojson,.json,.kml,.kmz,.gpx,.gpkg,.zip,.csv,.xlsx" hint="GeoJSON · KML/KMZ · GPX · GeoPackage · CSV or Excel · zipped Shapefile" loaded={boundary?.name} busy={job.active.includes('boundary')} onFile={f => boundaryFrom(f)} />
+          <FileDrop id="plot-boundary" compact label="Property boundary" accept=".geojson,.json,.kml,.kmz,.gpx,.gpkg,.zip,.csv,.xlsx,.xls" hint="GeoJSON · KML/KMZ · GPX · GeoPackage · CSV or Excel · zipped Shapefile" loaded={boundary?.name} busy={job.active.includes('boundary')} onFile={f => boundaryFrom(f)} />
         )}
         <FileDrop
           id="plot-images"
           compact
           label="Images from different years"
-          accept={mode === 'geo' ? '.tif,.tiff' : 'image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp'}
-          hint={mode === 'geo' ? 'GeoTIFF · date in the file name helps' : 'JPG · PNG · WebP, same framing'}
+          accept={mode === 'geo' ? '.tif,.tiff' : 'image/jpeg,image/png,image/webp,image/heic,.jpg,.jpeg,.png,.webp,.heic,.heif'}
+          hint={mode === 'geo' ? 'GeoTIFF · date in the file name helps' : 'JPG · PNG · WebP · HEIC, same framing'}
           busy={job.active.includes('files')}
           loaded={items.length ? `${items.length} image${items.length === 1 ? '' : 's'}` : null}
           onFile={f => addFiles([f])}

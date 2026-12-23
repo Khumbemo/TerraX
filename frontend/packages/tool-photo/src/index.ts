@@ -7,7 +7,7 @@ registerTool({
   group: 'Imagery',
   summary: 'Estimate green cover in images from satellites, drones or the ISS.',
   measures: ['Vegetation cover (ExG + Otsu) and VARI', 'EXIF GPS location on the map', 'Compare two photos'],
-  formats: 'JPG · PNG · WebP',
+  formats: 'JPG · PNG · WebP · HEIC',
   mark: 'Ph',
   component: lazyRetry(() => import('./PhotoTool')),
   map: true,
