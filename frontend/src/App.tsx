@@ -16,7 +16,10 @@ import type { Target } from './components/SettingsModal';
 import ToolHub from './components/ToolHub';
 import ToolPanel from './components/ToolPanel';
 import { chat, getAiMode, type AiMode, type ChatTurn } from './lib/ai';
+import { request } from '@terrax/core/api.ts';
 import { downloadText, safeFilename } from '@terrax/core/download.ts';
+import type { MapFocus } from '@terrax/map/MapPanel.tsx';
+import { jobIds, openMap, saveMap, type MapPlace } from '@terrax/map/savedMap.ts';
 import { NO_LAYERS, addResult, closeCompare, keepsLayers, type LayerState } from '@terrax/map/layers.ts';
 import { usePrefs } from '@terrax/ui/prefs.tsx';
 import { buildProject, mergeReports, parseProject, type Project } from './lib/project';
@@ -105,7 +108,11 @@ export default function App() {
   const [drawPts, setDrawPts] = useState<[number, number][] | null>(null);
   // The map's place card and search: the clicked point, where to fly, and a point handed to a tool from the card.
   const [pick, setPick] = useState<{ lat: number; lon: number } | null>(null);
-  const [focus, setFocus] = useState<{ lat: number; lon: number; zoom?: number; n: number } | null>(null);
+  const [focus, setFocus] = useState<MapFocus | null>(null);
+  // Where the map is, for saving, and where a map made anew (back from Reports) starts: there too, or at a new target.
+  const mapAt = useRef<MapPlace | null>(null);
+  const startAt = useRef<MapPlace | null>(null);
+  const onPlace = useCallback((at: MapPlace) => void (mapAt.current = startAt.current = at), []);
   const [toolPlace, setToolPlace] = useState<Target | null>(null);
   // The map view: the front-page map over the whole workspace with only its own features (search, layers, place card).
   const [mapView, setMapView] = useState(false);
@@ -236,6 +243,7 @@ export default function App() {
     setTool(null);
     setOutput(null);
     setLayers(NO_LAYERS);
+    startAt.current = null;
     setDrawPts(null);
     setView('explore');
   };
@@ -258,6 +266,7 @@ export default function App() {
     setToolPlace({ ...place, lat: Number(place.lat.toFixed(5)), lon: Number(place.lon.toFixed(5)) });
     setPick(null);
   };
+  const onFocused = useCallback(() => setFocus(null), []);
   const flyTo = (lat: number, lon: number, zoom?: number) => setFocus(f => ({ lat, lon, zoom, n: (f?.n ?? 0) + 1 }));
   const areas = useMemo(() => areasFromReports(reports), [reports]);
 
@@ -286,7 +295,7 @@ export default function App() {
       const v = getJSON<unknown>(k, null);
       if (v !== null) preferences[k] = v;
     }
-    return buildProject({ target, boundary, reports, preferences });
+    return buildProject({ target, boundary, reports, preferences, map: saveMap(layers, mapAt.current) });
   };
   const exportProject = () => {
     downloadText(JSON.stringify(currentProject()), `TerraX_project_${new Date().toISOString().slice(0, 10)}.terrax.json`, 'application/json').catch(err =>
@@ -294,14 +303,39 @@ export default function App() {
     );
   };
 
-  /** Opens a project (from a file or the server): its reports join the saved ones; boundary, target and preferences replace the current ones. */
-  const applyProject = (p: Project, done: string) => {
-    const { reports: merged, added } = mergeReports(reports, p.reports);
+  // Opening a project waits for the server: what it then joins or replaces is what there is at that moment.
+  const current = useRef({ reports, layers, drawing });
+  useEffect(() => void (current.current = { reports, layers, drawing }));
+
+  /** Opens a project (from a file or the server): its reports join the saved ones; boundary, target, results on the map
+   *  and preferences replace the current ones. `own`: the user's own project. False: the user kept what is on the map. */
+  const applyProject = async (p: Project, done: string, own: boolean): Promise<boolean> => {
+    const ids = p.map ? jobIds(p.map) : [];
+    // Which pictures can be opened. Null: the server did not say, so none is called gone.
+    const links = ids.length ? await request<{ links: Record<string, string | null> }>('/api/jobs/links', { method: 'POST', json: { ids } }).then(r => r.links, () => null) : {};
+    const now = current.current;
+    const n = now.layers.layers.length;
+    const m = p.map?.layers.length ?? 0;
+    if (n && m && !window.confirm(`Replace the ${n} result${n === 1 ? '' : 's'} on the map with the ${m} in this project?`)) return false;
+    const { reports: merged, added } = mergeReports(now.reports, p.reports);
     persistReports(merged);
     if (p.target) updateTarget(p.target);
     if (p.boundary) setBoundary(p.boundary);
     for (const k of PREF_KEYS) if (k in p.preferences) setJSON(k, p.preferences[k]);
-    notify(`${done}: ${added} new report${added === 1 ? '' : 's'}${p.boundary ? ', analysis boundary' : ''}${p.target ? ', target location' : ''}. Reload to apply display preferences.`, 'success');
+    let results = '';
+    if (p.map) {
+      const opened = openMap(p.map, links, own);
+      setLayers(now.drawing ? closeCompare(opened) : opened);
+      const { at } = p.map;
+      if (at) {
+        onPlace(at);
+        setFocus(f => ({ place: at, n: (f?.n ?? 0) + 1 }));
+      }
+      const lost = opened.layers.filter(l => l.lost).length;
+      results = `, ${m} result${m === 1 ? '' : 's'} on the map${lost ? ` (${lost} without ${lost === 1 ? 'its picture' : 'their pictures'})` : ''}`;
+    }
+    notify(`${done}: ${added} new report${added === 1 ? '' : 's'}${p.boundary ? ', analysis boundary' : ''}${p.target ? ', target location' : ''}${results}. Reload to apply display preferences.`, 'success');
+    return true;
   };
 
   const saveReportText = (title: string, datasetName: string, markdown: string) =>
@@ -309,7 +343,7 @@ export default function App() {
 
   const importProject = async (file: File) => {
     try {
-      applyProject(parseProject(JSON.parse(await file.text())), 'Project imported');
+      await applyProject(parseProject(JSON.parse(await file.text())), 'Project imported', false);
     } catch (err) {
       notify(err instanceof SyntaxError ? `${file.name} is not valid JSON.` : err instanceof Error ? err.message : 'Could not import the project.', 'error');
     }
@@ -322,6 +356,7 @@ export default function App() {
   };
 
   const updateTarget = (t: Target) => {
+    startAt.current = null;
     setTarget(t);
     setJSON('target', t);
   };
@@ -544,6 +579,9 @@ export default function App() {
                   areas={areas}
                   pick={tool ? null : pick}
                   focus={focus}
+                  onFocused={onFocused}
+                  startAt={startAt.current}
+                  onPlace={onPlace}
                   insets={insets}
                   layersOpen={layersOpen}
                   onLayersOpen={setLayersOpen}

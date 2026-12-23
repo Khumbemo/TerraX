@@ -11,10 +11,10 @@ const AdminPanel = lazyRetry(() => import('./account/AdminPanel'));
 const SecurityPanel = lazyRetry(() => import('./account/SecurityPanel'));
 
 interface Props {
-  /** The current boundary, target, reports and preferences as a project document. */
+  /** The current boundary, target, reports, results on the map and preferences as a project document. */
   currentProject: () => Project;
   /** Opens a project document (as importing a .terrax.json file does). */
-  applyProject: (p: Project, done: string) => void;
+  applyProject: (p: Project, done: string, own: boolean) => Promise<boolean>;
   /** Saves a finished job's report into the Reports view. */
   saveReport: (title: string, datasetName: string, markdown: string) => void;
   /** As a full page (the server needs a sign-in before anything else), without a close button. */

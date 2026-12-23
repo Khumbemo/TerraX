@@ -118,7 +118,8 @@ export function addResult(
     };
   }
   if (old) {
-    const next = { ...old, ...fresh, key: image ? key : old.key };
+    const { lost: _, ...kept } = old; // it is there again
+    const next = { ...kept, ...fresh, key: image ? key : old.key };
     return {
       layers: s.layers.map((l) => (l === old ? next : l)),
       zoom: sameBounds(old.bounds, bounds) ? s.zoom : bounds,
