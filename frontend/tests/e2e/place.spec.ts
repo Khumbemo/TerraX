@@ -8,9 +8,10 @@ async function clickMapCentre(page: import('@playwright/test').Page) {
   await page.mouse.click(box.x + box.width / 2, box.y + box.height * 0.6);
 }
 
-/** Clicks exactly on the app's default target, Kohima (App.tsx: 25.674° N, 94.108° E), wherever the map was left. */
+/** Clicks exactly on the app's default target, Kohima (App.tsx: 25.674° N, 94.108° E), wherever the map was left.
+ *  Leaving a tool shrinks the map a moment later, so it takes its new size first: a point worked out on the tall map lies below the small one. */
 async function clickKohima(page: import('@playwright/test').Page) {
-  const p = await mapState<{ x: number; y: number }>(page, 'm => { m.jumpTo({ center: [94.108, 25.674] }); const q = m.project([94.108, 25.674]); return { x: q.x, y: q.y }; }');
+  const p = await mapState<{ x: number; y: number }>(page, 'm => { m.resize(); m.jumpTo({ center: [94.108, 25.674] }); const q = m.project([94.108, 25.674]); return { x: q.x, y: q.y }; }');
   const box = (await page.locator('.map-canvas').boundingBox())!;
   await page.mouse.click(box.x + p.x, box.y + p.y);
 }
