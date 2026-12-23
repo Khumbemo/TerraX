@@ -9,6 +9,7 @@ WGS84 from their .prj.
 from __future__ import annotations
 
 import csv
+import io
 import json
 import math
 import re
@@ -20,6 +21,7 @@ from typing import Any
 from pyproj import Geod, Transformer
 
 from .stats import fmt
+from .table import decode_text, excel_rows
 
 GEOD = Geod(ellps="WGS84")
 ACRE_M2 = 4046.8564224
@@ -77,6 +79,10 @@ def parse_kml(src: bytes, filename: str) -> dict:
                 feats.append({"type": "Feature", "properties": {"name": name}, "geometry": {"type": "Polygon", "coordinates": [_kml_coords(_text(outer)), *inners]}})
         for ls in _all(pm, "LineString"):
             feats.append({"type": "Feature", "properties": {"name": name}, "geometry": {"type": "LineString", "coordinates": _kml_coords(_text(_first(ls, "coordinates")))}})
+        for track in _all(pm, "Track"):  # gx:Track, a path recorded by a phone: "lon lat height" at each time
+            line = [c for w in _all(track, "coord") for c in _kml_coords(",".join(_text(w).split()))]
+            if line:
+                feats.append({"type": "Feature", "properties": {"name": name}, "geometry": {"type": "LineString", "coordinates": line} if len(line) > 1 else {"type": "Point", "coordinates": line[0]}})
         for pt in _all(pm, "Point"):
             c = _kml_coords(_text(_first(pt, "coordinates")))
             if c:
@@ -163,7 +169,7 @@ def projected_crs(text: str) -> int | None:
 
 def _decode_table(src: bytes) -> tuple[list[str], list[list[str]], str]:
     """Header and rows of a delimited text table, with the delimiter found among , ; tab and |."""
-    text = src.decode("utf-8-sig", errors="replace")
+    text = decode_text(src)
     lines = [ln for ln in text.splitlines() if ln.strip()]
     if not lines:
         return [], [], ","
@@ -386,14 +392,66 @@ def parse_shapefile_zip(path: Path, filename: str) -> tuple[dict, list[str]]:
     else:
         gdf = gdf.to_crs(4326)
         warnings.append(f"Shapefile coordinates were reprojected from {gdf.crs.name if hasattr(gdf.crs, 'name') else 'its CRS'} to WGS84 using the .prj file.")
-    return json.loads(gdf.to_json(drop_id=True)), warnings
+    return json.loads(gdf.to_json(drop_id=True, default=str)), warnings
+
+
+#: The largest KML read out of a KMZ (bytes): a zip can hold far more than its own size.
+MAX_KML = 200_000_000
+
+
+def read_kmz(path: Path, filename: str) -> tuple[bytes, list[str]]:
+    """The KML in a KMZ: doc.kml, or else the first one, as Google Earth does."""
+    try:
+        with zipfile.ZipFile(path) as z:
+            kml = [i for i in z.infolist() if i.filename.lower().endswith(".kml")]
+            if not kml:
+                raise ValueError(f"{filename} has no KML inside.")
+            main = next((i for i in kml if i.filename.lower() == "doc.kml"), kml[0])
+            if main.file_size > MAX_KML:
+                raise ValueError(f"The KML inside {filename} is larger than {MAX_KML // 1_000_000} MB.")
+            more = [f"{filename} holds {len(kml)} KML files; only {main.filename} was read."] if len(kml) > 1 else []
+            return z.read(main), more
+    except (zipfile.BadZipFile, RuntimeError, NotImplementedError, EOFError):  # damaged, encrypted or packed in an unknown way
+        raise ValueError(f"{filename} is not a readable KMZ file (a zipped KML). Export it again.") from None
+
+
+def parse_geopackage(path: Path, filename: str) -> tuple[dict, list[str]]:
+    """Every layer of a GeoPackage that has shapes, as WGS84."""
+    import geopandas as gpd
+
+    feats: list[dict] = []
+    warnings: list[str] = []
+    try:
+        layers = gpd.list_layers(path)
+        for name in layers["name"]:
+            gdf = gpd.read_file(path, layer=name)
+            if not isinstance(gdf, gpd.GeoDataFrame):  # a table without shapes
+                continue
+            if gdf.crs is None:
+                warnings.append(f"Layer “{name}” has no coordinate system, so its coordinates were assumed to be WGS84 longitude/latitude.")
+            elif gdf.crs.to_epsg() != 4326:
+                warnings.append(f"Layer “{name}” was reprojected from {gdf.crs.name} to WGS84.")
+                gdf = gdf.to_crs(4326)
+            feats += json.loads(gdf.to_json(drop_id=True, default=str))["features"]
+    except Exception as err:
+        raise ValueError(f"{filename} could not be read as a GeoPackage: {err}") from None
+    return {"type": "FeatureCollection", "features": feats}, warnings
+
+
+def _excel_as_text(path: Path) -> bytes:
+    """The first worksheet as tab-separated text, for the readers of delimited files."""
+    out = io.StringIO()
+    clean = lambda v: "" if v is None else re.sub(r"\s+", " ", str(v))
+    csv.writer(out, delimiter="\t").writerows([[clean(v) for v in r] for r in excel_rows(path)[0] if any(v is not None for v in r)])
+    return out.getvalue().encode()
 
 
 def parse_survey_file(path: Path, filename: str, close_ring: bool, crs: str | None = None, start: str | None = None,
                       declination: float | None = None, traverse: dict | None = None) -> tuple[dict, str, list[str]]:
     """`traverse`, when given, receives the closure of a bearing–distance traverse."""
     ext = filename.rsplit(".", 1)[-1].lower() if "." in filename else ""
-    src = path.read_bytes()
+    tables = ("csv", "txt", "tsv", "xlsx", "xlsm")
+    src = _excel_as_text(path) if ext in ("xlsx", "xlsm") else b"" if ext in ("kmz", "gpkg", "zip") else path.read_bytes()
     warnings: list[str] = []
     if ext in ("geojson", "json"):
         try:
@@ -416,24 +474,28 @@ def parse_survey_file(path: Path, filename: str, close_ring: bool, crs: str | No
     elif ext == "kml":
         fc, fmt_name = parse_kml(src, filename), "KML"
     elif ext == "kmz":
-        raise ValueError("KMZ is a zipped KML. Unzip it and upload the .kml file inside.")
+        src, warnings = read_kmz(path, filename)
+        fc, fmt_name = parse_kml(src, filename), "KMZ"
+    elif ext == "gpkg":
+        fc, warnings = parse_geopackage(path, filename)
+        fmt_name = "GeoPackage"
     elif ext == "gpx":
         fc, fmt_name = parse_gpx(src, filename), "GPX"
-    elif ext in ("csv", "txt", "tsv") and is_traverse(src):
+    elif ext in tables and is_traverse(src):
         fc, warnings, closure = parse_traverse(src, filename, close_ring, start, declination)
         if traverse is not None:
             traverse.update(closure)
         fmt_name = "Traverse (bearings and distances)"
-    elif ext in ("csv", "txt", "tsv"):
+    elif ext in tables:
         fc, warnings = parse_coordinate_csv(src, filename, close_ring, crs)
-        fmt_name = "CSV"
+        fmt_name = "Excel" if ext.startswith("xls") else "CSV"
     elif ext == "zip":
         fc, warnings = parse_shapefile_zip(path, filename)
         fmt_name = "Shapefile"
     elif ext == "shp":
         raise ValueError("Upload the shapefile as a .zip containing the .shp, .shx, .dbf and .prj files together.")
     else:
-        raise ValueError(f"“.{ext or '?'}” is not a supported survey format. Use GeoJSON, KML, GPX, CSV (lat/lon) or a zipped shapefile.")
+        raise ValueError(f"“.{ext or '?'}” is not a supported survey format. Use GeoJSON, KML or KMZ, GPX, GeoPackage, CSV or Excel (lat/lon) or a zipped shapefile.")
     if not fc.get("features"):
         raise ValueError(f"{filename} contains no features.")
     return fc, fmt_name, warnings

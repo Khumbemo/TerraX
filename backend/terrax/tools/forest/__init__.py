@@ -110,7 +110,8 @@ def _align(ctx: ToolContext, a: Raster, b: Raster, names: tuple[str, str], out: 
     """The second image resampled onto the first one's grid, when both are georeferenced and overlap."""
     ctx.progress(0.1, f"Lining the {names[1].lower()} up with the {names[0].lower()}")
     path = ctx.dir / out
-    if not warp_to_grid(b.path, a.path, path):
+    fills = fp.index_storage(b)[1] if b.meta.bands == 1 else ()
+    if not warp_to_grid(b.path, a.path, path, void=fills[0] if fills else None):
         raise ToolError(f"The two images are on different grids ({a.meta.width}×{a.meta.height} vs {b.meta.width}×{b.meta.height}) and could not be lined up: "
                         "both need a coordinate reference system, and they must overlap. Export both dates with the same region, scale and CRS.")
     note = (f"The {names[1].lower()} ({b.meta.filename}, {b.meta.width}×{b.meta.height} pixels) was on a different grid, so it was resampled onto the "

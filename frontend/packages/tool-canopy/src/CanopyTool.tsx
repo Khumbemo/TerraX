@@ -149,7 +149,7 @@ export default function CanopyTool({ onOutput }: Props) {
       <FileDrop
         id="canopy-plots"
         label="Field plots (optional)"
-        accept=".geojson,.json,.kml,.zip"
+        accept=".geojson,.json,.kml,.kmz,.gpkg,.zip"
         hint="Polygons with the trees counted (corrects the count) and/or the biomass measured in Mg/ha (fits biomass to canopy height) in each"
         compact
         busy={Boolean(plotJob.busy)}

@@ -106,6 +106,26 @@ def _patch_step(mode, classes, plan: StripPlan, replace_with, mmu_ha, notes) -> 
     return {"count": count, "largest": {"ha": largest / 10_000, "pixels": 0}, "mmuHa": mmu_ha, "removedPatches": removed_patches, "removedArea": removed}
 
 
+#: Values that exports write where there is no data, without always declaring it; −3000 is MODIS's, in NDVI × 10,000.
+FILLS = (-9999.0, -99999.0, -32768.0, -32767.0, -3.4028234663852886e38)
+MODIS_FILL = -3000.0
+
+
+def index_storage(r: Raster) -> tuple[float, tuple[float, ...]]:
+    """How a single band holds its index: the factor to −1…1, and the undeclared fill values in it. An index kept as whole numbers
+    is × 10,000 (as MODIS NDVI products are); it needs negative numbers too, so unsigned reflectance is not taken for one."""
+    (v,) = r.overview([0])
+    v = v[np.isfinite(v)]
+    fills = tuple(f for f in FILLS if (v == np.float32(f)).any())
+    v = v[~np.isin(v, np.array(fills, np.float32))]
+    if r.meta.dtype in ("int16", "int32") and v.size:
+        modis = (MODIS_FILL,) if (v == MODIS_FILL).any() else ()
+        rest = v[v != MODIS_FILL]
+        if rest.size and 1000 < np.abs(rest).max() <= 10_000:
+            return 1e-4, fills + modis
+    return 1.0, fills
+
+
 class _Values:
     """Reads one per-pixel value (a band, or a spectral index) for any rows of a raster."""
 
@@ -113,7 +133,10 @@ class _Values:
         self.raster = raster
         if raster.meta.bands == 1:
             self.plan: IndexPlan | None = None
-            self.note = f"{raster.meta.filename}: single band read as {index.upper()}."
+            self.scale, self.fills = index_storage(raster)
+            self.note = f"{raster.meta.filename}: single band read as {index.upper()}" + (" × 10,000 and divided by 10,000." if self.scale != 1 else ".")
+            if self.fills:
+                self.note += f" It declares no no-data value for {', '.join(f'{f:g}' for f in self.fills)}, which was taken as no data."
         else:
             self.plan = plan_index(raster, index, bands)
             a, b = roles
@@ -122,7 +145,10 @@ class _Values:
 
     def rows(self, r0: int, r1: int) -> np.ndarray:
         if self.plan is None:
-            return self.raster.read_rows([0], r0, r1)[0]
+            (v,) = self.raster.read_rows([0], r0, r1)
+            if self.fills:
+                v[np.isin(v, np.array(self.fills, np.float32))] = np.nan
+            return v * np.float32(self.scale) if self.scale != 1 else v
         return self.plan.rows(self.raster, r0, r1)
 
 

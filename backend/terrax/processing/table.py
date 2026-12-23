@@ -6,13 +6,14 @@ import csv
 import io
 import math
 import re
+from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from itertools import pairwise
 from pathlib import Path
 from typing import Any, TypedDict
 
-from .dates import date_spacing, detect_day_month_order, parse_date_cell, time_of_day
+from .dates import TWO_DIGIT_YEAR, date_spacing, detect_day_month_order, digits_date, month_number, parse_date_cell, time_of_day
 from .metrics import detect_metric, is_known_metric, tokenize
 
 MAX_ROWS = 200_000
@@ -148,16 +149,171 @@ def _to_daily(rows: list[dict[str, Any]], times: list[date | None], clock: list[
     return out, [r[time_col] for r in out]
 
 
+def decode_text(src: bytes) -> str:
+    """Text from UTF-8, UTF-16 (Excel's "Unicode text") or, when it is neither, the Windows code page Excel saves plain CSV in."""
+    if src[:2] in (b"\xff\xfe", b"\xfe\xff"):
+        return src.decode("utf-16", errors="replace")
+    head = src[:2000]
+    if head.count(0) > len(head) // 4:  # every other byte of plain text in UTF-16 is zero
+        return src.decode("utf-16-le" if head[1::2].count(0) >= head[::2].count(0) else "utf-16-be", errors="replace")
+    try:
+        return src.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        return src.decode("cp1252", errors="replace")
+
+
+def excel_rows(path: Path) -> tuple[list[list[Any]], bool]:
+    """The first worksheet's rows, and whether the workbook has others."""
+    from openpyxl import load_workbook
+
+    wb = load_workbook(path, read_only=True, data_only=True)
+    try:
+        return [list(r) for r in wb.worksheets[0].iter_rows(values_only=True)], len(wb.worksheets) > 1
+    finally:
+        wb.close()
+
+
+def text_rows(path: Path, is_header: Callable[[list[str]], bool]) -> list[list[str]]:
+    """A table's rows as text, from a workbook or a delimited file. The delimiter is the one that splits the header row, the first
+    row `is_header` accepts, into the most columns."""
+    if path.suffix.lower() in (".xlsx", ".xlsm"):
+        plain = lambda v: "" if v is None else str(int(v)) if isinstance(v, float) and v.is_integer() else str(v)
+        return [[plain(v) for v in r] for r in excel_rows(path)[0]]
+    text = decode_text(path.read_bytes())
+    best: list[list[str]] = []
+    width = -1
+    for d in ",;\t|":
+        rows = list(csv.reader(io.StringIO(text), delimiter=d))
+        w = next((len(r) for r in rows if is_header(r)), 0)
+        if w > width:
+            best, width = rows, w
+    return best
+
+
+#: The header is looked for in this many rows: station details above it are a few lines.
+HEADER_SEARCH = 40
+
+
+def _value_like(v: Any) -> bool:
+    x = normalise_cell(v)
+    return isinstance(x, (float, date)) or (isinstance(x, str) and parse_date_cell(x) is not None)
+
+
+def _header_row(rows: list[list[Any]]) -> int:
+    """The index of the header in non-empty rows. It is the first one, unless that is a line about the station, as weather services
+    write above their tables: then a row of names further down heads a longer table, with a date or year column the first row lacks
+    or with more columns. A line of words inside a table must never cut off the rows above it."""
+    filled = lambda r: sum(not _empty(c) for c in r)
+    timed = lambda r: any(isinstance(c, str) and TIME_NAME.search(c) for c in r)
+    names = [i for i, r in enumerate(rows[:HEADER_SEARCH]) if filled(r) >= 2 and not any(_value_like(c) for c in r)]
+    names = [i for i in names if i + 1 < len(rows) and any(_value_like(c) for c in rows[i + 1])]
+    if not names:
+        return 0
+    ends = [*names[1:], len(rows)]
+    best = max(zip(names, ends, strict=True), key=lambda b: b[1] - b[0])[0]
+    if 0 in names:
+        return best if timed(rows[best]) and not timed(rows[0]) else 0
+    return best if timed(rows[best]) or filled(rows[0]) < filled(rows[best]) else 0
+
+
+_YEAR, _MONTH = {"year", "yr", "yyyy"}, {"month", "mon", "mo", "mm"}
+_DAY, _DOY = {"day", "dy", "dd"}, {"doy", "dayofyear"}
+
+
+def _wide_months(filename: str, about: str, headers: list[str], body: list[list[Any]], warnings: list[str]) -> tuple[list[str], list[list[Any]]] | None:
+    """A table with a row per year and a column per month as (date, value) rows, one value column per place; None for any other table."""
+    months = {m: i for i, h in enumerate(headers) if (m := month_number(h))}
+    year = next((i for i, h in enumerate(headers) if h.strip().lower() in _YEAR), None)
+    if len(months) != 12 or year is None:
+        return None
+    cell = lambda r, i: normalise_cell(r[i]) if i < len(r) else None
+    others = [i for i in range(len(headers)) if i != year and i not in months.values()]
+    place = next((i for i in others if any(isinstance(cell(r, i), str) for r in body) and not any(isinstance(cell(r, i), float) for r in body)), None)
+    source = next((s for s in (about, re.sub(r"\.[^.]+$", "", filename)) if is_known_metric(s)), None)
+    metric = {"precip": "Rainfall", "airTemp": "Temperature", "humidity": "Relative humidity", "solar": "Solar radiation", "et": "Evapotranspiration",
+              "soilMoisture": "Soil moisture", "lst": "LST", "ndvi": "NDVI", "evi": "EVI"}[detect_metric(source)] if source else "Monthly value"
+    if source:
+        warnings.append(f"The months' columns do not say what was measured; {metric.lower() if metric not in ('LST', 'NDVI', 'EVI') else metric} was taken from the "
+                        f"{'lines above the table' if source == about else 'file name'}.")
+    else:
+        warnings.append("The file does not say what the monthly values are, so no unit or class is given. Name the quantity in the file name, for example kohima_rainfall.csv.")
+    names: list[str] = []
+    values: dict[date, dict[str, Any]] = {}
+    out: list[tuple[date, str, Any]] = []
+    for r in body:
+        y = cell(r, year)
+        if not isinstance(y, float) or not y.is_integer() or not 1000 <= y <= 3000:
+            continue
+        name = metric if place is None else f"{metric} ({cell(r, place) or 'unnamed'})"
+        if name not in names:
+            names.append(name)
+        out += [(date(int(y), m, 1), name, cell(r, months[m])) for m in range(1, 13)]
+    if not out:
+        return None
+    repeated = len(out) - len({(d, n) for d, n, _ in out})
+    if repeated and place is None:
+        warnings.append(f"{repeated // 12} year{'' if repeated == 12 else 's'} appear more than once; only the first row of each was used. Split several stations into separate files.")
+    for d, n, v in out:
+        values.setdefault(d, {}).setdefault(n, v)
+    left = [headers[i] for i in others if i != place]
+    warnings.append("The table has a row per year and a column per month; it was turned into one series of months" + (f" per “{headers[place]}”" if place is not None else "")
+                    + (f". Left out: {', '.join(left)}." if left else "."))
+    return ["Date", *names], [[d, *(values[d].get(n) for n in names)] for d in sorted(values)]
+
+
+def _split_date(headers: list[str], rows: list[dict[str, Any]], warnings: list[str]) -> tuple[list[str], list[dict[str, Any]]]:
+    """Year and month (and day), or year and day of the year, in columns of their own become one Date column."""
+    find = lambda names: next((h for h in headers if h.strip().lower() in names), None)
+    y, m, d, doy = find(_YEAR), find(_MONTH), find(_DAY), find(_DOY)
+    if y is None or (m is None and doy is None):
+        return headers, rows
+    used = [y, m, *([d] if d else [])] if m else [y, doy]
+
+    def when(r: dict[str, Any]) -> date | None:
+        year = r[y]
+        if not isinstance(year, float) or not year.is_integer() or not 1000 <= year <= 3000:
+            return None
+        if m is None:
+            n = r[doy] if doy else None
+            t = date(int(year), 1, 1) + timedelta(days=int(n) - 1) if isinstance(n, float) and n.is_integer() and 1 <= n <= 366 else None
+            return t if t and t.year == year else None
+        month, day = month_number(r[m]), r[d] if d else 1.0
+        if month is None or not isinstance(day, float) or not day.is_integer():
+            return None
+        try:
+            return date(int(year), month, int(day))
+        except ValueError:
+            return None
+
+    times = [when(r) for r in rows]
+    if sum(t is not None for t in times) < 0.8 * len(rows):
+        return headers, rows
+    name = "Date" if "Date" not in headers else "Date (from columns)"
+    bad = sum(t is None for t in times)
+    warnings.append(f"The columns {', '.join(f'“{u}”' for u in used)} were read together as the date."
+                    + (f" {bad} row{'' if bad == 1 else 's'} without a valid date {'was' if bad == 1 else 'were'} left off the time axis." if bad else ""))
+    keep = [h for h in headers if h not in used]
+    return [name, *keep], [{name: t, **{h: r[h] for h in keep}} for t, r in zip(times, rows, strict=True)]
+
+
 def build_table(filename: str, fmt_name: str, size: int, matrix: list[list[Any]]) -> Table:
     warnings: list[str] = []
     rows_raw = [r for r in matrix if any(not _empty(c) for c in r)]
     if len(rows_raw) < 2:
         raise ValueError("The file needs a header row and at least one data row.")
-    headers = _unique_headers(list(rows_raw[0]))
-    body = rows_raw[1:]
+    top = _header_row(rows_raw)
+    about = " ".join(str(c) for r in rows_raw[:top] for c in r if not _empty(c))
+    if top:
+        warnings.append(f"{top} line{'' if top == 1 else 's'} above the column names {'was' if top == 1 else 'were'} skipped: {about[:120]}{'…' if len(about) > 120 else ''}")
+    width = max((i + 1 for r in rows_raw[top:] for i, c in enumerate(r) if not _empty(c)), default=0) if top else len(rows_raw[0])
+    headers = _unique_headers([*rows_raw[top], *[None] * width][:width])
+    body = rows_raw[top + 1 :]
+    if wide := _wide_months(filename, about, headers, body, warnings):
+        headers, body = wide
     if len(body) > MAX_ROWS:
         warnings.append(f"Only the first {MAX_ROWS:,} of {len(body):,} rows were loaded.")
         body = body[:MAX_ROWS]
+    raw_headers = headers
     rows = [{h: normalise_cell(r[i] if i < len(r) else None) for i, h in enumerate(headers)} for r in body]
     for h in headers:
         codes = [r[h] for r in rows if isinstance(r[h], float) and r[h] in NODATA_CODES]
@@ -168,6 +324,14 @@ def build_table(filename: str, fmt_name: str, size: int, matrix: list[list[Any]]
             shown = ", ".join(f"{c:g}" for c in sorted(set(codes)))
             warnings.append(f'{len(codes)} value{"" if len(codes) == 1 else "s"} of {shown} in "{h}" {"is" if len(codes) == 1 else "are"} a no-data code and {"was" if len(codes) == 1 else "were"} excluded.')
 
+    if not any(sum(isinstance(r[h], date) or (isinstance(r[h], str) and parse_date_cell(r[h]) is not None) for r in rows) >= 0.8 * len(rows) for h in headers):
+        headers, rows = _split_date(headers, rows, warnings)
+        for h in headers:  # 202401 or 20240115 in a column named as a date
+            found = [r[h] for r in rows if r[h] is not None]
+            if TIME_NAME.search(h) or re.search(r"yyyy", h, re.I):
+                if found and sum(digits_date(v) is not None for v in found) >= 0.8 * len(found):
+                    for r in rows:
+                        r[h] = digits_date(r[h]) or r[h]
     columns: list[Column] = []
     for name in headers:
         vals = [r[name] for r in rows if r[name] is not None]
@@ -196,8 +360,12 @@ def build_table(filename: str, fmt_name: str, size: int, matrix: list[list[Any]]
         raw = [r[time_col] for r in rows]
         order, ambiguous = detect_day_month_order(raw)
         times = [parse_date_cell(v, order, bool(year_col)) for v in raw]
-        col = headers.index(time_col)
-        clock = [time_of_day(r[col] if col < len(r) else None) for r in body]
+        at = raw_headers.index(time_col) if time_col in raw_headers else None
+        clock = [time_of_day(r[at] if at is not None and at < len(r) else None) for r in body]
+        short = sum(1 for v in raw if isinstance(v, str) and TWO_DIGIT_YEAR.match(v.strip()))
+        if short:
+            years = [t.year for t in times if t]
+            warnings.append(f'Dates in "{time_col}" have two-digit years; they were read as {min(years)} to {max(years)} (30–99 as 1930–1999, 00–29 as 2000–2029).')
         sub_daily = _sub_daily(times, clock)
         bad = sum(1 for t, v in zip(times, raw, strict=True) if t is None and v is not None)
         if bad:
@@ -252,16 +420,12 @@ def read_table(path: Path, filename: str | None = None) -> Table:
     size = path.stat().st_size
     ext = path.suffix.lower()
     if ext in (".xlsx", ".xlsm"):
-        from openpyxl import load_workbook
-
-        wb = load_workbook(path, read_only=True, data_only=True)
-        ws = wb.worksheets[0]
-        matrix = [list(r) for r in ws.iter_rows(values_only=True)]
-        t = build_table(filename, "XLSX", size, matrix)
-        if len(wb.worksheets) > 1:
+        sheet, more = excel_rows(path)
+        t = build_table(filename, "XLSX", size, sheet)
+        if more:
             t.warnings.append("Only the first worksheet was read.")
         return t
-    text = path.read_bytes().decode("utf-8-sig", errors="replace")
+    text = decode_text(path.read_bytes())
     delimiter = "\t" if ext == ".tsv" or (ext != ".csv" and text.count("\t") > text.count(",")) else None
     if delimiter is None:
         try:
@@ -272,7 +436,8 @@ def read_table(path: Path, filename: str | None = None) -> Table:
     if delimiter != ",":
         # Semicolon- or tab-separated exports from European locales write decimals with a comma (and may group thousands with dots).
         matrix = [[c.strip().replace(".", "").replace(",", ".") if DECIMAL_COMMA.match(c.strip()) else c for c in r] for r in matrix]
-    widths = [len(r) for r in matrix if r]
+    kept = [r for r in matrix if any(not _empty(c) for c in r)]
+    widths = [len(r) for r in kept[_header_row(kept) :]]
     t = build_table(filename, "TSV" if delimiter == "\t" else "CSV", size, matrix)
     if widths:
         bad = sum(1 for w in widths[1:] if w != widths[0])

@@ -93,9 +93,18 @@ MAX_HEIGHT = 120.0  # m; the tallest measured tree (a coast redwood) is about 11
 FEET_LIKELY_MEDIAN = 50.0  # m; a median tree height this large suggests heights in feet
 
 
-def parse_inventory(text: str, filename: str) -> dict:
-    rows = list(csv.reader(io.StringIO(text.lstrip("﻿"))))
-    hi = next((i for i, r in enumerate(rows) if any(re.match(r"^(dbh|gbh|girth|diameter|circumference|cbh)", c.strip(), re.I) for c in r)), -1)
+def is_inventory_header(row: list[str]) -> bool:
+    return any(re.match(r"^(dbh|gbh|girth|diameter|circumference|cbh)", c.strip(), re.I) for c in row)
+
+
+def _rows(table: str | list[list[str]]) -> list[list[str]]:
+    return list(csv.reader(io.StringIO(table.lstrip("\ufeff")))) if isinstance(table, str) else table
+
+
+def parse_inventory(table: str | list[list[str]], filename: str) -> dict:
+    """A tree inventory from CSV text, or from the rows `table.text_rows` read from any delimited file or workbook."""
+    rows = _rows(table)
+    hi = next((i for i, r in enumerate(rows) if is_inventory_header(r)), -1)
     if hi < 0:
         raise ValueError(f"{filename} has no DBH or girth (GBH) column. Add a column named DBH (cm) or GBH (cm).")
     header = [c.strip() for c in rows[hi]]
@@ -241,16 +250,25 @@ def _taxon(s: str) -> str:
     return re.sub(r"\s+", " ", s.strip().lower())
 
 
-def parse_density_table(text: str, filename: str) -> dict:
+def is_density_header(row: list[str]) -> bool:
+    header = [c.strip() for c in row]
+    return _find(header, SPECIES_NAMES) >= 0 and _find(header, DENSITY_NAMES) >= 0
+
+
+SPECIES_NAMES = ["Binomial", "Species", "ScientificName", "Taxon", "Name"]
+DENSITY_NAMES = ["Wood density", "WoodDensity", "WD", "WSG", "Density", "SpecificGravity"]
+
+
+def parse_density_table(table: str | list[list[str]], filename: str) -> dict:
     """A wood density table: one row per species (or per species and region, as in the Global Wood Density Database), with a
     species or binomial column and a density column in g/cm³. Repeated species are averaged; the genus mean is the mean of its
     species' means."""
-    rows = list(csv.reader(io.StringIO(text.lstrip("\ufeff"))))
+    rows = _rows(table)
     if not rows:
         raise ValueError(f"{filename} is empty.")
     header = [c.strip() for c in rows[0]]
-    si = _find(header, ["Binomial", "Species", "ScientificName", "Taxon", "Name"])
-    di = _find(header, ["Wood density", "WoodDensity", "WD", "WSG", "Density", "SpecificGravity"])
+    si = _find(header, SPECIES_NAMES)
+    di = _find(header, DENSITY_NAMES)
     if si < 0 or di < 0:
         raise ValueError(f"{filename} needs a species (or binomial) column and a wood density column (g/cm³).")
     sums: dict[str, list[float]] = {}
