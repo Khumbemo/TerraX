@@ -1,5 +1,5 @@
 import { MAPS, mapDef, MAP_GROUPS } from '@terrax/core/basemaps.ts';
-import { usePrefs } from '../lib/prefs';
+import { usePrefs } from '@terrax/ui/prefs.tsx';
 
 const GROUPS = MAP_GROUPS;
 

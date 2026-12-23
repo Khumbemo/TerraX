@@ -1,9 +1,9 @@
 import { Suspense, useEffect, useState, type FormEvent } from 'react';
-import { lazyRetry } from '../lib/chunks';
+import { lazyRetry } from '@terrax/ui/chunks.ts';
 import { apiUrl, request } from '@terrax/core/api.ts';
-import { useAccount, type AccountTab } from '../lib/account';
+import { useAccount, type AccountTab } from '@terrax/ui/account.tsx';
 import type { Project } from '../lib/project';
-import { useToast } from '../lib/toast';
+import { useToast } from '@terrax/ui/toast.tsx';
 
 const HistoryPanel = lazyRetry(() => import('./account/HistoryPanel'));
 const ProjectsPanel = lazyRetry(() => import('./account/ProjectsPanel'));

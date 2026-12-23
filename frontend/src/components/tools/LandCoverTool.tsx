@@ -3,14 +3,14 @@ import { runJob, type Download, type RasterMeta, type ResultImage, type StoredFi
 import { downloadText, safeFilename } from '@terrax/core/download.ts';
 import type { LatLngBounds } from '@terrax/core/geo.ts';
 import { fmt } from '@terrax/core/stats.ts';
-import { useToast } from '../../lib/toast';
-import { useJob } from '../../lib/useJob';
-import type { ToolOutput } from '../../lib/tools/registry';
+import { useToast } from '@terrax/ui/toast.tsx';
+import { useJob } from '@terrax/ui/useJob.ts';
+import type { ToolOutput } from '@terrax/core/output.ts';
 import { resultKey } from '../../lib/layers';
 import type { Boundary } from '@terrax/core/zonal.ts';
-import FileDrop from '../FileDrop';
-import JobStatus from '../JobStatus';
-import { ArtifactImage, Downloads, Notes, Stat, useUpload } from '../ToolKit';
+import FileDrop from '@terrax/ui/FileDrop.tsx';
+import JobStatus from '@terrax/ui/JobStatus.tsx';
+import { ArtifactImage, Downloads, Notes, Stat, useUpload } from '@terrax/ui/ToolKit.tsx';
 import MapValidation, { type AccuracyResult } from './MapValidation';
 
 interface Props {

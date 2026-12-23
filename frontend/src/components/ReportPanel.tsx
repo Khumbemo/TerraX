@@ -6,8 +6,9 @@ import type { AiMode } from '../lib/ai';
 import { interpret as aiInterpret } from '../lib/ai';
 import { downloadReportPdf, downloadText, safeFilename } from '@terrax/core/download.ts';
 import { collectFigures, type ReportFigure } from '../lib/figures';
-import { toolInfo, type ToolOutput } from '../lib/tools/registry';
-import { useToast } from '../lib/toast';
+import type { ToolOutput } from '@terrax/core/output.ts';
+import { toolInfo } from '@terrax/ui/registry.ts';
+import { useToast } from '@terrax/ui/toast.tsx';
 import type { ReportRecord } from '@terrax/core/types.ts';
 
 interface Props {

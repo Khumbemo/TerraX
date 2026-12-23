@@ -1,67 +1,45 @@
-import { Suspense, useEffect, useRef, useState } from 'react';
-import { lazyRetry } from '../../lib/chunks';
+import { Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
+import { lazyRetry } from '../chunks';
 import { apiUrl, runJob, type RasterMeta, type ResultImage, type StoredFile, type TableMeta } from '@terrax/core/api.ts';
 import type { LatLngBounds } from '@terrax/core/geo.ts';
-import { handOffToForest, pendingForest, type ForestMode, type ForestSlot } from '@terrax/core/forestHandoff.ts';
 import { formatBytes } from '@terrax/core/report.ts';
-import { useToast } from '../../lib/toast';
-import { useJob } from '../../lib/useJob';
-import type { ToolId, ToolOutput } from '../../lib/tools/registry';
+import { useToast } from '../toast';
+import { useJob } from '../useJob';
+import type { ToolId, ToolOutput } from '@terrax/core/output.ts';
 import type { BandMap, QaMaskRef, RasterMode } from '@terrax/core/types.ts';
 import type { Boundary } from '@terrax/core/zonal.ts';
-import type { MetricAnalysis } from '../CoreAnalysisDashboard';
+import type { MetricAnalysis } from './CoreAnalysisDashboard';
 import FileDrop from '../FileDrop';
 import JobStatus from '../JobStatus';
-import type { RasterDataset } from '../RasterPanel';
+import type { RasterDataset } from './RasterPanel';
 import { useUpload } from '../ToolKit';
 import type { Mission } from '../SentinelSearchPanel';
 
-const CoreAnalysisDashboard = lazyRetry(() => import('../CoreAnalysisDashboard'));
-const RasterPanel = lazyRetry(() => import('../RasterPanel'));
-const StackPanel = lazyRetry(() => import('../StackPanel'));
-const LiveDataPanel = lazyRetry(() => import('../LiveDataPanel'));
-const SentinelSearchPanel = lazyRetry(() => import('../SentinelSearchPanel'));
-const RawProductPanel = lazyRetry(() => import('../RawProductPanel'));
+const CoreAnalysisDashboard = lazyRetry(() => import('./CoreAnalysisDashboard'));
+const RasterPanel = lazyRetry(() => import('./RasterPanel'));
 
-interface Props {
-  variant: Extract<ToolId, 'weather' | 'satellite'>;
-  onOutput: (out: ToolOutput | null) => void;
-  boundary: Boundary | null;
-  target: { lat: number; lon: number; name: string };
-  /** Open the fetch/search panel at once (the place card sent a location). */
-  openFetch?: boolean;
-  /** Switch to another tool (Forest loss, after handing it an image). */
-  onOpenTool?: (id: ToolId) => void;
+/** Shows a stored file in the workspace; tools' own panels (searches, downloads) call these with what they fetched. */
+export interface Loaders {
+  table: (f: StoredFile, note: string) => Promise<void>;
+  liveRaster: (f: StoredFile<RasterMeta>, notes: string[], kind: 'scene' | 'composite', mission: Mission) => Promise<void>;
+  stacked: (f: StoredFile<RasterMeta>, notes: string[], bands: BandMap, qa: QaMaskRef | null) => Promise<void>;
 }
 
-const VARIANTS = {
-  weather: {
-    intro:
-      'Upload station or reanalysis time series (for example IMD, CHIRPS, ERA5, SMAP or MODIS exports) with a date column: rainfall, temperature, humidity, soil moisture, evapotranspiration or radiation. A climate GeoTIFF (one variable per band) also works.',
-    label: 'Climate time series or grid',
-    hint: 'CSV · TSV · XLSX · GeoTIFF',
-    accept: '.csv,.tsv,.txt,.xlsx,.tif,.tiff',
-    samples: [
-      { file: 'precipitation_data.csv', label: 'Rainfall' },
-      { file: 'monthly_climate_1990_2024_synthetic.csv', label: 'Monthly climate 1990–2024' },
-      { file: 'temp_humidity_data.csv', label: 'Temperature & humidity' },
-      { file: 'evapotranspiration_data.csv', label: 'Evapotranspiration' },
-      { file: 'solar_radiation_data.csv', label: 'Solar radiation' },
-      { file: 'lst_data.csv', label: 'Land surface temperature' },
-    ],
-  },
-  satellite: {
-    intro:
-      'Upload a multispectral GeoTIFF (Sentinel-2, Landsat, PlanetScope…) to view composites and compute spectral indices, or a vegetation-index time series (CSV/XLSX) for trend analysis.',
-    label: 'Satellite scene or index series',
-    hint: 'Multiband GeoTIFF · CSV · XLSX',
-    accept: '.tif,.tiff,.csv,.tsv,.txt,.xlsx',
-    samples: [
-      { file: 'satellite_4band_synthetic.tif', label: 'Synthetic 4-band scene' },
-      { file: 'ndvi_data.csv', label: 'NDVI / EVI series' },
-    ],
-  },
-};
+interface Props {
+  /** The tool's id, also the start of its element ids. */
+  tool: ToolId;
+  intro: string;
+  label: string;
+  hint: string;
+  accept: string;
+  samples: { file: string; label: string }[];
+  onOutput: (out: ToolOutput | null) => void;
+  boundary: Boundary | null;
+  /** Buttons for the open raster, beside its download. */
+  actions?: (file: StoredFile<RasterMeta>, live: Live | undefined, busy: boolean) => ReactNode;
+  /** The tool's own panels, below the result. */
+  panels?: (load: Loaders) => ReactNode;
+}
 
 interface TableJob {
   name: string;
@@ -80,7 +58,7 @@ interface RasterJob {
 }
 
 /** Where a fetched raster came from: a single scene or a cloud-free composite, and its band roles. */
-interface Live {
+export interface Live {
   kind: 'scene' | 'composite';
   mission: Mission;
   bands: BandMap;
@@ -90,21 +68,15 @@ type Loaded =
   | { kind: 'table'; file: StoredFile<TableMeta>; job: TableJob; note?: string }
   | { kind: 'raster'; file: StoredFile<RasterMeta>; job: RasterJob; notes?: string[]; live?: Live };
 
-const HANDOFF_LABEL: Record<ForestMode, Record<ForestSlot, string>> = {
-  ndvi: { a: 'earlier image', b: 'later image' },
-  burn: { a: 'pre-fire image', b: 'post-fire image' },
-};
-
 const MAX_MB = 500;
 
-export default function DataTool({ variant, onOutput, boundary, target, openFetch = false, onOpenTool }: Props) {
+/** Upload a table or a raster and look at it: statistics and charts, or bands, indices and pixels. */
+export default function DataWorkspace({ tool, intro, label, hint, accept, samples, onOutput, boundary, actions, panels }: Props) {
   const notify = useToast();
-  const v = VARIANTS[variant];
   const job = useJob();
   const files = useUpload(['table', 'raster'], 'a table (CSV, TSV, XLSX) or GeoTIFF');
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [metric, setMetric] = useState<string | null>(null);
-  const [handed, setHanded] = useState(() => pendingForest().length);
   const busy = Boolean(job.busy);
   const fail = (m: string) => notify(m, 'error');
 
@@ -155,12 +127,6 @@ export default function DataTool({ variant, onOutput, boundary, target, openFetc
     }
   };
 
-  const handOff = (file: StoredFile<RasterMeta>, live: Live, mode: ForestMode, slot: ForestSlot) => {
-    handOffToForest({ mode, slot, file, bands: live.bands });
-    setHanded(pendingForest().length);
-    notify(`${file.name} is the ${HANDOFF_LABEL[mode][slot]} for ${mode === 'burn' ? 'burn severity' : 'Forest loss'}.`, 'success');
-  };
-
   const loadStacked = async (f: StoredFile<RasterMeta>, notes: string[], bands: BandMap, qa: QaMaskRef | null) => {
     if (await openRaster(f, { mode: 'index', index: 'ndvi', bands, ...(qa ? { qa } : {}) }, notes)) notify(`Loaded ${f.name}.`, 'success');
   };
@@ -184,11 +150,11 @@ export default function DataTool({ variant, onOutput, boundary, target, openFetc
     if (loaded.kind === 'table') {
       const j = loaded.job;
       const note = loaded.note ? `## Source\n\n- ${loaded.note}\n\n` : '';
-      onOutput({ tool: variant, name: j.name, markdown: note + j.markdown, extraContext: note + j.extraContext, fileId: loaded.file.id, focus: metric, summary: { dataset: j.dataset, analyses: Object.fromEntries(Object.entries(j.analyses).map(([k, a]) => [k, { summary: a.summary, trend: a.trend, headline: a.headline, start: a.start, end: a.end, classes: a.classification.basis }])) }, map: { bounds: null } });
+      onOutput({ tool, name: j.name, markdown: note + j.markdown, extraContext: note + j.extraContext, fileId: loaded.file.id, focus: metric, summary: { dataset: j.dataset, analyses: Object.fromEntries(Object.entries(j.analyses).map(([k, a]) => [k, { summary: a.summary, trend: a.trend, headline: a.headline, start: a.start, end: a.end, classes: a.classification.basis }])) }, map: { bounds: null } });
     } else {
       const j = loaded.job;
       const { preview: _p, ...summary } = j.dataset;
-      onOutput({ tool: variant, name: j.name, markdown: j.markdown, summary, map: j.map, figures: j.map.image ? [{ title: j.map.image.label, url: j.map.image.url }] : [] });
+      onOutput({ tool, name: j.name, markdown: j.markdown, summary, map: j.map, figures: j.map.image ? [{ title: j.map.image.label, url: j.map.image.url }] : [] });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loaded]);
@@ -212,12 +178,12 @@ export default function DataTool({ variant, onOutput, boundary, target, openFetc
 
   return (
     <div className="tool-body">
-      <p className="tool-intro">{v.intro}</p>
-      <FileDrop id={`${variant}-file`} label={v.label} accept={v.accept} hint={v.hint} busy={job.busy === 'upload'} loaded={loaded?.file.name} onFile={f => load(f)} />
+      <p className="tool-intro">{intro}</p>
+      <FileDrop id={`${tool}-file`} label={label} accept={accept} hint={hint} busy={job.busy === 'upload'} loaded={loaded?.file.name} onFile={f => load(f)} />
       <div className="sample-row">
         <div className="eyebrow">Sample data</div>
         <div className="chip-row">
-          {v.samples.map(s => (
+          {samples.map(s => (
             <button key={s.file} type="button" className="chip" disabled={busy} onClick={() => load(s.file)}>
               {s.label}
             </button>
@@ -243,33 +209,7 @@ export default function DataTool({ variant, onOutput, boundary, target, openFetc
               <a className="btn btn-small" id="satellite-download" style={{ textDecoration: 'none' }} href={apiUrl(`/api/files/${loaded.file.id}/content`)} download={loaded.file.name}>
                 Download GeoTIFF
               </a>
-              {loaded.live?.kind === 'composite' &&
-                (loaded.live.mission === 'landsat' ? (['ndvi', 'burn'] as const) : (['ndvi'] as const)).flatMap(mode =>
-                  (['a', 'b'] as const).map(slot => (
-                    <button
-                      key={mode + slot}
-                      type="button"
-                      className="btn btn-small"
-                      id={`handoff-${mode}-${slot}`}
-                      disabled={busy}
-                      onClick={() => handOff(loaded.file, loaded.live!, mode, slot)}
-                    >
-                      Use as {mode === 'burn' ? 'burn ' : 'Forest loss '}
-                      {HANDOFF_LABEL[mode][slot]}
-                    </button>
-                  )),
-                )}
-              {handed > 0 && onOpenTool && (
-                <button type="button" className="btn btn-small btn-primary" id="handoff-open" onClick={() => onOpenTool('forest')}>
-                  Open Forest loss ({handed} image{handed === 1 ? '' : 's'} ready)
-                </button>
-              )}
-              {loaded.live?.kind === 'scene' && (
-                <p className="field-hint">
-                  For Forest loss, tick several scenes and make a cloud-free composite: Forest loss does not apply a single scene’s cloud mask, so clouds would count as
-                  loss.
-                </p>
-              )}
+              {actions?.(loaded.file, loaded.live, busy)}
             </div>
           )}
           {warnings.length > 0 && (
@@ -292,18 +232,7 @@ export default function DataTool({ variant, onOutput, boundary, target, openFetc
           </Suspense>
         </>
       )}
-      {variant === 'satellite' && (
-        <Suspense fallback={<div className="loading-block">Loading…</div>}>
-          <SentinelSearchPanel target={target} boundary={boundary} onRaster={loadLiveRaster} defaultOpen={openFetch} />
-          <RawProductPanel onRaster={loadStacked} />
-          <StackPanel onOutput={onOutput} boundary={boundary} />
-        </Suspense>
-      )}
-      {variant === 'weather' && (
-        <Suspense fallback={<div className="loading-block">Loading…</div>}>
-          <LiveDataPanel target={target} onTable={loadTable} defaultOpen={openFetch} />
-        </Suspense>
-      )}
+      {panels && <Suspense fallback={<div className="loading-block">Loading…</div>}>{panels({ table: loadTable, liveRaster: loadLiveRaster, stacked: loadStacked })}</Suspense>}
     </div>
   );
 }

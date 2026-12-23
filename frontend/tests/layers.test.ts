@@ -14,7 +14,8 @@ import {
   zoomToLayer,
   type LayerState,
 } from "../src/lib/layers";
-import type { ToolOutput } from "../src/lib/tools/registry";
+import "../src/tools";
+import type { ToolOutput } from "@terrax/core/output.ts";
 
 const at: LatLngBounds = [
   [25, 94],

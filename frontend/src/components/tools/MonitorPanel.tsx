@@ -2,9 +2,9 @@
 // Sentinel-2 scenes, with e-mailed alerts. Needs an account, since alerts go to its address.
 import { useCallback, useEffect, useState } from 'react';
 import { apiUrl, request } from '@terrax/core/api.ts';
-import { useAccount } from '../../lib/account';
+import { useAccount } from '@terrax/ui/account.tsx';
 import { fmt } from '@terrax/core/stats.ts';
-import { useToast } from '../../lib/toast';
+import { useToast } from '@terrax/ui/toast.tsx';
 import type { Boundary } from '@terrax/core/zonal.ts';
 
 interface Alert {

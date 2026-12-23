@@ -5,7 +5,7 @@ import { mapDef, resolveBase, withResultBase } from '@terrax/core/basemaps.ts';
 import { request } from '@terrax/core/api.ts';
 import type { LayerState } from '../lib/layers';
 import { onLocalPmtilesChange } from '../lib/pmtiles-store';
-import { usePrefs } from '../lib/prefs';
+import { usePrefs } from '@terrax/ui/prefs.tsx';
 import { cellSize } from '@terrax/core/units.ts';
 import type { Boundary } from '@terrax/core/zonal.ts';
 import { DEFAULT_LIVE, DEPTH_CLASSES, FRP_CLASSES, QUAKE_LEVEL_LABELS, QUAKE_WINDOW_LABELS, fireCollection, viewKey, type EarthStatus, type FireView, type LiveLayers, type QuakeFeed, type WeatherGrid } from '../lib/earth';

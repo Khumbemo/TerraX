@@ -2,8 +2,8 @@
 // result, from the mapped loss area or, after validation, from the sample's estimated area.
 import { type RasterMeta, type StoredFile } from '@terrax/core/api.ts';
 import { fmt } from '@terrax/core/stats.ts';
-import FileDrop from '../FileDrop';
-import { Notes, Stat } from '../ToolKit';
+import FileDrop from '@terrax/ui/FileDrop.tsx';
+import { Notes, Stat } from '@terrax/ui/ToolKit.tsx';
 
 /** IPCC 2006 Vol. 4 Table 4.4 zones (root-to-shoot ratios); the rules themselves are in processing/carbon.py. */
 const ZONES = [

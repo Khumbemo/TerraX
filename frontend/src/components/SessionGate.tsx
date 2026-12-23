@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
-import { useAccount } from '../lib/account';
-import { usePrefs } from '../lib/prefs';
-import { LANGUAGES, type Lang } from '../lib/i18n';
+import { useAccount } from '@terrax/ui/account.tsx';
+import { usePrefs } from '@terrax/ui/prefs.tsx';
+import { LANGUAGES, type Lang } from '@terrax/ui/i18n.ts';
 
 interface Props {
   onStart: (operator: string) => void;

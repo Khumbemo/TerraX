@@ -16,9 +16,9 @@ import {
   type LayerState,
   type ResultLayer,
 } from "../lib/layers";
-import { usePrefs } from "../lib/prefs";
+import { usePrefs } from "@terrax/ui/prefs.tsx";
 import { fmt } from "@terrax/core/stats.ts";
-import { toolInfo } from "../lib/tools/registry";
+import { toolInfo } from "@terrax/ui/registry.ts";
 
 type Change = (change: (s: LayerState) => LayerState) => void;
 

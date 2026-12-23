@@ -3,12 +3,12 @@ import type { FeatureCollection } from 'geojson';
 import { runJob, type Download, type RasterMeta, type ResultImage, type StoredFile } from '@terrax/core/api.ts';
 import type { LatLngBounds } from '@terrax/core/geo.ts';
 import { fmt } from '@terrax/core/stats.ts';
-import { useToast } from '../../lib/toast';
-import { useJob } from '../../lib/useJob';
-import type { ToolOutput } from '../../lib/tools/registry';
-import FileDrop from '../FileDrop';
-import JobStatus from '../JobStatus';
-import { ArtifactImage, Downloads, Notes, Stat, useUpload } from '../ToolKit';
+import { useToast } from '@terrax/ui/toast.tsx';
+import { useJob } from '@terrax/ui/useJob.ts';
+import type { ToolOutput } from '@terrax/core/output.ts';
+import FileDrop from '@terrax/ui/FileDrop.tsx';
+import JobStatus from '@terrax/ui/JobStatus.tsx';
+import { ArtifactImage, Downloads, Notes, Stat, useUpload } from '@terrax/ui/ToolKit.tsx';
 
 interface Props {
   onOutput: (out: ToolOutput | null) => void;

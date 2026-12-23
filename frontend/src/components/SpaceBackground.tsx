@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { idbGet } from '@terrax/core/idb.ts';
 import { MAP_READY } from '../lib/mapReady';
-import { usePrefs } from '../lib/prefs';
+import { usePrefs } from '@terrax/ui/prefs.tsx';
 import { request } from '@terrax/core/api.ts';
-import { isSpaceImage, spaceImageUrl } from '../lib/backgrounds';
+import { isSpaceImage, spaceImageUrl } from '@terrax/ui/backgrounds.ts';
 import { decodeCities, landMask, renderEarth, renderGalaxy, type Cities, type LandShapes } from '../lib/space-render';
 
 interface Props {

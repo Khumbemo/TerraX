@@ -1,14 +1,14 @@
 // Accuracy and area of a classified map from a stratified random sample (Olofsson et al. 2014): draw the sample,
 // label it in the field or from finer imagery, upload it. Used by land cover and forest change.
 import { Suspense, useState } from 'react';
-import { lazyRetry } from '../../lib/chunks';
+import { lazyRetry } from '@terrax/ui/chunks.ts';
 import { request, type Download } from '@terrax/core/api.ts';
 import { getItem, removeItem, setItem } from '@terrax/core/storage.ts';
 import { fmt } from '@terrax/core/stats.ts';
-import { useToast } from '../../lib/toast';
-import { useJob } from '../../lib/useJob';
-import FileDrop from '../FileDrop';
-import { Downloads, Notes, Stat, useUpload } from '../ToolKit';
+import { useToast } from '@terrax/ui/toast.tsx';
+import { useJob } from '@terrax/ui/useJob.ts';
+import FileDrop from '@terrax/ui/FileDrop.tsx';
+import { Downloads, Notes, Stat, useUpload } from '@terrax/ui/ToolKit.tsx';
 import type { SampleLocation } from './ReferenceLabeller';
 
 const ReferenceLabeller = lazyRetry(() => import('./ReferenceLabeller'));

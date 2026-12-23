@@ -3,43 +3,33 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { lazyRetry } from './lib/chunks';
+import { lazyRetry } from '@terrax/ui/chunks.ts';
 import ChatPanel, { type ChatReply } from './components/ChatPanel';
-import ErrorBoundary from './components/ErrorBoundary';
+import ErrorBoundary from '@terrax/ui/ErrorBoundary.tsx';
 import LiveTelemetryDock from './components/LiveTelemetryDock';
 import type { DrawState } from './components/map/MapController';
 import PlanetaryTelemetry from './components/PlanetaryTelemetry';
 import ReportPanel from './components/ReportPanel';
 import SessionGate from './components/SessionGate';
-import { useAccount } from './lib/account';
+import { useAccount } from '@terrax/ui/account.tsx';
 import type { Target } from './components/SettingsModal';
 import ToolHub from './components/ToolHub';
 import { chat, getAiMode, type AiMode, type ChatTurn } from './lib/ai';
 import { downloadText, safeFilename } from '@terrax/core/download.ts';
 import { NO_LAYERS, addResult, keepsLayers, type LayerState } from './lib/layers';
-import { usePrefs } from './lib/prefs';
+import { usePrefs } from '@terrax/ui/prefs.tsx';
 import { buildProject, mergeReports, parseProject, type Project } from './lib/project';
 import { loadReports, saveReports } from './lib/reports';
 import { getJSON, removeItem, setJSON } from '@terrax/core/storage.ts';
-import { useToast } from './lib/toast';
+import { useToast } from '@terrax/ui/toast.tsx';
 import { useSite } from './lib/site';
-import { TOOLS, toolInfo, type ToolId, type ToolOutput } from './lib/tools/registry';
+import type { ToolId, ToolOutput } from '@terrax/core/output.ts';
+import { toolInfo, tools } from '@terrax/ui/registry.ts';
 import type { ReportRecord } from '@terrax/core/types.ts';
 import type { Boundary } from '@terrax/core/zonal.ts';
 
 // Tools and rarely needed views load on demand to keep the first load small.
 const MapPanel = lazyRetry(() => import('./components/MapPanel'));
-const ForestLossTool = lazyRetry(() => import('./components/tools/ForestLossTool'));
-const ResidentialPlotTool = lazyRetry(() => import('./components/tools/ResidentialPlotTool'));
-const CarbonTool = lazyRetry(() => import('./components/tools/CarbonTool'));
-const SurveyTool = lazyRetry(() => import('./components/tools/SurveyTool'));
-const DataTool = lazyRetry(() => import('./components/tools/DataTool'));
-const LandCoverTool = lazyRetry(() => import('./components/tools/LandCoverTool'));
-const TerrainTool = lazyRetry(() => import('./components/tools/TerrainTool'));
-const PhotoTool = lazyRetry(() => import('./components/tools/PhotoTool'));
-const RadarTool = lazyRetry(() => import('./components/tools/RadarTool'));
-const WaterTool = lazyRetry(() => import('./components/tools/WaterTool'));
-const CanopyTool = lazyRetry(() => import('./components/tools/CanopyTool'));
 const ReportsView = lazyRetry(() => import('./components/ReportsView'));
 const SettingsModal = lazyRetry(() => import('./components/SettingsModal'));
 const Tour = lazyRetry(() => import('./components/Tour'));
@@ -77,7 +67,7 @@ export default function App() {
   const [tool, setToolState] = useState<ToolId | null>(() => {
     try {
       const t = sessionStorage.getItem('terrax_tool');
-      return t && TOOLS.some(x => x.id === t) ? (t as ToolId) : null;
+      return t && tools().some(x => x.id === t) ? t : null;
     } catch {
       return null;
     }
@@ -115,8 +105,6 @@ export default function App() {
   const [toolPlace, setToolPlace] = useState<Target | null>(null);
   // The map view: the front-page map over the whole workspace with only its own features (search, layers, place card).
   const [mapView, setMapView] = useState(false);
-  // Tools that work on tables, not places: no map, the tool takes the full width.
-  const noMap = tool === 'carbon' || tool === 'weather';
   const [mapFull, setMapFull] = useState(false);
   const mapStage = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -332,7 +320,10 @@ export default function App() {
       </>
     );
 
-  const info = tool ? toolInfo(tool) : null;
+  const info = tools().find(t => t.id === tool) ?? null;
+  // Tools that work on tables, not places: no map, the tool takes the full width.
+  const noMap = info?.map === false;
+  const place = info?.takesPlace ? toolPlace : null;
 
   return (
     <div className="terrax-app">
@@ -559,11 +550,11 @@ export default function App() {
                         </button>
                       )}
                     </div>
-                    {boundary && tool !== 'photo' && tool !== 'carbon' && tool !== 'canopy' && (
+                    {boundary && info.boundaryNote && (
                       <div className="boundary-banner" role="status">
                         <span>
                           Analysis boundary: <strong>{boundary.name}</strong> ({(boundary.areaM2 / 10_000).toFixed(2)} ha).{' '}
-                          {tool === 'survey' ? 'Raster tools count only the pixels inside it.' : tool === 'weather' ? 'Applies to GeoTIFF grids, not to tables.' : 'Only pixels inside it are analysed.'}
+                          {info.boundaryNote}
                         </span>
                         <button type="button" id="boundary-clear" className="btn btn-small push-right" onClick={() => setBoundary(null)}>
                           Clear boundary
@@ -571,17 +562,17 @@ export default function App() {
                       </div>
                     )}
                     <Suspense fallback={<Loading />}>
-                      {tool === 'forest' && <ForestLossTool onOutput={showResult} boundary={boundary} />}
-                      {tool === 'carbon' && <CarbonTool onOutput={showResult} />}
-                      {tool === 'residential' && <ResidentialPlotTool onOutput={showResult} boundary={boundary} onBoundary={setBoundary} />}
-                      {tool === 'survey' && <SurveyTool onOutput={showResult} boundary={boundary} onBoundary={setBoundary} drawPoints={drawPts} onDraw={setDrawPts} />}
-                      {(tool === 'weather' || tool === 'satellite') && <DataTool key={`${tool}:${toolPlace?.lat ?? ''},${toolPlace?.lon ?? ''}`} variant={tool} onOutput={showResult} boundary={boundary} target={toolPlace ?? target} openFetch={toolPlace != null} onOpenTool={openTool} />}
-                      {tool === 'landcover' && <LandCoverTool onOutput={showResult} boundary={boundary} />}
-                      {tool === 'terrain' && <TerrainTool onOutput={showResult} boundary={boundary} onBoundary={setBoundary} />}
-                      {tool === 'photo' && <PhotoTool onOutput={showResult} />}
-                      {tool === 'radar' && <RadarTool onOutput={showResult} boundary={boundary} target={target} />}
-                      {tool === 'water' && <WaterTool onOutput={showResult} boundary={boundary} />}
-                      {tool === 'canopy' && <CanopyTool onOutput={showResult} />}
+                      <info.component
+                        key={`${info.id}:${place?.lat ?? ''},${place?.lon ?? ''}`}
+                        onOutput={showResult}
+                        boundary={boundary}
+                        onBoundary={setBoundary}
+                        drawPoints={drawPts}
+                        onDraw={setDrawPts}
+                        target={place ?? target}
+                        openFetch={place != null}
+                        onOpenTool={openTool}
+                      />
                     </Suspense>
                   </section>
 

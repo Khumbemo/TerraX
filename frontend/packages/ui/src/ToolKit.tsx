@@ -1,7 +1,7 @@
 // Small pieces shared by the tool panels: server pictures, downloads, upload slots.
 import { useCallback, useState } from 'react';
 import { apiUrl, checkFile, copySample, downloadArtifact, uploadFile, type Download, type FileKind, type StoredFile } from '@terrax/core/api.ts';
-import { useToast } from '../lib/toast';
+import { useToast } from './toast';
 
 /** A picture produced by the server (artifact URL), optionally clickable at pixel level. */
 export function ArtifactImage({ url, width, height, label, pixelated = true, onPick }: { url: string; width: number; height: number; label: string; pixelated?: boolean; onPick?: (col: number, row: number) => void }) {

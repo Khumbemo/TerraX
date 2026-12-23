@@ -1,15 +1,15 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { useToast } from '../lib/toast';
+import { useToast } from '@terrax/ui/toast.tsx';
 import { idbSet } from '@terrax/core/idb.ts';
-import { usePrefs, type Background, type PanelStyle, type TelemetryView, type Theme } from '../lib/prefs';
+import { usePrefs, type Background, type PanelStyle, type TelemetryView, type Theme } from '@terrax/ui/prefs.tsx';
 import type { Units } from '@terrax/core/units.ts';
-import { LANGUAGES, type Lang } from '../lib/i18n';
+import { LANGUAGES, type Lang } from '@terrax/ui/i18n.ts';
 import AiKeysSection from './AiKeysSection';
 import GEEGuidance from './GEEGuidance';
 import AboutTab from './AboutTab';
 import MapSettingsTab from './MapSettingsTab';
 import { TELEMETRY_VIEWS } from './SkyTelemetry';
-import { SPACE_IMAGES, spaceImageUrl } from '../lib/backgrounds';
+import { SPACE_IMAGES, spaceImageUrl } from '@terrax/ui/backgrounds.ts';
 
 export interface Target {
   lat: number;

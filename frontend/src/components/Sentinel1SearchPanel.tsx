@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import { request, runJob, type RasterMeta, type StoredFile } from '@terrax/core/api.ts';
-import { useToast } from '../lib/toast';
-import { useJob } from '../lib/useJob';
+import { useToast } from '@terrax/ui/toast.tsx';
+import { useJob } from '@terrax/ui/useJob.ts';
 import type { Boundary } from '@terrax/core/zonal.ts';
-import JobStatus from './JobStatus';
-import { boundaryBbox } from './SentinelSearchPanel';
+import JobStatus from '@terrax/ui/JobStatus.tsx';
+import { boundaryBbox } from '@terrax/ui/SentinelSearchPanel.tsx';
 
 interface S1Item {
   id: string;

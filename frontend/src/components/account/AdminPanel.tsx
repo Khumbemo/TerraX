@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { request } from '@terrax/core/api.ts';
-import type { AccountUser } from '../../lib/account';
-import { useToast } from '../../lib/toast';
+import type { AccountUser } from '@terrax/ui/account.tsx';
+import { useToast } from '@terrax/ui/toast.tsx';
 
 type AdminUser = AccountUser & { usedBytes: number; jobs: number };
 

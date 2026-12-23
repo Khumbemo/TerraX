@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import { useToast } from '../lib/toast';
+import { useToast } from '@terrax/ui/toast.tsx';
 import type { ReportRecord } from '@terrax/core/types.ts';
 import { exportReport } from './ReportPanel';
 

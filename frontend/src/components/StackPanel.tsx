@@ -2,16 +2,16 @@ import { useState } from 'react';
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { runJob, type Download, type RasterMeta, type ResultImage, type StoredFile, type Trend } from '@terrax/core/api.ts';
 import type { LatLngBounds } from '@terrax/core/geo.ts';
-import { INDICES } from '../lib/indices';
+import { INDICES } from '@terrax/ui/data/indices.ts';
 import { fmt, fmtP } from '@terrax/core/stats.ts';
-import { useToast } from '../lib/toast';
-import { useJob } from '../lib/useJob';
-import type { ToolOutput } from '../lib/tools/registry';
+import { useToast } from '@terrax/ui/toast.tsx';
+import { useJob } from '@terrax/ui/useJob.ts';
+import type { ToolOutput } from '@terrax/core/output.ts';
 import type { SpectralIndex } from '@terrax/core/types.ts';
 import type { Boundary } from '@terrax/core/zonal.ts';
-import FileDrop from './FileDrop';
-import JobStatus from './JobStatus';
-import { Downloads, Notes, useUpload } from './ToolKit';
+import FileDrop from '@terrax/ui/FileDrop.tsx';
+import JobStatus from '@terrax/ui/JobStatus.tsx';
+import { Downloads, Notes, useUpload } from '@terrax/ui/ToolKit.tsx';
 
 interface StackResult {
   label: string;

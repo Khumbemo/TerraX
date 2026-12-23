@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { request, type StoredFile } from '@terrax/core/api.ts';
-import { useToast } from '../lib/toast';
+import { useToast } from '@terrax/ui/toast.tsx';
 
 interface Props {
   target: { lat: number; lon: number; name: string };

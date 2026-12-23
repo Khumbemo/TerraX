@@ -1,13 +1,14 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+import './tools';
 import App from './App';
-import ErrorBoundary from './components/ErrorBoundary';
+import ErrorBoundary from '@terrax/ui/ErrorBoundary.tsx';
 import IntroGate from './components/IntroGate';
-import { AccountProvider } from './lib/account';
+import { AccountProvider } from '@terrax/ui/account.tsx';
 import { installErrorReporting } from '@terrax/core/errorReport.ts';
-import { installChunkRecovery } from './lib/chunks';
-import { PrefsProvider } from './lib/prefs';
-import { ToastProvider } from './lib/toast';
+import { installChunkRecovery } from '@terrax/ui/chunks.ts';
+import { PrefsProvider } from '@terrax/ui/prefs.tsx';
+import { ToastProvider } from '@terrax/ui/toast.tsx';
 // The fonts are served with the app rather than from Google Fonts: a stylesheet imported from another site holds back
 // the whole page until it arrives, so a slow connection to it left TerraX blank.
 import '@fontsource/inter/400.css';

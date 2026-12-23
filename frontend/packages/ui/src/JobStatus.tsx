@@ -1,4 +1,4 @@
-import type { JobState } from '../lib/useJob';
+import type { JobState } from './useJob';
 
 /** Progress of the current server job, with a cancel button. */
 export default function JobStatus({ job, onCancel }: { job: JobState; onCancel?: () => void }) {

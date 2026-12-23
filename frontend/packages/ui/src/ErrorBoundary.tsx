@@ -1,6 +1,6 @@
 import React from 'react';
 import { reportError } from '@terrax/core/errorReport.ts';
-import { isChunkError } from '../lib/chunks';
+import { isChunkError } from './chunks';
 
 interface Props {
   children: React.ReactNode;

@@ -1,5 +1,6 @@
-import { usePrefs } from '../lib/prefs';
-import { TOOLS, type ToolId } from '../lib/tools/registry';
+import { usePrefs } from '@terrax/ui/prefs.tsx';
+import type { ToolId } from '@terrax/core/output.ts';
+import { tools } from '@terrax/ui/registry.ts';
 
 interface Props {
   onOpen: (id: ToolId) => void;
@@ -16,7 +17,7 @@ export default function ToolHub({ onOpen }: Props) {
         </p>
       )}
       <div className="tool-grid">
-        {TOOLS.map(tool => (
+        {tools().map(tool => (
           <button key={tool.id} type="button" className={`tool-card tool-${tool.id}`} data-name={tool.name} onClick={() => onOpen(tool.id)}>
             <span className="tool-mark" aria-hidden="true">
               {tool.mark}
