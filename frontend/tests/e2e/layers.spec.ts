@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import {
   backToTools,
   mapState,
+  openLayers,
   openTool,
   resultFeatureCount,
   resultLayerIds,
@@ -32,7 +33,7 @@ async function both(page: Page) {
   await terrain(page);
   await backToTools(page);
   await water(page);
-  await page.click(".map-layers-toggle");
+  await openLayers(page);
   await expect(rows(page)).toHaveCount(2);
 }
 /** Both drawn: the ids bottom to top (Terrain, Water). */
@@ -120,7 +121,7 @@ test("contours join the result’s own layer and can be hidden alone", async ({
   await terrain(page);
   await page.check("#terrain-contours");
   await expect.poll(() => resultFeatureCount(page)).toBeGreaterThan(1);
-  await page.click(".map-layers-toggle");
+  await openLayers(page);
   await expect(rows(page)).toHaveCount(1);
   await rows(page).getByRole("checkbox", { name: "Shapes" }).uncheck();
   await expect
@@ -167,7 +168,7 @@ test("layers, order and opacity survive the Reports view and a new base map", as
   ).toBe(0.4);
 
   // A vector base map replaces the whole style, so every layer is added again.
-  await page.click(".map-layers-toggle");
+  await openLayers(page);
   await page.selectOption("#layers-map-base", "ofm-liberty");
   await expect
     .poll(() => mapState<boolean>(page, `m => !!m.getLayer('plain')`))
@@ -179,7 +180,7 @@ test("layers, order and opacity survive the Reports view and a new base map", as
 test("zoom to brings the layer back into view", async ({ page }) => {
   const errors = await start(page);
   await terrain(page);
-  await page.click(".map-layers-toggle");
+  await openLayers(page);
   await expect.poll(async () => (await images(page)).length).toBe(1);
   await mapState(page, `m => { m.jumpTo({ center: [0, 0], zoom: 3 }); }`);
   await open(page, "Terrain");
@@ -202,7 +203,7 @@ test("zoom to brings the layer back into view", async ({ page }) => {
 test("ending the session empties the list", async ({ page }) => {
   const errors = await start(page);
   await terrain(page);
-  await page.click(".map-layers-toggle");
+  await openLayers(page);
   await expect(rows(page)).toHaveCount(1);
   await page.click('button:has-text("End session")');
   await page.fill("#operator-name", "Someone Else");
@@ -222,7 +223,7 @@ test("renaming a land-cover class keeps one layer; classifying again adds one", 
   await openTool(page, "Land cover");
   await page.click('button:has-text("Try synthetic scene")');
   await expect(page.locator(".tabular-view tbody tr")).toHaveCount(5);
-  await page.click(".map-layers-toggle");
+  await openLayers(page);
   await expect(rows(page)).toHaveCount(1);
   const before = await rows(page).getAttribute("data-key");
   await page.fill("#landcover-label-1", "River");
@@ -249,7 +250,7 @@ test("a result deleted from the server says so, and can be removed", async ({
 }) => {
   const errors = await start(page);
   await terrain(page);
-  await page.click(".map-layers-toggle");
+  await openLayers(page);
   await expect(rows(page)).toHaveCount(1);
   await expect(rows(page).getByRole("status")).toHaveCount(0);
   const key = (await rows(page).getAttribute("data-key"))!;

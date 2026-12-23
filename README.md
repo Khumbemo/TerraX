@@ -119,6 +119,15 @@ The place card also shows the **elevation** of the clicked point. It comes from 
 - **The depth and FRP colour bins** are only for reading the map.
 - **Weather values** are model estimates for a grid cell, not station observations.
 
+### The map with a tool open
+
+The map fills the window, and new results are framed in the part that no panel covers. Carbon & biomass and Weather & climate have no map and use the full width.
+
+- **On a computer** the tool lies on the left and **Layers** on the right. **«** hides the tool and **Show tool** brings it back; the **Layers** button opens and closes the other panel, and the browser remembers it.
+- **On a phone or in a window up to 900 px wide** the tool is a sheet over the map. Drag its handle, press it, or use the arrow keys on it for low, half or full height. **Layers** opens in its place; press it again or Escape to go back.
+
+Hiding a panel, moving the sheet or turning a tablet keeps the open form and any running analysis.
+
 ### Results as layers
 
 Results with a place on the map stay there when you open another tool or run one again. **Layers** on the map lists them, the top one first. Each can be shown or hidden, faded, moved up or down, renamed, zoomed to and removed, and shows its own legend.

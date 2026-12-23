@@ -17,6 +17,28 @@ export async function openTool(page: Page, name: string) {
   await expect(page.locator('.tool-workspace h2', { hasText: name })).toBeVisible();
 }
 
+/** Opens the Layers panel, or leaves it open: beside a tool on a wide screen it is open from the start. */
+export async function openLayers(page: Page) {
+  const button = page.locator('.map-layers-toggle');
+  await expect(button).toBeVisible();
+  if ((await button.getAttribute('aria-expanded')) !== 'true') await button.click();
+  await expect(page.locator('#map-layers-panel')).toBeVisible();
+}
+
+export async function closeLayers(page: Page) {
+  const button = page.locator('.map-layers-toggle');
+  await expect(button).toBeVisible();
+  if ((await button.getAttribute('aria-expanded')) === 'true') await button.click();
+  await expect(page.locator('#map-layers-panel')).toHaveCount(0);
+}
+
+/** The part of the map that no panel covers, in page coordinates. */
+export async function openMap(page: Page) {
+  const pad = (await mapState<{ left: number; right: number; bottom: number }>(page, 'm => m.getPadding()'))!;
+  const box = (await page.locator('.map-canvas').boundingBox())!;
+  return { x: box.x + pad.left, y: box.y, width: box.width - pad.left - pad.right, height: box.height - pad.bottom };
+}
+
 export async function backToTools(page: Page) {
   await page.click('button:has-text("← All tools")');
 }

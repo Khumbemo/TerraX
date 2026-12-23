@@ -1,6 +1,6 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
 import { rasterPmtiles } from '../fixtures/pmtiles-builder';
-import { mapState, openTool, start } from './helpers';
+import { closeLayers, mapState, openLayers, openTool, start } from './helpers';
 
 // 1×1 PNG: tile servers are simulated, since tests must not depend on the internet.
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
@@ -170,9 +170,9 @@ test('a result opens on Sentinel-2 satellite when the base map is automatic; a c
   await expect(page.locator('.maplibregl-ctrl-attrib')).toContainText('EOX');
 
   // A base map the user picked stays under the result.
-  await page.click('.map-layers-toggle');
+  await openLayers(page);
   await page.selectOption('#layers-map-base', 'osm');
-  await page.click('.map-layers-toggle');
+  await closeLayers(page);
   const before = eox();
   await expect.poll(() => requested.some(u => u.includes('tile.openstreetmap.org')), { timeout: 15_000 }).toBe(true);
   await page.click('button:has-text("Try synthetic sample")');

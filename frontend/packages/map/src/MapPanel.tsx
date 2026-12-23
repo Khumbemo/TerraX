@@ -1,5 +1,5 @@
 import 'maplibre-gl/dist/maplibre-gl.css';
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type { FeatureCollection } from 'geojson';
 import { mapDef, resolveBase, withResultBase } from '@terrax/core/basemaps.ts';
 import { request } from '@terrax/core/api.ts';
@@ -8,12 +8,12 @@ import { onLocalPmtilesChange } from './pmtiles-store';
 import { usePrefs } from '@terrax/ui/prefs.tsx';
 import { cellSize } from '@terrax/core/units.ts';
 import type { Boundary } from '@terrax/core/zonal.ts';
-import { DEFAULT_LIVE, DEPTH_CLASSES, FRP_CLASSES, QUAKE_LEVEL_LABELS, QUAKE_WINDOW_LABELS, fireCollection, viewKey, type EarthStatus, type FireView, type LiveLayers, type QuakeFeed, type WeatherGrid } from './earth';
+import { NO_INSETS, type Insets } from '@terrax/core/insets.ts';
+import { DEFAULT_LIVE, fireCollection, viewKey, type EarthStatus, type FireView, type LiveLayers, type QuakeFeed, type WeatherGrid } from './earth';
 import { reportError } from '@terrax/core/errorReport.ts';
 import { OFFLINE_MAP_ID, offlineStatus, type OfflineStatus } from './offlineMaps';
-import MapChooser from './MapChooser';
-import ResultLayers from './ResultLayers';
-import { MapController, PLATE_CLASSES, type DrawState, type LayerStatus, type LayerVis, type LiveData, type MapView } from './MapController';
+import LayersPanel, { type Legends, type Loaded } from './LayersPanel';
+import { MapController, type DrawState, type LayerStatus, type LayerVis, type LiveData, type MapView } from './MapController';
 
 interface Props {
   target: { lat: number; lon: number; name: string };
@@ -30,19 +30,13 @@ interface Props {
   onArea?: (id: string) => void;
   /** Fly here whenever `n` changes (place search, card). */
   focus?: { lat: number; lon: number; zoom?: number; n: number } | null;
+  /** The edges of the map that lie under panels: results, searches and the map's buttons keep clear of them. */
+  insets?: Insets;
+  /** The Layers panel: the app holds it, since it covers part of the map. */
+  layersOpen: boolean;
+  onLayersOpen: (open: boolean) => void;
   /** Drawn over the map: the search box and the place card. */
   children?: ReactNode;
-}
-
-interface LegendItem {
-  label: string;
-  color: string;
-  dashed?: boolean;
-}
-
-interface Legends {
-  koppen: { code: string; name: string; color: string }[];
-  biomes: { name: string; color: string }[];
 }
 
 let legendsPromise: Promise<Legends> | null = null;
@@ -50,21 +44,6 @@ const loadLegends = () => (legendsPromise ??= request<Legends>('/api/maps/catalo
   legendsPromise = null;
   throw err;
 }));
-
-function ClassLegend({ title, items }: { title: string; items: LegendItem[] }) {
-  return (
-    <details className="class-legend" open={items.length <= 15}>
-      <summary>{title}</summary>
-      <div className="map-legend">
-        {items.map(l => (
-          <span key={l.label} title={l.label}>
-            <i className={`class-swatch ${l.dashed ? 'dashed' : ''}`} style={{ background: l.dashed ? 'transparent' : l.color, borderColor: l.color }} /> {l.label}
-          </span>
-        ))}
-      </div>
-    </details>
-  );
-}
 
 const START_ZOOM = 10;
 const LIVE_KEY = 'terrax.liveLayers';
@@ -81,7 +60,6 @@ function loadLive(): LiveLayers {
   }
 }
 
-type Loaded<T> = { data: T | null; error: string | null; loading: boolean };
 const idle = <T,>(): Loaded<T> => ({ data: null, error: null, loading: false });
 
 /** Fetches `url` (null: nothing), again every `every` ms while it stays the same; keeps the last data on a failed refresh. */
@@ -111,9 +89,10 @@ function usePolled<T>(url: string | null, every: number): Loaded<T> {
   return st;
 }
 
-export default function MapPanel({ target, layers: results, onLayers, boundary = null, draw = null, areas = null, pick = null, onPick, onArea, focus = null, children }: Props) {
+export default function MapPanel({ target, layers: results, onLayers, boundary = null, draw = null, areas = null, pick = null, onPick, onArea, focus = null, insets = NO_INSETS, layersOpen, onLayersOpen, children }: Props) {
   const el = useRef<HTMLDivElement>(null);
   const ctl = useRef<MapController | null>(null);
+  const toggleRef = useRef<HTMLButtonElement>(null);
   const { theme, units, map: chosenMap } = usePrefs();
   // Satellite under a result unless the user picked a base map (basemaps.withResultBase).
   const { layers, zoom } = results;
@@ -121,7 +100,6 @@ export default function MapPanel({ target, layers: results, onLayers, boundary =
   const hasResult = topImage !== null;
   const mapSettings = useMemo(() => withResultBase(chosenMap, hasResult), [chosenMap, hasResult]);
   const [status, setStatus] = useState<Record<string, LayerStatus>>({});
-  const [panelOpen, setPanelOpen] = useState(false);
   const [vis, setVis] = useState<LayerVis>({ tiles: true, outlines: true, boundary: true, areas: true });
   const [dismissed, setDismissed] = useState('');
   const [legends, setLegends] = useState<Legends | null>(null);
@@ -143,11 +121,11 @@ export default function MapPanel({ target, layers: results, onLayers, boundary =
     }
   }, [live]);
   useEffect(() => {
-    if ((panelOpen || live.fires) && !earth)
+    if ((layersOpen || live.fires) && !earth)
       request<EarthStatus>('/api/live/earth/status')
         .then(setEarth)
         .catch(() => undefined);
-  }, [panelOpen, live.fires, earth]);
+  }, [layersOpen, live.fires, earth]);
   const vk = view ? viewKey(view) : null;
   const quakes = usePolled<QuakeFeed>(live.quakes ? `/api/live/earth/quakes?feed=${encodeURIComponent(live.quakeFeed)}` : null, QUAKE_REFRESH_MS);
   const firesOn = live.fires && earth?.fires.available === true;
@@ -195,8 +173,8 @@ export default function MapPanel({ target, layers: results, onLayers, boundary =
   }, [mapEpoch]);
 
   useEffect(() => {
-    ctl.current?.update({ settings: mapSettings, theme, vis, layers, zoom, boundary, draw, pmtilesVersion, areas, pick, live: liveData });
-  }, [mapSettings, theme, vis, layers, zoom, boundary, draw, pmtilesVersion, areas, pick, liveData, mapEpoch]);
+    ctl.current?.update({ settings: mapSettings, theme, vis, layers, zoom, boundary, draw, pmtilesVersion, areas, pick, live: liveData, insets });
+  }, [mapSettings, theme, vis, layers, zoom, boundary, draw, pmtilesVersion, areas, pick, liveData, insets, mapEpoch]);
 
   useEffect(() => {
     if (ctl.current) ctl.current.handlers = { onPick, onArea, onView: setView };
@@ -232,8 +210,10 @@ export default function MapPanel({ target, layers: results, onLayers, boundary =
       </div>
     );
 
+  const covered = { '--in-left': `${insets.left}px`, '--in-right': `${insets.right}px`, '--in-bottom': `${insets.bottom}px` } as CSSProperties;
+
   return (
-    <div className="map-container">
+    <div className="map-container" style={covered}>
       <div ref={el} className="map-canvas" data-testid="map" />
       {offlineMissing && (
         <div className="map-status" role="status" id="offline-imagery-missing">
@@ -279,8 +259,15 @@ export default function MapPanel({ target, layers: results, onLayers, boundary =
         </div>
       )}
       {children}
-      <div className="map-layers">
-        <button type="button" className="map-layers-toggle" aria-expanded={panelOpen} aria-controls="map-layers-panel" onClick={() => setPanelOpen(o => !o)}>
+      <div
+        className="map-layers"
+        onKeyDown={e => {
+          if (e.key !== 'Escape' || !layersOpen) return;
+          onLayersOpen(false);
+          toggleRef.current?.focus();
+        }}
+      >
+        <button ref={toggleRef} type="button" className="map-layers-toggle" aria-expanded={layersOpen} aria-controls="map-layers-panel" onClick={() => onLayersOpen(!layersOpen)}>
           Layers
         </button>
         {topImage?.tiles?.cellM && (
@@ -288,112 +275,25 @@ export default function MapPanel({ target, layers: results, onLayers, boundary =
             Result cells: {cellSize(topImage.tiles.cellM, units)}
           </span>
         )}
-        {panelOpen && (
-          <div id="map-layers-panel" className="map-layers-panel">
-            <ResultLayers layers={layers} onLayers={onLayers} />
-            <MapChooser idPrefix="layers-map" compact />
-            <label className="check">
-              <input type="checkbox" checked={vis.tiles} onChange={() => toggle('tiles')} /> Show base map ({baseDef.name})
-            </label>
-            <label className="check">
-              <input type="checkbox" checked={vis.outlines} onChange={() => toggle('outlines')} /> Country outlines (offline)
-            </label>
-            {boundary && (
-              <label className="check">
-                <input type="checkbox" checked={vis.boundary} onChange={() => toggle('boundary')} /> Analysis boundary
-              </label>
-            )}
-            {areas && areas.features.length > 0 && (
-              <label className="check">
-                <input id="layer-areas" type="checkbox" checked={vis.areas} onChange={() => toggle('areas')} /> My areas ({areas.features.length} saved report{areas.features.length === 1 ? '' : 's'})
-              </label>
-            )}
-            <fieldset className="live-layers" aria-label="Live Earth">
-              <legend>Live Earth</legend>
-              <label className="check">
-                <input id="layer-quakes" type="checkbox" checked={live.quakes} onChange={() => setL({ quakes: !live.quakes })} /> Earthquakes (USGS)
-              </label>
-              {live.quakes && (
-                <div className="live-opts">
-                  <select aria-label="Earthquake magnitudes" value={live.quakeFeed.split('_')[0]} onChange={e => setL({ quakeFeed: `${e.target.value}_${live.quakeFeed.split('_')[1]}` })}>
-                    {Object.entries(QUAKE_LEVEL_LABELS).map(([k, v]) => (
-                      <option key={k} value={k}>
-                        {v}
-                      </option>
-                    ))}
-                  </select>
-                  <select aria-label="Earthquake period" value={live.quakeFeed.split('_')[1]} onChange={e => setL({ quakeFeed: `${live.quakeFeed.split('_')[0]}_${e.target.value}` })}>
-                    {Object.entries(QUAKE_WINDOW_LABELS).map(([k, v]) => (
-                      <option key={k} value={k}>
-                        {v}
-                      </option>
-                    ))}
-                  </select>
-                  <p className="field-hint" id="quake-status">
-                    {quakes.error
-                      ? `Not loading: ${quakes.error}`
-                      : quakes.data
-                        ? `${quakes.data.count} event${quakes.data.count === 1 ? '' : 's'}${quakes.data.generated ? `, feed of ${new Date(quakes.data.generated).toISOString().slice(11, 16)} UTC` : ''}${quakes.data.stale ? ' (an older copy: the USGS did not answer)' : ''}. Size: magnitude; colour: depth.`
-                        : 'Loading…'}
-                  </p>
-                  <ClassLegend title="Depth" items={DEPTH_CLASSES.map(c => ({ label: c.label, color: c.color }))} />
-                </div>
-              )}
-              <label className="check">
-                <input id="layer-fires" type="checkbox" checked={live.fires} onChange={() => setL({ fires: !live.fires })} /> Active fires (NASA FIRMS)
-              </label>
-              {live.fires && (
-                <div className="live-opts">
-                  {earth && !earth.fires.available ? (
-                    <p className="field-hint" id="fire-status">
-                      This server has no FIRMS MAP_KEY yet. An administrator can add one (free from NASA FIRMS) in Admin → Site settings.
-                    </p>
-                  ) : (
-                    <>
-                      <select aria-label="Fire satellite" value={live.fireSource} onChange={e => setL({ fireSource: e.target.value })}>
-                        {Object.entries(earth?.fires.sources ?? { [live.fireSource]: live.fireSource }).map(([k, v]) => (
-                          <option key={k} value={k}>
-                            {v}
-                          </option>
-                        ))}
-                      </select>
-                      <select aria-label="Fire days" value={live.fireDays} onChange={e => setL({ fireDays: Number(e.target.value) })}>
-                        {Array.from({ length: earth?.fires.maxDays ?? 5 }, (_, i) => i + 1).map(d => (
-                          <option key={d} value={d}>
-                            {d === 1 ? 'Today (UTC)' : `Last ${d} days (UTC)`}
-                          </option>
-                        ))}
-                      </select>
-                      <p className="field-hint" id="fire-status">
-                        {fires.error
-                          ? `Not loading: ${fires.error}`
-                          : fires.data
-                            ? `${fires.data.total.toLocaleString()} detection${fires.data.total === 1 ? '' : 's'} in view${fires.data.total > fires.data.rows.length ? ` (the ${fires.data.rows.length.toLocaleString()} strongest shown; zoom in for all)` : ''}${fires.data.stale ? ' (an older copy: FIRMS did not answer)' : ''}. Colour: fire radiative power.`
-                            : 'Loading…'}
-                      </p>
-                      <ClassLegend title="Fire radiative power" items={FRP_CLASSES.map(c => ({ label: c.label, color: c.color }))} />
-                    </>
-                  )}
-                </div>
-              )}
-              <label className="check">
-                <input id="layer-weather" type="checkbox" checked={live.weather} onChange={() => setL({ weather: !live.weather })} /> Today’s weather (Open-Meteo)
-              </label>
-              {live.weather && (
-                <p className="field-hint" id="weather-status">
-                  {weather.error
-                    ? `Not loading: ${weather.error}`
-                    : weather.data
-                      ? `${weather.data.points.length} forecast points, every ${weather.data.step}°${weather.data.error ? ` (some missing: ${weather.data.error})` : ''}. Click one for today’s range, rain and wind.`
-                      : 'Loading…'}
-                </p>
-              )}
-            </fieldset>
-            {classLayers.includes('koppen') && legends && <ClassLegend title="Köppen–Geiger climate zones" items={legends.koppen.map(k => ({ label: `${k.code} ${k.name}`, color: k.color }))} />}
-            {classLayers.includes('biomes') && legends && <ClassLegend title="Biomes (RESOLVE 2017)" items={legends.biomes.map(b => ({ label: b.name, color: b.color }))} />}
-            {showPlates && <ClassLegend title="Plate boundaries (Bird 2003)" items={Object.values(PLATE_CLASSES).map(c => ({ label: c.name, color: c.color, dashed: Boolean(c.dash) }))} />}
-            {(classLayers.length > 0 || showPlates) && <p className="field-hint">Click the map to read the climate zone, biome and more; hover a plate boundary for its type and speed.</p>}
-          </div>
+        {layersOpen && (
+          <LayersPanel
+            layers={layers}
+            onLayers={onLayers}
+            vis={vis}
+            onToggle={toggle}
+            baseName={baseDef.name}
+            hasBoundary={boundary !== null}
+            areas={areas?.features.length ?? 0}
+            live={live}
+            onLive={setL}
+            earth={earth}
+            quakes={quakes}
+            fires={fires}
+            weather={weather}
+            classLayers={classLayers}
+            legends={legends}
+            showPlates={showPlates}
+          />
         )}
       </div>
     </div>

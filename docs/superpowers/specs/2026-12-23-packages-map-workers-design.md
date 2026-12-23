@@ -40,6 +40,7 @@ middle, worker pool); its architecture page could not be opened from the build s
 
 - The map fills the workspace; layers on one side, the open tool on the other. On phones they are sheets.
 - Carbon and Weather stay without a map, as now.
+- The front page stays as it is; only the open-tool screens and the map view change (decided 2026-12-23).
 - Swipe compare (designed 2026-12-22) follows on this layout.
 
 ## Not included

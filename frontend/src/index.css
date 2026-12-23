@@ -1009,12 +1009,12 @@ select {
   gap: 8px;
   align-items: flex-start;
   position: absolute;
-  left: 10px;
-  bottom: 24px;
+  left: calc(10px + var(--in-left, 0px));
+  bottom: calc(24px + var(--in-bottom, 0px));
   z-index: 900;
   /* Clicks go through to the map (e.g. while drawing); only the close button takes them. */
   pointer-events: none;
-  max-width: min(420px, calc(100% - 20px));
+  max-width: min(420px, calc(100% - 20px - var(--in-left, 0px) - var(--in-right, 0px)));
   padding: 6px 10px;
   border-radius: 6px;
   border: 1px solid var(--warn);
@@ -1105,6 +1105,18 @@ select {
 }
 .maplibregl-map {
   font-family: var(--sans);
+}
+/* The map's own buttons, scale and credits keep clear of the panels over the map (MapPanel sets --in-*). */
+.map-container .maplibregl-ctrl-top-left,
+.map-container .maplibregl-ctrl-bottom-left {
+  left: var(--in-left, 0px);
+}
+.map-container .maplibregl-ctrl-bottom-right {
+  right: var(--in-right, 0px);
+}
+.map-container .maplibregl-ctrl-bottom-left,
+.map-container .maplibregl-ctrl-bottom-right {
+  bottom: var(--in-bottom, 0px);
 }
 .maplibregl-ctrl-attrib {
   background: rgba(5, 10, 20, 0.75) !important;
@@ -2817,8 +2829,7 @@ details[open] > summary {
 
 /* ── Full-screen working views ──────────────────────────────────────────────────────────────────────────────────── */
 
-/* A tool takes the whole screen: the side panels step aside; on wide screens the tool scrolls on the left and the
-   map stays beside it on the right. */
+/* A tool takes the whole screen: the side panels step aside. */
 .terrax-workspace.focus {
   grid-template-columns: minmax(0, 1fr);
 }
@@ -2826,26 +2837,173 @@ details[open] > summary {
 .terrax-workspace.focus > .right-links-panel {
   display: none;
 }
-@media (min-width: 1201px) {
-  .terrax-workspace.focus {
-    --focus-map: clamp(420px, 56vw, calc(100vw - 520px - 3 * var(--gutter)));
+/* The map and the tool. On the front page, and for tools without a map, they are ordinary blocks one under the other. */
+.map-stage,
+.tool-panel {
+  display: contents;
+}
+.tool-panel[hidden] {
+  display: none;
+}
+/* With a map, the stage fills the window below the top bar: the map takes all of it and the panels lie over the map. */
+.terrax-app.staged {
+  height: 100vh;
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
+}
+.staged .terrax-workspace {
+  display: flex;
+  padding: 0;
+  height: auto;
+  min-height: 0;
+  overflow: hidden;
+}
+.staged .center-column {
+  flex: 1;
+  height: auto;
+  gap: 0;
+  padding: 0;
+  overflow: hidden;
+}
+.staged .site-notice {
+  flex: none;
+  margin: 8px 12px;
+}
+.map-stage.over {
+  display: block;
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+.map-stage.over > .map-container {
+  position: absolute;
+  inset: 0;
+  height: auto;
+  border: 0;
+  border-radius: 0;
+}
+/* No z-index, transform or filter here: a tool's full-screen windows would stay inside the panel, under the top bar.
+   It lies over the map because it comes after it. The sizes are also in lib/workspace.ts. */
+.tool-panel.over:not([hidden]) {
+  position: absolute;
+  left: 12px;
+  top: 12px;
+  bottom: 12px;
+  width: clamp(420px, 40%, 600px);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-radius: var(--radius);
+  background: var(--bg); /* solid, so that text never sits on imagery */
+}
+.tool-panel.over > * {
+  flex: none;
+}
+#tool-panel-show {
+  position: absolute;
+  left: 10px;
+  top: 116px; /* under the zoom buttons */
+  background: var(--bg);
+}
+/* The layers beside the map: as high as the map, but only the button and the panel itself take clicks. */
+.map-stage.over .map-layers {
+  bottom: 12px;
+  pointer-events: none;
+}
+.map-stage.over .map-layers > * {
+  pointer-events: auto;
+}
+.map-stage.over .map-layers-panel {
+  width: 300px !important;
+  max-height: none;
+  flex: 0 1 auto;
+  height: 100%;
+  min-height: 0;
+  background: var(--bg);
+}
+
+/* On phones and narrow windows (also in ui/useNarrow.ts) the tool and the layers are sheets along the bottom. */
+@media (max-width: 900px) {
+  .tool-panel.over.sheet:not([hidden]) {
+    left: 0;
+    right: 0;
+    top: auto;
+    bottom: 0;
+    width: auto;
+    gap: 0;
+    border-top: 1px solid var(--line-strong);
+    border-radius: 14px 14px 0 0;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    transition: height 0.2s ease;
   }
-  .terrax-workspace.focus .center-column {
-    margin-right: calc(var(--focus-map) + var(--gutter));
+  .tool-panel.sheet-low {
+    height: 88px; /* LOW_PX in lib/workspace.ts */
+    overflow: hidden !important;
   }
-  .terrax-workspace.focus .center-column > .map-container {
-    position: fixed;
-    top: calc(58px + var(--gutter));
-    right: var(--gutter);
-    bottom: var(--gutter);
-    width: var(--focus-map);
+  .tool-panel.sheet-half {
+    height: 50%;
+  }
+  .tool-panel.sheet-full {
+    height: 100%;
+  }
+  .tool-panel.over.dragging {
+    transition: none;
+    user-select: none;
+  }
+  .tool-panel.sheet > :not(#sheet-handle) {
+    border-left: 0;
+    border-right: 0;
+    border-radius: 0;
+  }
+  #sheet-handle {
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    height: 44px;
+    margin-bottom: -26px; /* over the padding of the tool's head */
+    border: 0;
+    background: linear-gradient(var(--bg) 70%, transparent);
+    cursor: ns-resize;
+    touch-action: none;
+  }
+  #sheet-handle::before {
+    content: '';
+    display: block;
+    width: 44px;
+    height: 5px;
+    margin: -12px auto 0;
+    border-radius: 3px;
+    background: var(--muted);
+  }
+  .map-stage.over .map-layers {
+    left: 0;
+    right: 0;
+    bottom: 0;
+    max-width: none;
+  }
+  .map-stage.over .map-layers > :not(.map-layers-panel) {
+    margin-right: 10px;
+  }
+  .map-stage.over .map-layers-panel {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    width: auto !important;
     height: auto;
-    z-index: 1;
+    max-height: 70%;
+    border-width: 1px 0 0;
+    border-radius: 14px 14px 0 0;
+    padding: 14px 16px calc(14px + env(safe-area-inset-bottom, 0px));
   }
 }
-@media (max-width: 1200px) {
-  .terrax-workspace.focus .center-column > .map-container {
-    height: min(55vh, 480px);
+@media (prefers-reduced-motion: reduce) {
+  .tool-panel.over.sheet:not([hidden]) {
+    transition: none;
   }
 }
 
@@ -3280,9 +3438,9 @@ html:is([lang='zh'], [lang='ja'], [lang='ko'], [lang='ar'], [lang='ur']) *:not(.
 .place-search {
   position: absolute;
   top: 10px;
-  left: 50px;
+  left: calc(50px + var(--in-left, 0px));
   z-index: 900;
-  width: min(320px, calc(100% - 160px));
+  width: min(320px, calc(100% - 160px - var(--in-left, 0px) - var(--in-right, 0px)));
 }
 .place-search input {
   width: 100%;
@@ -3469,8 +3627,7 @@ html:is([lang='zh'], [lang='ja'], [lang='ko'], [lang='ar'], [lang='ur']) *:not(.
   gap: 8px 16px;
   flex: none;
   background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
+  border-bottom: 1px solid var(--line);
   padding: 10px 16px;
   backdrop-filter: blur(10px);
 }
@@ -3478,18 +3635,9 @@ html:is([lang='zh'], [lang='ja'], [lang='ko'], [lang='ar'], [lang='ur']) *:not(.
   margin: 0;
   font-size: 18px;
 }
-.terrax-workspace.map-view .center-column > .map-container {
-  height: calc(100vh - 58px - 3 * var(--gutter) - 64px);
-  min-height: 360px;
-}
 /* Full screen: the bar and the map fill the screen. */
 .center-column.map-full {
   background: var(--bg);
-  padding: var(--gutter);
-  overflow: hidden;
-}
-.center-column.map-full > .map-container {
-  height: calc(100vh - 3 * var(--gutter) - 64px);
 }
 /* The place card floats on the map, under the search box. */
 .map-container > .place-card {
@@ -3518,12 +3666,6 @@ html:is([lang='zh'], [lang='ja'], [lang='ko'], [lang='ar'], [lang='ur']) *:not(.
   }
 }
 
-/* Tools without a map (tables: Carbon & biomass, Weather & climate) use the full width. */
-@media (min-width: 1201px) {
-  .terrax-workspace.focus.no-map .center-column {
-    margin-right: 0;
-  }
-}
 .chat-panel.chat-openable {
   cursor: pointer;
 }

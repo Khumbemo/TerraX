@@ -1,5 +1,5 @@
-import { expect, test } from '@playwright/test';
-import { openTool, start } from './helpers';
+import { expect, test, type Page } from '@playwright/test';
+import { mapState, openLayers, openMap, openTool, start } from './helpers';
 
 test('phone layout has no horizontal scroll', async ({ page }) => {
   const errors = await start(page);
@@ -16,7 +16,7 @@ test('phone: a long layer name wraps and every layer control can be reached', as
   await openTool(page, 'Terrain');
   await page.click('button:has-text("Try synthetic DEM")');
   await expect(page.locator('.report-card')).toContainText('Hypsometric integral');
-  await page.click('.map-layers-toggle');
+  await openLayers(page);
   const row = page.locator('.result-layer');
   await expect(row).toHaveCount(1);
   await row.locator('.result-more').click();
@@ -36,4 +36,120 @@ test('phone: a long layer name wraps and every layer control can be reached', as
   await row.getByRole('button', { name: 'Remove' }).click();
   await expect(row).toHaveCount(0);
   expect(errors).toEqual([]);
+});
+
+test.describe('sheets', () => {
+  test.skip(({ isMobile }) => !isMobile, 'on phones');
+
+  /** The sheet's height as a share of the map behind it, once it has stopped moving. */
+  async function sheetShare(page: Page) {
+    let last = -1;
+    await expect
+      .poll(async () => {
+        const h = (await page.locator('.tool-panel').boundingBox())!.height;
+        const still = h === last;
+        last = h;
+        return still;
+      })
+      .toBe(true);
+    return last / (await page.locator('.map-container').boundingBox())!.height;
+  }
+
+  test('phone: the tool is a sheet over the map', async ({ page }) => {
+    const errors = await start(page);
+    await openTool(page, 'Terrain');
+    const handle = page.locator('#sheet-handle');
+    await expect(handle).toHaveAccessibleName('Tool panel height: half');
+    expect(await sheetShare(page)).toBeCloseTo(0.5, 1);
+    const map = (await page.locator('.map-container').boundingBox())!;
+    expect(Math.round(map.width)).toBe(await page.evaluate(() => window.innerWidth));
+    await handle.click();
+    await expect(handle).toHaveAccessibleName('Tool panel height: full');
+    expect(await sheetShare(page)).toBeCloseTo(1, 1);
+    await handle.click();
+    await expect(handle).toHaveAccessibleName('Tool panel height: low');
+    expect(await sheetShare(page)).toBeLessThan(0.2);
+    await handle.click();
+    await expect(handle).toHaveAccessibleName('Tool panel height: half');
+    // The arrow keys move one height.
+    await handle.press('ArrowUp');
+    await expect(handle).toHaveAccessibleName('Tool panel height: full');
+    await handle.press('ArrowDown');
+    await handle.press('ArrowDown');
+    await expect(handle).toHaveAccessibleName('Tool panel height: low');
+    await handle.press('ArrowUp');
+    await sheetShare(page);
+    // Dragging settles at the nearest height.
+    const from = (await handle.boundingBox())!;
+    await page.mouse.move(from.x + from.width / 2, from.y + 20);
+    await page.mouse.down();
+    await page.mouse.move(from.x + from.width / 2, map.y + map.height * 0.9, { steps: 6 });
+    await page.mouse.up();
+    await expect(handle).toHaveAccessibleName('Tool panel height: low');
+    expect(await sheetShare(page)).toBeLessThan(0.2);
+    expect(await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)).toBeLessThanOrEqual(0);
+    expect(errors).toEqual([]);
+  });
+
+  for (const height of ['half', 'full'])
+    test(`phone: a result shows above the sheet, run at ${height} height`, async ({ page }) => {
+      const errors = await start(page);
+      await openTool(page, 'Terrain');
+      if (height === 'full') await page.click('#sheet-handle');
+      await page.click('button:has-text("Try synthetic DEM")');
+      await expect(page.locator('.report-card')).toContainText('Hypsometric integral');
+      const bottom = () =>
+        mapState<number | null>(
+          page,
+          `m => { const s = Object.entries(m.getStyle()?.sources ?? {}).find(([id, x]) => id.startsWith('tx-res:') && x.bounds)?.[1]; return s && !m.isMoving() ? m.project([s.bounds[0], s.bounds[1]]).y / m.getContainer().clientHeight : null; }`,
+        );
+      await expect.poll(bottom).not.toBeNull();
+      expect(await bottom()).toBeLessThan(0.5);
+      expect(errors).toEqual([]);
+    });
+
+  test('phone: layers open in the sheet’s place', async ({ page }) => {
+    const errors = await start(page);
+    await openTool(page, 'Terrain');
+    await expect(page.locator('#map-layers-panel')).toHaveCount(0);
+    await openLayers(page);
+    await expect(page.locator('.tool-panel')).toBeHidden();
+    const map = (await page.locator('.map-container').boundingBox())!;
+    const layers = (await page.locator('#map-layers-panel').boundingBox())!;
+    expect(Math.round(layers.width)).toBe(Math.round(map.width));
+    expect(Math.round(layers.y + layers.height)).toBe(Math.round(map.y + map.height));
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#map-layers-panel')).toHaveCount(0);
+    await expect(page.locator('.map-layers-toggle')).toBeFocused();
+    expect(await sheetShare(page)).toBeCloseTo(0.5, 1);
+    expect(errors).toEqual([]);
+  });
+
+  test('phone: drawing keeps the map and the Finish button in reach', async ({ page }) => {
+    const errors = await start(page);
+    await openTool(page, 'Land survey');
+    await page.click('#sheet-handle');
+    await page.click('#draw-start');
+    await expect(page.locator('#sheet-handle')).toHaveAccessibleName('Tool panel height: half');
+    await sheetShare(page);
+    const open = await openMap(page);
+    for (const [fx, fy] of [[0.25, 0.45], [0.75, 0.45], [0.5, 0.85]]) await page.mouse.click(open.x + open.width * fx, open.y + open.height * fy);
+    await expect(page.locator('.draw-bar')).toContainText('3 so far');
+    await expect(page.locator('#draw-finish')).toBeInViewport();
+    await page.click('#draw-finish');
+    await expect(page.locator('.feature-card h3').first()).toHaveText('Drawn plot');
+    expect(errors).toEqual([]);
+  });
+
+  test('phone: the keyboard never lands on a control the low sheet hides', async ({ page }) => {
+    const errors = await start(page);
+    await openTool(page, 'Terrain');
+    const handle = page.locator('#sheet-handle');
+    await handle.press('ArrowDown');
+    await expect(handle).toHaveAccessibleName('Tool panel height: low');
+    await page.keyboard.press('Tab');
+    await expect(handle).toHaveAccessibleName('Tool panel height: half');
+    await expect(page.locator('.tool-panel button:has-text("← All tools")')).toBeFocused();
+    expect(errors).toEqual([]);
+  });
 });
