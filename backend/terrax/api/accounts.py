@@ -502,7 +502,7 @@ def _clean(data: dict[str, Any]) -> dict[str, Any]:
 
 def _check_size(data: dict[str, Any]) -> None:
     if len(json.dumps(data, separators=(",", ":"))) > PROJECT_MAX_BYTES:
-        raise HTTPException(413, f"The project is larger than {PROJECT_MAX_BYTES // (1024 * 1024)} MB; remove some saved reports or their figures.")
+        raise HTTPException(413, f"The project is larger than {PROJECT_MAX_BYTES // (1024 * 1024)} MB; remove some saved reports, their figures or results on the map.")
 
 
 def _access(p: Principal, project_id: str) -> tuple[dict[str, Any], str]:

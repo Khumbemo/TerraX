@@ -406,6 +406,22 @@ def history(p: Principal = Depends(principal), limit: int = Query(50, ge=1, le=2
                       "created": r.created, "updated": r.updated, "seconds": r.seconds, "expires": r.expires, "expired": bool(r.purged)} for r in rows]}
 
 
+class LinksRequest(BaseModel):
+    ids: list[str] = Field(..., max_length=500)
+
+
+@app.post("/api/jobs/links")
+def job_links(req: LinksRequest, p: Principal = Depends(principal)) -> dict[str, dict[str, str | None]]:
+    """For each result a fresh signed link part if the caller may open it, else null: deleted, never there or someone
+    else's all get the same answer (a project opened later asks this for the results it lists)."""
+    from ..signing import sign
+
+    with db.connect() as c:
+        rows = c.execute(select(db.jobs.c.id, db.jobs.c.owner).where(db.jobs.c.id.in_(set(req.ids)), db.jobs.c.purged.is_(False))).all()
+    mine = {r.id for r in rows if auth.can_read(p, r.owner)}
+    return {"links": {i: sign("job", i) if i in mine else None for i in req.ids}}
+
+
 @app.get("/api/jobs/{job_id}")
 def job(job_id: str, p: Principal = Depends(principal)) -> dict:
     auth.own_job(p, job_id)
