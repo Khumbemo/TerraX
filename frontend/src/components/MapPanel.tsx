@@ -2,27 +2,24 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { FeatureCollection } from 'geojson';
 import { mapDef, resolveBase, withResultBase } from '../lib/basemaps';
-import { request, type ResultImage } from '../lib/api';
-import type { LatLngBounds } from '../lib/geo';
+import { request } from '../lib/api';
+import type { LayerState } from '../lib/layers';
 import { onLocalPmtilesChange } from '../lib/pmtiles-store';
 import { usePrefs } from '../lib/prefs';
 import { cellSize } from '../lib/units';
-import { fmt } from '../lib/stats';
 import type { Boundary } from '../lib/zonal';
 import { DEFAULT_LIVE, DEPTH_CLASSES, FRP_CLASSES, QUAKE_LEVEL_LABELS, QUAKE_WINDOW_LABELS, fireCollection, viewKey, type EarthStatus, type FireView, type LiveLayers, type QuakeFeed, type WeatherGrid } from '../lib/earth';
 import { reportError } from '../lib/errorReport';
 import { OFFLINE_MAP_ID, offlineStatus, type OfflineStatus } from '../lib/offlineMaps';
 import MapChooser from './MapChooser';
+import ResultLayers from './ResultLayers';
 import { MapController, PLATE_CLASSES, type DrawState, type LayerStatus, type LayerVis, type LiveData, type MapView } from './map/MapController';
 
 interface Props {
   target: { lat: number; lon: number; name: string };
-  /** Area to fly to and outline (e.g. a raster footprint). */
-  bounds: LatLngBounds | null;
-  /** Vector features to draw (e.g. a surveyed plot). */
-  geojson: FeatureCollection | null;
-  /** Result picture over the raster footprint. */
-  image?: ResultImage | null;
+  /** Results kept on the map, and where the map should go. */
+  layers: LayerState;
+  onLayers: (change: (s: LayerState) => LayerState) => void;
   boundary?: Boundary | null;
   draw?: DrawState | null;
   /** Footprints of saved reports ("My areas"). */
@@ -66,16 +63,6 @@ function ClassLegend({ title, items }: { title: string; items: LegendItem[] }) {
         ))}
       </div>
     </details>
-  );
-}
-
-function Ramp({ ramp }: { ramp: NonNullable<ResultImage['ramp']> }) {
-  return (
-    <div className="ramp-legend">
-      <span className="num">{fmt(ramp.min, 3)}</span>
-      <i className="ramp-bar viridis" />
-      <span className="num">{fmt(ramp.max, 3)}</span>
-    </div>
   );
 }
 
@@ -124,16 +111,18 @@ function usePolled<T>(url: string | null, every: number): Loaded<T> {
   return st;
 }
 
-export default function MapPanel({ target, bounds, geojson, image = null, boundary = null, draw = null, areas = null, pick = null, onPick, onArea, focus = null, children }: Props) {
+export default function MapPanel({ target, layers: results, onLayers, boundary = null, draw = null, areas = null, pick = null, onPick, onArea, focus = null, children }: Props) {
   const el = useRef<HTMLDivElement>(null);
   const ctl = useRef<MapController | null>(null);
   const { theme, units, map: chosenMap } = usePrefs();
   // Satellite under a result unless the user picked a base map (basemaps.withResultBase).
-  const hasResult = Boolean(image?.bounds);
+  const { layers, zoom } = results;
+  const topImage = layers.find(l => l.visible && l.image)?.image ?? null;
+  const hasResult = topImage !== null;
   const mapSettings = useMemo(() => withResultBase(chosenMap, hasResult), [chosenMap, hasResult]);
   const [status, setStatus] = useState<Record<string, LayerStatus>>({});
   const [panelOpen, setPanelOpen] = useState(false);
-  const [vis, setVis] = useState<LayerVis>({ tiles: true, outlines: true, image: true, features: true, boundary: true, areas: true, opacity: 0.75 });
+  const [vis, setVis] = useState<LayerVis>({ tiles: true, outlines: true, boundary: true, areas: true });
   const [dismissed, setDismissed] = useState('');
   const [legends, setLegends] = useState<Legends | null>(null);
   const [engineError, setEngineError] = useState<string | null>(null);
@@ -206,8 +195,8 @@ export default function MapPanel({ target, bounds, geojson, image = null, bounda
   }, [mapEpoch]);
 
   useEffect(() => {
-    ctl.current?.update({ settings: mapSettings, theme, vis, bounds, geojson, image, boundary, draw, pmtilesVersion, areas, pick, live: liveData });
-  }, [mapSettings, theme, vis, bounds, geojson, image, boundary, draw, pmtilesVersion, areas, pick, liveData, mapEpoch]);
+    ctl.current?.update({ settings: mapSettings, theme, vis, layers, zoom, boundary, draw, pmtilesVersion, areas, pick, live: liveData });
+  }, [mapSettings, theme, vis, layers, zoom, boundary, draw, pmtilesVersion, areas, pick, liveData, mapEpoch]);
 
   useEffect(() => {
     if (ctl.current) ctl.current.handlers = { onPick, onArea, onView: setView };
@@ -232,7 +221,7 @@ export default function MapPanel({ target, bounds, geojson, image = null, bounda
   const unreachable = failing.filter(id => status[id].message === mapDef(id).name || status[id].message === 'Custom WMS').map(id => status[id].message!);
   const other = failing.map(id => status[id].message!).filter(m => !unreachable.includes(m));
   const problemKey = [...unreachable, ...other].join('|');
-  const toggle = (k: keyof Omit<LayerVis, 'opacity'>) => setVis(v => ({ ...v, [k]: !v[k] }));
+  const toggle = (k: keyof LayerVis) => setVis(v => ({ ...v, [k]: !v[k] }));
 
   if (engineError)
     return (
@@ -294,13 +283,14 @@ export default function MapPanel({ target, bounds, geojson, image = null, bounda
         <button type="button" className="map-layers-toggle" aria-expanded={panelOpen} aria-controls="map-layers-panel" onClick={() => setPanelOpen(o => !o)}>
           Layers
         </button>
-        {image?.tiles?.cellM && (
+        {topImage?.tiles?.cellM && (
           <span id="map-cell-size" className="map-cell-size" title="Each square of the result is one analysed cell, so its edges step by this much. Finer detail needs finer input images.">
-            Result cells: {cellSize(image.tiles.cellM, units)}
+            Result cells: {cellSize(topImage.tiles.cellM, units)}
           </span>
         )}
         {panelOpen && (
           <div id="map-layers-panel" className="map-layers-panel">
+            <ResultLayers layers={layers} onLayers={onLayers} />
             <MapChooser idPrefix="layers-map" compact />
             <label className="check">
               <input type="checkbox" checked={vis.tiles} onChange={() => toggle('tiles')} /> Show base map ({baseDef.name})
@@ -308,23 +298,6 @@ export default function MapPanel({ target, bounds, geojson, image = null, bounda
             <label className="check">
               <input type="checkbox" checked={vis.outlines} onChange={() => toggle('outlines')} /> Country outlines (offline)
             </label>
-            {image && (
-              <>
-                <label className="check">
-                  <input id="layer-image" type="checkbox" checked={vis.image} onChange={() => toggle('image')} /> {image.label}
-                </label>
-                <label className="range-row">
-                  <span>Opacity</span>
-                  <input id="layer-opacity" type="range" min="0.1" max="1" step="0.05" value={vis.opacity} onChange={e => setVis(v => ({ ...v, opacity: Number(e.target.value) }))} />
-                  <span className="num">{Math.round(vis.opacity * 100)} %</span>
-                </label>
-              </>
-            )}
-            {(geojson || bounds) && (
-              <label className="check">
-                <input type="checkbox" checked={vis.features} onChange={() => toggle('features')} /> {geojson ? 'Result features' : 'Raster footprint'}
-              </label>
-            )}
             {boundary && (
               <label className="check">
                 <input type="checkbox" checked={vis.boundary} onChange={() => toggle('boundary')} /> Analysis boundary
@@ -416,26 +389,10 @@ export default function MapPanel({ target, bounds, geojson, image = null, bounda
                 </p>
               )}
             </fieldset>
-            {image && (image.mapLegend ?? image.legend).length > 0 && (
-              <div className="map-legend">
-                {(image.mapLegend ?? image.legend).map(l => (
-                  <span key={l.label}>
-                    <i className="class-swatch" style={{ background: l.color }} /> {l.label}
-                  </span>
-                ))}
-                {image.outline && (
-                  <span>
-                    <i className="class-swatch outline-swatch" /> Patch outline
-                  </span>
-                )}
-              </div>
-            )}
-            {image?.ramp && <Ramp ramp={image.ramp} />}
             {classLayers.includes('koppen') && legends && <ClassLegend title="Köppen–Geiger climate zones" items={legends.koppen.map(k => ({ label: `${k.code} ${k.name}`, color: k.color }))} />}
             {classLayers.includes('biomes') && legends && <ClassLegend title="Biomes (RESOLVE 2017)" items={legends.biomes.map(b => ({ label: b.name, color: b.color }))} />}
             {showPlates && <ClassLegend title="Plate boundaries (Bird 2003)" items={Object.values(PLATE_CLASSES).map(c => ({ label: c.name, color: c.color, dashed: Boolean(c.dash) }))} />}
             {(classLayers.length > 0 || showPlates) && <p className="field-hint">Click the map to read the climate zone, biome and more; hover a plate boundary for its type and speed.</p>}
-            {image && !image.tiles && <p className="field-hint">The overlay is stretched over the raster’s bounding box, not reprojected, so it is approximate at the edges.</p>}
           </div>
         )}
       </div>

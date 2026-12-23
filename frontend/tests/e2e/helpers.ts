@@ -100,3 +100,19 @@ export function shapefileZip(): Buffer {
 export async function mapState<T>(page: Page, fn: string): Promise<T> {
   return page.evaluate(`(() => { const map = window.__terraxMap; if (!map) return null; return (${fn})(map); })()`) as Promise<T>;
 }
+
+/** The map's result layers, bottom to top, whose ids end with `suffix` (for example ':image-r'). */
+export async function resultLayerIds(page: Page, suffix: string): Promise<string[]> {
+  const ids = await mapState<string[] | null>(page, `m => (m.getStyle()?.layers ?? []).map(l => l.id).filter(id => id.startsWith('tx-res:') && id.endsWith(${JSON.stringify(suffix)}))`);
+  return ids ?? [];
+}
+
+/** The number of features in the drawn results' shapes. */
+export async function resultFeatureCount(page: Page): Promise<number> {
+  return (
+    (await mapState<number>(
+      page,
+      `m => Object.entries(m.getStyle()?.sources ?? {}).filter(([id]) => id.startsWith('tx-res:') && id.endsWith(':features')).reduce((n, [, s]) => n + (s.data.features?.length ?? 0), 0)`,
+    )) ?? 0
+  );
+}

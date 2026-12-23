@@ -6,6 +6,7 @@ import { fmt } from '../../lib/stats';
 import { useToast } from '../../lib/toast';
 import { useJob } from '../../lib/useJob';
 import type { ToolOutput } from '../../lib/tools/registry';
+import { resultKey } from '../../lib/layers';
 import type { Boundary } from '../../lib/zonal';
 import FileDrop from '../FileDrop';
 import JobStatus from '../JobStatus';
@@ -86,15 +87,21 @@ export default function LandCoverTool({ onOutput, boundary }: Props) {
     return f;
   };
 
-  const report = (res: LandCoverJob, acc: AccuracyResult | null) =>
-    onOutput({
+  // The map layer of the last result: a refresh after a rename takes its place, any other run adds a layer.
+  const lastLayer = useRef<string | null>(null);
+  const report = (res: LandCoverJob, acc: AccuracyResult | null, renamed = false) => {
+    const o: ToolOutput = {
       tool: 'landcover',
       name: res.name,
       markdown: res.markdown + (acc ? acc.markdown : ''),
       map: res.map,
       summary: res.landcover,
       figures: [{ title: res.landcover.method === 'rf' ? 'Land-cover classes' : 'Land-cover clusters', url: res.map.image.url }],
-    });
+      replaces: renamed ? lastLayer.current : null,
+    };
+    lastLayer.current = resultKey(o);
+    onOutput(o);
+  };
 
   // The pending refresh after a rename. Any run supersedes it: left alone, it would cancel a run started meanwhile
   // (with other settings) and bring back the classes it was scheduled for.
@@ -120,7 +127,7 @@ export default function LandCoverTool({ onOutput, boundary }: Props) {
       setLabels(res.landcover.method === 'rf' ? res.labels : suggestedLabels(res.landcover.stats));
       setAccuracy(null);
     }
-    report(res, names.length ? accuracy : null);
+    report(res, names.length ? accuracy : null, label === 'relabel');
   };
 
   // Renamed classes go into the report and map legend (same seed, so the classes do not change).

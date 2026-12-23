@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
 import { exifTiff, withExif } from '../fixtures/exif-builder';
-import { mapState, openTool, start } from './helpers';
+import { openTool, resultFeatureCount, resultLayerIds, start } from './helpers';
 
 test('forest: burn severity, minimum mapping unit and polygon export', async ({ page }) => {
   const errors = await start(page);
@@ -65,7 +65,7 @@ test('terrain: streams, watershed boundary and contours', async ({ page }) => {
   await expect(page.locator('.report-card')).toContainText('Limited to the analysis boundary');
 
   await page.check('#terrain-contours');
-  await expect.poll(() => mapState<number>(page, `m => m.getSource('tx-features') ? m.getSource('tx-features').serialize().data.features.length : 0`)).toBeGreaterThan(0);
+  await expect.poll(() => resultFeatureCount(page)).toBeGreaterThan(0);
   const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#terrain-export-contours')]);
   expect(dl.suggestedFilename()).toMatch(/_contours_\d+m\.geojson$/);
   expect(errors).toEqual([]);
@@ -105,7 +105,7 @@ test('photos: EXIF location on the map and comparing two photos', async ({ page 
   await expect(page.locator('#photo-exif')).toContainText('Location from EXIF');
   await expect(page.locator('#photo-exif')).toContainText('2025-03-14');
   await expect(page.locator('.report-card')).toContainText('GPS 25.674200, 94.108600');
-  await expect.poll(() => mapState<number>(page, `m => m.getSource('tx-features') ? m.getSource('tx-features').serialize().data.features.length : 0`)).toBe(1);
+  await expect.poll(() => resultFeatureCount(page)).toBe(1);
   const cover = await page.locator('.stat', { hasText: 'Vegetation cover' }).locator('.stat-value').innerText();
   expect(Number(cover.replace('%', ''))).toBeGreaterThan(40);
 
@@ -322,7 +322,7 @@ test('land cover: classify, rename a class and export', async ({ page }) => {
   expect(dl.suggestedFilename()).toBe('satellite_4band_synthetic_landcover_classes.csv');
   const [tif] = await Promise.all([page.waitForEvent('download'), page.click('button:has-text("Export class map (GeoTIFF)")')]);
   expect(tif.suggestedFilename()).toBe('satellite_4band_synthetic_landcover.tif');
-  await expect.poll(() => mapState<boolean>(page, `m => !!m.getLayer('tx-image-r')`)).toBe(true);
+  await expect.poll(() => resultLayerIds(page, ':image-r').then(ids => ids.length > 0)).toBe(true);
   expect(errors).toEqual([]);
 });
 
@@ -351,7 +351,7 @@ test('canopy: LiDAR point cloud gives height, cover and tree tops', async ({ pag
   await expect(page.locator('.stat', { hasText: 'Tree tops' })).toContainText('25');
   await expect(page.locator('.stat', { hasText: 'Canopy cover' })).toContainText('%');
   await expect(page.locator('.report-card')).toContainText('Popescu & Wynne');
-  await expect.poll(() => mapState<number>(page, `m => m.getSource('tx-features') ? m.getSource('tx-features').serialize().data.features.length : 0`)).toBe(25);
+  await expect.poll(() => resultFeatureCount(page)).toBe(25);
   const [dl] = await Promise.all([page.waitForEvent('download'), page.click('button:has-text("Export canopy height model")')]);
   expect(dl.suggestedFilename()).toBe('chm.tif');
   expect(errors).toEqual([]);

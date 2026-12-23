@@ -751,6 +751,56 @@ select {
   flex: 1;
   min-width: 0;
 }
+.result-layers-title {
+  margin: 0 0 4px;
+  font-size: 12px;
+}
+#result-layers {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.result-layer {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 0;
+  border-top: 1px solid var(--line);
+}
+.result-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 6px;
+}
+.result-head .check,
+.result-head input[type='text'] {
+  flex: 1;
+  min-width: 0;
+}
+.result-head .check span,
+.result-source {
+  overflow-wrap: anywhere;
+}
+.result-source {
+  font-size: 11px;
+}
+.result-more {
+  /* Large enough for a thumb. */
+  min-width: 36px;
+  min-height: 32px;
+  color: var(--text);
+  font-size: 16px;
+}
+.result-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+}
+.result-actions button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
 .map-legend {
   display: flex;
   flex-direction: column;
