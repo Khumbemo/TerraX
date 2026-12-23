@@ -1,0 +1,161 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import type { FeatureCollection } from "geojson";
+import type { LatLngBounds } from "../src/lib/geo";
+import {
+  NO_LAYERS,
+  addResult,
+  keepsLayers,
+  moveLayer,
+  patchLayer,
+  removeLayer,
+  renameLayer,
+  resultKey,
+  zoomToLayer,
+  type LayerState,
+} from "../src/lib/layers";
+import type { ToolOutput } from "../src/lib/tools/registry";
+
+const at: LatLngBounds = [
+  [25, 94],
+  [26, 95],
+];
+const A = "/api/jobs/a/artifacts/slope.png?t=1.x";
+const B = "/api/jobs/b/artifacts/slope.png?t=1.x";
+const contours: FeatureCollection = { type: "FeatureCollection", features: [] };
+
+const out = (
+  url: string,
+  extra: { geojson?: FeatureCollection } = {},
+): ToolOutput => ({
+  tool: "terrain",
+  name: "dem.tif",
+  markdown: "",
+  // New arrays each time, as a tool sending its result again may do.
+  map: {
+    bounds: [
+      [25, 94],
+      [26, 95],
+    ],
+    image: { url, bounds: at, label: "Slope classes", legend: [] },
+    ...extra,
+  },
+});
+const shapes = (name: string, bounds: LatLngBounds): ToolOutput => ({
+  tool: "survey",
+  name,
+  markdown: "",
+  map: { bounds, geojson: { type: "FeatureCollection", features: [] } },
+});
+const add = (s: LayerState, o: ToolOutput) =>
+  addResult(s, o, new Date("2026-12-22T14:32:00Z"));
+
+test("a new result goes on top, is shown, and switches the others off", () => {
+  const s = add(add(NO_LAYERS, out(A)), out(B));
+  assert.deepEqual(
+    s.layers.map((l) => [l.key, l.visible]),
+    [
+      ["/api/jobs/b/artifacts/slope.png", true],
+      ["/api/jobs/a/artifacts/slope.png", false],
+    ],
+  );
+});
+
+test("the same result with a new link keeps the user's choices and does not move the map", () => {
+  let s = add(NO_LAYERS, out(A));
+  const k = s.layers[0].key;
+  s = renameLayer(
+    patchLayer(s, k, { opacity: 0.4, visible: false }),
+    k,
+    "Mine",
+  );
+  const again = add(s, out(A.replace("1.x", "2.y"), { geojson: contours }));
+  assert.equal(again.layers.length, 1);
+  assert.deepEqual(
+    [again.layers[0].name, again.layers[0].opacity, again.layers[0].visible],
+    ["Mine", 0.4, false],
+  );
+  assert.equal(again.layers[0].geojson, contours);
+  assert.equal(again.zoom, s.zoom);
+});
+
+test("only the token is taken out of the key", () => {
+  assert.equal(
+    resultKey(out("/api/x/p.png?bands=1&t=1.x")),
+    "/api/x/p.png?bands=1",
+  );
+});
+
+test("replaces keeps the place and the choices; an unknown one adds a layer", () => {
+  let s = add(add(NO_LAYERS, out(A)), out(B));
+  const a = resultKey(out(A))!;
+  s = add(patchLayer(s, a, { opacity: 0.3 }), {
+    ...out("/api/jobs/c/artifacts/slope.png"),
+    replaces: a,
+  });
+  assert.deepEqual(
+    s.layers.map((l) => l.key),
+    ["/api/jobs/b/artifacts/slope.png", "/api/jobs/c/artifacts/slope.png"],
+  );
+  assert.equal(s.layers[1].opacity, 0.3);
+  assert.equal(add(s, { ...out(A), replaces: "gone" }).layers.length, 3);
+});
+
+test("a result without a position adds nothing", () => {
+  assert.equal(
+    add(NO_LAYERS, { tool: "carbon", name: "t", markdown: "" }),
+    NO_LAYERS,
+  );
+});
+
+test("shapes with the same name in another place move the map", () => {
+  const s = add(NO_LAYERS, shapes("plot", at));
+  const t = add(
+    s,
+    shapes("plot", [
+      [10, 70],
+      [11, 71],
+    ]),
+  );
+  assert.equal(t.layers.length, 1);
+  assert.deepEqual(t.zoom, [
+    [10, 70],
+    [11, 71],
+  ]);
+});
+
+test("names: trimmed, cut at 80 characters, and never empty", () => {
+  const s = add(NO_LAYERS, out(A));
+  const k = s.layers[0].key;
+  assert.equal(renameLayer(s, k, "  ").layers[0].name, "Slope classes");
+  assert.equal(
+    renameLayer(s, k, ` ${"x".repeat(90)}`).layers[0].name,
+    "x".repeat(80),
+  );
+});
+
+test("moving past either end changes nothing; removing the last layer clears the zoom", () => {
+  const s = add(add(NO_LAYERS, out(A)), out(B));
+  const [top, bottom] = s.layers.map((l) => l.key);
+  assert.deepEqual(moveLayer(s, top, -1).layers, s.layers);
+  assert.deepEqual(moveLayer(s, bottom, 1).layers, s.layers);
+  assert.deepEqual(
+    moveLayer(s, bottom, -1).layers.map((l) => l.key),
+    [bottom, top],
+  );
+  assert.deepEqual(removeLayer(removeLayer(s, top), bottom), NO_LAYERS);
+});
+
+test("zoom to asks again even when the map was already sent there", () => {
+  const s = add(NO_LAYERS, out(A));
+  const z = zoomToLayer(s, s.layers[0].key);
+  assert.deepEqual(z.zoom, at);
+  assert.notEqual(z.zoom, s.zoom);
+});
+
+test("signing in keeps the layers; signing out or changing account does not", () => {
+  assert.equal(keepsLayers(null, "u1"), true);
+  assert.equal(keepsLayers("u1", "u1"), true);
+  assert.equal(keepsLayers("u1", null), false);
+  assert.equal(keepsLayers("u1", "u2"), false);
+});

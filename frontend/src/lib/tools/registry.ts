@@ -153,4 +153,6 @@ export interface ToolOutput {
   /** Pictures to embed in a saved report (artifact URLs). */
   figures?: { title: string; url: string }[];
   map?: { bounds?: LatLngBounds | null; geojson?: FeatureCollection | null; image?: ResultImage | null };
+  /** Key of the map layer this result takes the place of (a rerun that only renames classes). */
+  replaces?: string | null;
 }
