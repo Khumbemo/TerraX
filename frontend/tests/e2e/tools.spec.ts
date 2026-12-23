@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
 import { geotiffU16 } from '../fixtures/geotiff-builder';
-import { backToTools, chat, mapState, openTool, shapefileZip, start } from './helpers';
+import { backToTools, chat, mapState, openTool, resultLayerIds, shapefileZip, start } from './helpers';
 
 test('tool hub lists every tool', async ({ page }) => {
   const errors = await start(page);
@@ -30,13 +30,13 @@ test('forest loss: synthetic sample gives areas and a report', async ({ page }) 
   await expect(page.locator('.report-card')).toContainText('Method and limits');
   // The map draws the class grid as tiles reprojected on the server (from zoom 0), showing only change, with the loss
   // patches outlined. The map adds the source on its next render, after the report appears, so wait for it.
-  const readTiles = () => mapState<{ type: string; min: number; max: number } | null>(page, `m => { const s = m.getSource('tx-image'); return s ? { type: s.type, min: s.minzoom, max: s.maxzoom } : null; }`);
+  const readTiles = () => mapState<{ type: string; min: number; max: number } | null>(page, `m => { const id = Object.keys(m.getStyle()?.sources ?? {}).find(k => k.startsWith('tx-res:') && k.endsWith(':image')); const s = id && m.getSource(id); return s ? { type: s.type, min: s.minzoom, max: s.maxzoom } : null; }`);
   if (process.env.TERRAX_URL) {
     await page.waitForTimeout(2000);
     test.skip((await readTiles())?.type !== 'raster', 'the deployment under test makes tiles only for large grids');
   }
   await expect.poll(readTiles).toMatchObject({ type: 'raster', min: 0 });
-  await expect.poll(() => mapState(page, `m => Boolean(m.getLayer('tx-image-outline-line'))`)).toBe(true);
+  await expect.poll(() => resultLayerIds(page, ':image-outline-line').then(ids => ids.length > 0)).toBe(true);
   await expect(page.locator('#map-cell-size')).toHaveText('Result cells: 30 m');
   await page.click('.map-layers-toggle');
   const legend = page.locator('#map-layers-panel .map-legend');

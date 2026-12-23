@@ -10,6 +10,7 @@ import { apiUrl, request, type ResultImage } from '../../lib/api';
 import { reportError } from '../../lib/errorReport';
 import { MAP_READY } from '../../lib/mapReady';
 import type { LatLngBounds } from '../../lib/geo';
+import type { ResultLayer } from '../../lib/layers';
 import { getLocalPmtiles, loadLocalPmtiles } from '../../lib/pmtiles-store';
 import type { Boundary } from '../../lib/zonal';
 import { DEPTH_CLASSES, FRP_CLASSES, fireHtml, quakeHtml, weatherGlyph, weatherHtml, type QuakeProps, type WeatherPoint } from '../../lib/earth';
@@ -27,21 +28,19 @@ export interface DrawState {
 export interface LayerVis {
   tiles: boolean;
   outlines: boolean;
-  image: boolean;
-  features: boolean;
   boundary: boolean;
   /** Saved reports' footprints ("My areas"). */
   areas: boolean;
-  opacity: number;
 }
 
 export interface MapState {
   settings: MapSettings;
   theme: string;
   vis: LayerVis;
-  bounds: LatLngBounds | null;
-  geojson: FeatureCollection | null;
-  image: ResultImage | null;
+  /** Results kept on the map, the top one first. */
+  layers: ResultLayer[];
+  /** Where to go: the map moves each time this is a new array. */
+  zoom: LatLngBounds | null;
   boundary: Boundary | null;
   draw: DrawState | null;
   /** Bumped when the local .pmtiles file changes. */
@@ -399,9 +398,9 @@ export class MapController {
       this.loadStyle(base, dark);
     } else this.render();
 
-    if (next.bounds && next.bounds !== this.lastBounds) {
-      this.lastBounds = next.bounds;
-      const [[s, w], [n, e]] = next.bounds;
+    if (next.zoom && next.zoom !== this.lastBounds) {
+      this.lastBounds = next.zoom;
+      const [[s, w], [n, e]] = next.zoom;
       this.map.fitBounds([[w, s], [e, n]], { padding: 32, maxZoom: 14, duration: prev ? 800 : 0 });
     }
     this.map.getCanvas().style.cursor = next.draw ? 'crosshair' : '';
@@ -527,9 +526,13 @@ export class MapController {
     if (!styleBase && !(isVectorStyle(base) && this.failedStyle === `vector:${base.id}`)) want('base', () => this.catalogLayer('base', st.vis.tiles ? base : null, 1, dark, true));
     else this.drop('base');
     st.settings.overlays.forEach(o => want(`ov:${o.id}`, () => this.catalogLayer(`ov:${o.id}`, mapDef(o.id), o.opacity, dark, false)));
-    want('image', () => this.resultImage(st.vis.image ? st.image : null, st.vis.opacity));
+    // The first result is the top one; each picture has its own shapes just above it. Shapes would hide a boundary being drawn.
+    for (const l of st.layers.filter(x => x.visible).reverse()) {
+      const { image } = l;
+      if (image) want(`res:${l.key}:image`, () => this.resultImage(`res:${l.key}:image`, image, l.opacity));
+      if (l.shapes && !st.draw) want(`res:${l.key}:features`, () => this.features(`res:${l.key}:features`, l.geojson, l.bounds));
+    }
     want('boundary', () => this.boundaryLayer(st.vis.boundary ? st.boundary : null));
-    want('features', () => this.features(st.vis.features ? st.geojson : null, st.vis.features && !st.geojson ? st.bounds : null));
     want('areas', () => this.areasLayer(st.vis.areas ? (st.areas ?? null) : null));
     want('fires', () => this.firesLayer(st.live?.fires ?? null));
     want('quakes', () => this.quakesLayer(st.live?.quakes ?? null));
@@ -1035,10 +1038,10 @@ export class MapController {
 
   // ── Results ──────────────────────────────────────────────────────────────
 
-  private resultImage(img: ResultImage | null, opacity: number) {
-    if (!img?.bounds) return this.drop('image');
+  private resultImage(name: string, img: ResultImage, opacity: number) {
+    if (!img.bounds) return this.drop(name);
     const key = `${img.url}`;
-    if (this.slots.get('image')?.key === key) return void this.setOpacity('image', opacity);
+    if (this.slots.get(name)?.key === key) return void this.setOpacity(name, opacity);
     const [[s, w], [n, e]] = img.bounds;
     const paint = { 'raster-opacity': opacity, 'raster-resampling': 'nearest', 'raster-fade-duration': 0 } as const;
     const t = img.tiles;
@@ -1049,17 +1052,17 @@ export class MapController {
       // (The single picture could only be stretched over the latitude–longitude box, misplacing a projected grid's cells.)
       // An absolute template (tiles may load off the main thread), keeping {z}/{x}/{y} unencoded.
       const tmpl = apiUrl(t.url);
-      sources = { [`${P}image`]: { type: 'raster', tiles: [/^https?:/.test(tmpl) ? tmpl : `${location.origin}${tmpl}`], tileSize: 256, bounds: t.bounds, minzoom: 0, maxzoom: t.maxzoom } };
-      layers = [{ id: `${P}image-r`, type: 'raster', source: `${P}image`, paint }];
+      sources = { [`${P}${name}`]: { type: 'raster', tiles: [/^https?:/.test(tmpl) ? tmpl : `${location.origin}${tmpl}`], tileSize: 256, bounds: t.bounds, minzoom: 0, maxzoom: t.maxzoom } };
+      layers = [{ id: `${P}${name}-r`, type: 'raster', source: `${P}${name}`, paint }];
     } else {
-      sources = { [`${P}image`]: { type: 'image', url: apiUrl(img.url), coordinates: [[w, n], [e, n], [e, s], [w, s]] } };
-      layers = [{ id: `${P}image-r`, type: 'raster', source: `${P}image`, paint }];
+      sources = { [`${P}${name}`]: { type: 'image', url: apiUrl(img.url), coordinates: [[w, n], [e, n], [e, s], [w, s]] } };
+      layers = [{ id: `${P}${name}-r`, type: 'raster', source: `${P}${name}`, paint }];
     }
     if (img.outline) {
-      sources[`${P}image-outline`] = { type: 'geojson', data: apiUrl(img.outline) };
-      layers.push({ id: `${P}image-outline-line`, type: 'line', source: `${P}image-outline`, paint: { 'line-color': '#ffffff', 'line-width': 1.25, 'line-opacity': opacity } });
+      sources[`${P}${name}-outline`] = { type: 'geojson', data: apiUrl(img.outline) };
+      layers.push({ id: `${P}${name}-outline-line`, type: 'line', source: `${P}${name}-outline`, paint: { 'line-color': '#ffffff', 'line-width': 1.25, 'line-opacity': opacity } });
     }
-    this.put('image', key, sources, layers);
+    this.put(name, key, sources, layers);
   }
 
   private boundaryLayer(b: Boundary | null) {
@@ -1077,24 +1080,24 @@ export class MapController {
     return k;
   }
 
-  private features(fc: FeatureCollection | null, footprint: LatLngBounds | null) {
-    if (!fc && !footprint) return this.drop('features');
+  /** A result's shapes, or the outline of its area when it has none. */
+  private features(name: string, fc: FeatureCollection | null, footprint: LatLngBounds) {
     const data: FeatureCollection = fc ?? {
       type: 'FeatureCollection',
       features: [
         {
           type: 'Feature',
           properties: {},
-          geometry: { type: 'Polygon', coordinates: [[[footprint![0][1], footprint![0][0]], [footprint![1][1], footprint![0][0]], [footprint![1][1], footprint![1][0]], [footprint![0][1], footprint![1][0]], [footprint![0][1], footprint![0][0]]]] },
+          geometry: { type: 'Polygon', coordinates: [[[footprint[0][1], footprint[0][0]], [footprint[1][1], footprint[0][0]], [footprint[1][1], footprint[1][0]], [footprint[0][1], footprint[1][0]], [footprint[0][1], footprint[0][0]]]] },
         },
       ],
     };
-    const key = fc ? `fc:${this.keyOf(fc)}` : `fp:${footprint!.flat().join(',')}`;
+    const key = fc ? `fc:${this.keyOf(fc)}` : `fp:${footprint.flat().join(',')}`;
     const blue = '#5ab0f0';
-    this.put('features', key, { [`${P}features`]: { type: 'geojson', data } }, [
-      { id: `${P}features-fill`, type: 'fill', source: `${P}features`, filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'fill-color': blue, 'fill-opacity': fc ? 0.18 : 0.2 } },
-      { id: `${P}features-line`, type: 'line', source: `${P}features`, filter: ['!=', ['geometry-type'], 'Point'], paint: { 'line-color': ['coalesce', ['get', 'stroke'], blue], 'line-width': ['coalesce', ['get', 'stroke-width'], 2] } },
-      { id: `${P}features-point`, type: 'circle', source: `${P}features`, filter: ['==', ['geometry-type'], 'Point'], paint: { 'circle-radius': 5, 'circle-color': blue, 'circle-opacity': 0.6, 'circle-stroke-color': blue, 'circle-stroke-width': 2 } },
+    this.put(name, key, { [`${P}${name}`]: { type: 'geojson', data } }, [
+      { id: `${P}${name}-fill`, type: 'fill', source: `${P}${name}`, filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'fill-color': blue, 'fill-opacity': fc ? 0.18 : 0.2 } },
+      { id: `${P}${name}-line`, type: 'line', source: `${P}${name}`, filter: ['!=', ['geometry-type'], 'Point'], paint: { 'line-color': ['coalesce', ['get', 'stroke'], blue], 'line-width': ['coalesce', ['get', 'stroke-width'], 2] } },
+      { id: `${P}${name}-point`, type: 'circle', source: `${P}${name}`, filter: ['==', ['geometry-type'], 'Point'], paint: { 'circle-radius': 5, 'circle-color': blue, 'circle-opacity': 0.6, 'circle-stroke-color': blue, 'circle-stroke-width': 2 } },
     ]);
   }
 

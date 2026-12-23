@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { mapState, openTool, start } from './helpers';
+import { openTool, resultLayerIds, start } from './helpers';
 
 test('residential plot: sample images reveal a neighbour extension across the boundary', async ({ page }) => {
   const errors = await start(page);
@@ -29,7 +29,7 @@ test('residential plot: sample images reveal a neighbour extension across the bo
   const fc = JSON.parse(Buffer.concat(await (await dl.createReadStream()).toArray()).toString('utf8'));
   expect(fc.features.length).toBeGreaterThan(0);
   expect(fc.features[0].geometry.type).toBe('MultiPolygon');
-  await expect.poll(() => mapState<boolean>(page, `m => !!m.getLayer('tx-image-r')`)).toBe(true);
+  await expect.poll(() => resultLayerIds(page, ':image-r').then(ids => ids.length > 0)).toBe(true);
   expect(errors).toEqual([]);
 });
 

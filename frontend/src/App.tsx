@@ -16,6 +16,7 @@ import type { Target } from './components/SettingsModal';
 import ToolHub from './components/ToolHub';
 import { chat, getAiMode, type AiMode, type ChatTurn } from './lib/ai';
 import { downloadText, safeFilename } from './lib/download';
+import { NO_LAYERS, addResult, keepsLayers, type LayerState } from './lib/layers';
 import { usePrefs } from './lib/prefs';
 import { buildProject, mergeReports, parseProject, type Project } from './lib/project';
 import { loadReports, saveReports } from './lib/reports';
@@ -91,6 +92,21 @@ export default function App() {
     }
   };
   const [output, setOutput] = useState<ToolOutput | null>(null);
+  // Results stay on the map as layers when another tool opens or runs; the report area shows the open tool's only.
+  const [layers, setLayers] = useState<LayerState>(NO_LAYERS);
+  const showResult = useCallback((out: ToolOutput | null) => {
+    setOutput(out);
+    if (out) setLayers(s => addResult(s, out, new Date()));
+  }, []);
+  // Signing out or changing account takes the results off the map. While the account is unknown (null: the server could
+  // not be reached) nothing changes.
+  const userId = account.me ? (account.me.user?.id ?? null) : undefined;
+  const lastUser = useRef<string | null>(null);
+  useEffect(() => {
+    if (userId === undefined) return;
+    if (!keepsLayers(lastUser.current, userId)) setLayers(NO_LAYERS);
+    lastUser.current = userId;
+  }, [userId]);
   const [boundary, setBoundaryState] = useState<Boundary | null>(() => getJSON('boundary', null));
   const [drawPts, setDrawPts] = useState<[number, number][] | null>(null);
   // The map's place card and search: the clicked point, where to fly, and a point handed to a tool from the card.
@@ -167,6 +183,7 @@ export default function App() {
     setSession(null);
     setTool(null);
     setOutput(null);
+    setLayers(NO_LAYERS);
     setDrawPts(null);
     setView('explore');
   };
@@ -465,9 +482,8 @@ export default function App() {
                 <Suspense fallback={<div className="map-container map-loading" aria-busy="true" />}>
                 <MapPanel
                   target={target}
-                  bounds={output?.map?.bounds ?? null}
-                  geojson={drawPts ? null : (output?.map?.geojson ?? null)}
-                  image={output?.map?.image ?? null}
+                  layers={layers}
+                  onLayers={setLayers}
                   boundary={boundary}
                   draw={draw}
                   areas={areas}
@@ -555,17 +571,17 @@ export default function App() {
                       </div>
                     )}
                     <Suspense fallback={<Loading />}>
-                      {tool === 'forest' && <ForestLossTool onOutput={setOutput} boundary={boundary} />}
-                      {tool === 'carbon' && <CarbonTool onOutput={setOutput} />}
-                      {tool === 'residential' && <ResidentialPlotTool onOutput={setOutput} boundary={boundary} onBoundary={setBoundary} />}
-                      {tool === 'survey' && <SurveyTool onOutput={setOutput} boundary={boundary} onBoundary={setBoundary} drawPoints={drawPts} onDraw={setDrawPts} />}
-                      {(tool === 'weather' || tool === 'satellite') && <DataTool key={`${tool}:${toolPlace?.lat ?? ''},${toolPlace?.lon ?? ''}`} variant={tool} onOutput={setOutput} boundary={boundary} target={toolPlace ?? target} openFetch={toolPlace != null} onOpenTool={openTool} />}
-                      {tool === 'landcover' && <LandCoverTool onOutput={setOutput} boundary={boundary} />}
-                      {tool === 'terrain' && <TerrainTool onOutput={setOutput} boundary={boundary} onBoundary={setBoundary} />}
-                      {tool === 'photo' && <PhotoTool onOutput={setOutput} />}
-                      {tool === 'radar' && <RadarTool onOutput={setOutput} boundary={boundary} target={target} />}
-                      {tool === 'water' && <WaterTool onOutput={setOutput} boundary={boundary} />}
-                      {tool === 'canopy' && <CanopyTool onOutput={setOutput} />}
+                      {tool === 'forest' && <ForestLossTool onOutput={showResult} boundary={boundary} />}
+                      {tool === 'carbon' && <CarbonTool onOutput={showResult} />}
+                      {tool === 'residential' && <ResidentialPlotTool onOutput={showResult} boundary={boundary} onBoundary={setBoundary} />}
+                      {tool === 'survey' && <SurveyTool onOutput={showResult} boundary={boundary} onBoundary={setBoundary} drawPoints={drawPts} onDraw={setDrawPts} />}
+                      {(tool === 'weather' || tool === 'satellite') && <DataTool key={`${tool}:${toolPlace?.lat ?? ''},${toolPlace?.lon ?? ''}`} variant={tool} onOutput={showResult} boundary={boundary} target={toolPlace ?? target} openFetch={toolPlace != null} onOpenTool={openTool} />}
+                      {tool === 'landcover' && <LandCoverTool onOutput={showResult} boundary={boundary} />}
+                      {tool === 'terrain' && <TerrainTool onOutput={showResult} boundary={boundary} onBoundary={setBoundary} />}
+                      {tool === 'photo' && <PhotoTool onOutput={showResult} />}
+                      {tool === 'radar' && <RadarTool onOutput={showResult} boundary={boundary} target={target} />}
+                      {tool === 'water' && <WaterTool onOutput={showResult} boundary={boundary} />}
+                      {tool === 'canopy' && <CanopyTool onOutput={showResult} />}
                     </Suspense>
                   </section>
 
