@@ -52,13 +52,13 @@ project document as an optional `map`. One new server call tells which results t
 
 **Produces:** `POST /api/jobs/links`, body `{"ids": [str]}` (at most 500), answer `{"links": {id: token | null}}`
 
-- [ ] **Step 1: Write the failing tests** (`test_links_only_for_own_results`): the owner gets a token that opens a picture
+- [x] **Step 1: Write the failing tests** (`test_links_only_for_own_results`): the owner gets a token that opens a picture
   without a session; a friend, a stranger and an unknown or badly formed id all get `null`; after `storage.purge_old()` the
   owner gets `null`; 501 ids give 422. `test_project_too_large`: the 413 text contains "results on the map".
-- [ ] **Step 2:** Run them. Expected: FAIL (404 or 405 for the call; text missing).
-- [ ] **Step 3: Implement** with one database query for all ids, `auth.can_read` and `signing.sign("job", id)`. Declare the route
+- [x] **Step 2:** Run them. Expected: FAIL (404 or 405 for the call; text missing).
+- [x] **Step 3: Implement** with one database query for all ids, `auth.can_read` and `signing.sign("job", id)`. Declare the route
   before `/api/jobs/{job_id}`. The same `null` for "deleted" and "not yours".
-- [ ] **Step 4:** Run the two test files that touch jobs and accounts, and mypy. Expected: pass. Commit "Say which results can be opened".
+- [x] **Step 4:** Run the two test files that touch jobs and accounts, and mypy. Expected: pass. Commit "Say which results can be opened".
 
 ### Task 2: The saved form of the map
 
@@ -75,7 +75,7 @@ export const jobIds: (m: SavedMap) => string[];
 // layers.ts: ResultLayer gets  lost?: 'expired' | 'unavailable'
 ```
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
   - round trip through JSON keeps order, names, opacity, visibility, shapes, legend, pair and place
   - `saveMap` leaves out `t=` in picture, tile and outline links, and `lost`
   - `parseMap` drops entries with a link to `https://example.org/x.png`, `//example.org/x`, `/api/jobs/<id>/../../x`, or a legend
@@ -84,9 +84,9 @@ export const jobIds: (m: SavedMap) => string[];
     dropped result loses that side, or closes when none is left; a place outside the world becomes `null`
   - `openMap`: a token is added to all three links; `null` gives `lost: 'expired'` (own) or `'unavailable'`; `links === null`
     marks nothing; shapes-only results are never lost; `zoom` is `null`, so nothing moves the map
-- [ ] **Step 2:** Run `npm test`. Expected: the new file fails.
-- [ ] **Step 3: Implement.** Keys do not change, so the pair and rerun matching keep working.
-- [ ] **Step 4:** Run `npm test` and `npm run lint`. Expected: pass. Commit "A saved form of the map".
+- [x] **Step 2:** Run `npm test`. Expected: the new file fails.
+- [x] **Step 3: Implement.** Keys do not change, so the pair and rerun matching keep working.
+- [x] **Step 4:** Run `npm test` and `npm run lint`. Expected: pass. Commit "A saved form of the map".
 
 ### Task 3: Projects carry the map
 
@@ -94,50 +94,50 @@ export const jobIds: (m: SavedMap) => string[];
 
 **Consumes:** Tasks 1 and 2. **Produces:** `Project.map?: SavedMap | null`; `applyProject(p: Project, done: string, own: boolean): Promise<boolean>`
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
   - unit: a project without `map` still opens; a broken `map` gives `null` and the rest opens
   - browser, signed in: run two tools, rename one, set opacity and order, save, end the session, open the project: same rows in the
     same order, name and opacity, the same picture on the map; the message says "2 results on the map"
   - file import in the same browser gives the same rows
   - with one result on the map, opening asks; Cancel changes neither map nor reports
   - "Update with current" asks with "The 2 results saved in it will be removed from it." when the map is empty and the project has some
-- [ ] **Step 2:** Run. Expected: FAIL.
-- [ ] **Step 3: Implement.** Ask first, then fetch links, then apply everything at once. `own` is `p.access === 'owner'`; a file is
+- [x] **Step 2:** Run. Expected: FAIL.
+- [x] **Step 3: Implement.** Ask first, then fetch links, then apply everything at once. `own` is `p.access === 'owner'`; a file is
   `false`. The `/api/projects` list does not say how many results a project holds, so "Update with current" reads the project
   when the map is empty.
-- [ ] **Step 4:** Run `projects`, `accounts`, `phase6` and `layers` specs, `npm test`, lint. Expected: pass. Commit "Projects bring the map back".
+- [x] **Step 4:** Run `projects`, `accounts`, `phase6` and `layers` specs, `npm test`, lint. Expected: pass. Commit "Projects bring the map back".
 
 ### Task 4: Results without a picture
 
 **Files:** Modify `ResultLayers.tsx`, `MapController.ts`, `MapPanel.tsx`; test `projects.spec.ts`
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
   - a result deleted on the server (`DELETE /api/jobs/{id}`) after saving: its row shows "No longer on the server. Run it again."
     even while switched off, the other result draws, and no picture of the deleted one is requested
   - a friend opens a shared project: "Its picture is not available: …", shapes are drawn; the friend saves with edit rights; the
     owner opens it and sees the pictures
   - `/api/jobs/links` answering 500: no row is marked
   - an imported file with a link to another address: no request leaves for it
-- [ ] **Step 2:** Run. Expected: FAIL.
-- [ ] **Step 3: Implement.** `lost` decides the text and is not asked again; the controller skips the picture of a lost result and
+- [x] **Step 2:** Run. Expected: FAIL.
+- [x] **Step 3: Implement.** `lost` decides the text and is not asked again; the controller skips the picture of a lost result and
   keeps its shapes. Results without `lost` keep today's check. Without a picture the legend stays, below the message.
-- [ ] **Step 4:** Run `projects`, `layers` and `compare` specs. Expected: pass. Commit "Say which results have no picture any more".
+- [x] **Step 4:** Run `projects`, `layers` and `compare` specs. Expected: pass. Commit "Say which results have no picture any more".
 
 ### Task 5: Where the map was
 
 **Files:** Modify `MapController.ts` (`MapView`, `flyTo`), `MapPanel.tsx`, `App.tsx`; test `projects.spec.ts`
 
-- [ ] **Step 1: Write the failing tests:** move, zoom and turn the map, save, reload, open: centre within 0.001°, zoom within 0.01,
+- [x] **Step 1: Write the failing tests:** move, zoom and turn the map, save, reload, open: centre within 0.001°, zoom within 0.01,
   same bearing and pitch; an open Compare comes back with its sides; going to Reports and back does not move the map again.
-- [ ] **Step 2:** Run. Expected: FAIL.
-- [ ] **Step 3: Implement.** `MapView` also reports centre, bearing and pitch; the app keeps the latest in a ref. `focus` takes bearing,
+- [x] **Step 2:** Run. Expected: FAIL.
+- [x] **Step 3: Implement.** `MapView` also reports centre, bearing and pitch; the app keeps the latest in a ref. `focus` takes bearing,
   pitch and `jump: true`, and is cleared once used. That also ends the older fault where a place search flew again after Reports.
-- [ ] **Step 4:** Run `projects`, `place`, `maps`, `mobile` specs. Expected: pass. Commit "Projects remember where the map was".
+- [x] **Step 4:** Run `projects`, `place`, `maps`, `mobile` specs. Expected: pass. Commit "Projects remember where the map was".
 
 ### Task 6: Guide and full check
 
-- [ ] **Step 1:** README: under "Results as layers" replace "The list is not saved …" with how projects keep it, how long pictures
+- [x] **Step 1:** README: under "Results as layers" replace "The list is not saved …" with how projects keep it, how long pictures
   last, and what people you share with see.
-- [ ] **Step 2:** Screenshots of the Layers panel with an expired and an unavailable result at 1440 × 900 and Pixel 7, dark and light.
-- [ ] **Step 3:** Lint, unit tests, build size, mypy, all server tests, the full browser suite. Expected: pass.
-- [ ] **Step 4:** Commit, then the final review against the Review Focus.
+- [x] **Step 2:** Screenshots of the Layers panel with an expired and an unavailable result at 1440 × 900 and Pixel 7, dark and light.
+- [x] **Step 3:** Lint, unit tests, build size, mypy, all server tests, the full browser suite. Expected: pass.
+- [x] **Step 4:** Commit, then the final review against the Review Focus.
