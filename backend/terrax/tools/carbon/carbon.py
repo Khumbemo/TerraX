@@ -71,6 +71,22 @@ def _num(v) -> float | None:
     return x if math.isfinite(x) else None
 
 
+#: Units a column title can name, as (word, factor to the unit used here, name shown). Titles without one are read as cm, m and m².
+#: The unit used here comes first: "Diameter in cm" is in centimetres, not inches.
+DIAMETER_UNITS = [("cm", 1.0, "cm"), ("mm", 0.1, "millimetres"), ("in", 2.54, "inches"), ("inch", 2.54, "inches"), ("inches", 2.54, "inches")]
+HEIGHT_UNITS = [("m", 1.0, "m"), ("cm", 0.01, "centimetres"), ("ft", 0.3048, "feet"), ("feet", 0.3048, "feet"), ("foot", 0.3048, "feet")]
+AREA_UNITS = [("m2", 1.0, "m²"), ("ha", 1e4, "hectares"), ("hectare", 1e4, "hectares"), ("hectares", 1e4, "hectares"),
+              ("acre", 4046.8564224, "acres"), ("acres", 4046.8564224, "acres")]
+
+
+def _unit(title: str, units: list[tuple[str, float, str]]) -> tuple[float, str]:
+    """The factor and name of the unit a column title gives, e.g. "DBH (in)", "height_ft" or "Area_ha"."""
+    words = re.findall(r"[a-z]+\d?", title.lower().replace("²", "2"))[1:]  # the first word is the quantity
+    if units is DIAMETER_UNITS and re.search(r"\(\s*(m|met(er|re)s?)\s*\)", title, re.I):
+        return 100.0, "metres"  # only in brackets: "DBH at 1.3 m" gives the height it was measured at
+    return next(((k, name) for w, k, name in units if w in words), units[0][1:])
+
+
 MAX_DBH = 1500.0  # cm; wider than any measured tree trunk, so such values are entry or unit errors
 MM_LIKELY_MEDIAN = 100.0  # cm; a median trunk diameter this large means the column is almost certainly in millimetres
 MAX_HEIGHT = 120.0  # m; the tallest measured tree (a coast redwood) is about 116 m, so taller values are entry or unit errors
@@ -93,6 +109,17 @@ def parse_inventory(text: str, filename: str) -> dict:
     is_fc = col["survey"] >= 0 and col["plot"] >= 0 and "DBH_MeasHt" in header
     get = lambda r, k: r[col[k]] if 0 <= col[k] < len(r) else None
     trees, warnings, gbh_used = [], [], 0
+    factor = {"dbh": 1.0, "gbh": 1.0, "height": 1.0, "size": 1.0}
+    for key, units in (("dbh", DIAMETER_UNITS), ("gbh", DIAMETER_UNITS), ("height", HEIGHT_UNITS), ("size", AREA_UNITS)):
+        if col[key] >= 0:
+            factor[key], unit = _unit(header[col[key]], units)
+            if factor[key] != 1:
+                warnings.append(f"“{header[col[key]]}” was read as {unit} and converted to {units[0][2]}.")
+
+    def measure(r, key: str) -> float | None:
+        v = _num(get(r, key))
+        return None if v is None else v * factor[key]
+
     for r in rows[hi + 1 :]:
         if all(not c.strip() for c in r):
             if is_fc:
@@ -100,7 +127,7 @@ def parse_inventory(text: str, filename: str) -> dict:
             continue
         if r and r[0].strip().startswith("---"):
             break
-        dbh_raw, gbh_raw = _num(get(r, "dbh")), _num(get(r, "gbh"))
+        dbh_raw, gbh_raw = measure(r, "dbh"), measure(r, "gbh")
         # Text or a negative number where a diameter was typed is an entry error; 0 or blank means not measured (seedlings).
         entered = any((get(r, k) or "").strip() not in ("", "—", "-") and ((x := _num(get(r, k))) is None or x < 0) for k in ("dbh", "gbh"))
         dbh = dbh_raw if dbh_raw and dbh_raw > 0 else None
@@ -108,11 +135,11 @@ def parse_inventory(text: str, filename: str) -> dict:
         if not dbh and gbh_raw and gbh_raw > 0:
             dbh, src = gbh_raw / math.pi, "GBH"
             gbh_used += 1
-        h = _num(get(r, "height"))
+        h = measure(r, "height")
         count = _num(get(r, "count"))
         plot = " · ".join(x for x in [(get(r, "survey") or "").strip(), (get(r, "plot") or "").strip()] if x) or "All trees"
         trees.append({
-            "plot": plot, "plotAreaM2": (_num(get(r, "size")) or 0) if col["size"] >= 0 else 0,
+            "plot": plot, "plotAreaM2": (measure(r, "size") or 0) if col["size"] >= 0 else 0,
             "species": (get(r, "species") or "").strip() or "Unidentified", "dbh": dbh, "dbhFrom": src,
             "height": h if h and h > 0 else None, "status": (get(r, "status") or "").strip().lower() or "live",
             "count": 1 if is_fc and dbh else (round(count) if count and count > 0 else 1), "measHeight": _num(get(r, "measHt")),

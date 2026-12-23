@@ -141,7 +141,7 @@ def _fill_notes(r: Raster) -> list[str]:
 def _dem(ctx: ToolContext, inputs: dict) -> Raster:
     """The elevation model; an image with three or more bands is refused (a DEM has one elevation band). A standard
     fill value the file does not declare is treated as no data, with a warning."""
-    r = raster(ctx, inputs, "dem", pixels=settings().dem_pixels)
+    r = raster(ctx, inputs, "dem", pixels=settings().dem_pixels, heights=True)
     if r.meta.bands >= 3:
         raise ToolError(f"{r.meta.filename} has {r.meta.bands} bands, so it looks like an image rather than an elevation model, which has one band of heights. "
                         "Use a DEM such as SRTM, Copernicus GLO-30 or a LiDAR terrain model.")

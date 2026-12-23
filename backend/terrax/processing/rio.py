@@ -4,14 +4,18 @@ metres) so areas and slopes are computed in real units."""
 
 from __future__ import annotations
 
+import hashlib
 import math
+import os
+import tempfile
+import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
 
 import numpy as np
 import rasterio
 from rasterio.enums import Resampling
-from rasterio.transform import from_bounds
+from rasterio.transform import Affine, from_bounds
 from rasterio.warp import transform_bounds
 from rasterio.windows import Window
 
@@ -73,6 +77,87 @@ class Meta:
         }
 
 
+def _north_up_grid(t: Affine, width: int, height: int) -> tuple[Affine, int, int] | None:
+    """The north-up grid that covers a rotated, sheared or flipped one with cells of the same size; None when the grid is
+    north-up already (a tilt of under a tenth of a cell across the whole image is rounding)."""
+    turned = abs(t.b) * height > 0.1 * abs(t.a) or abs(t.d) * width > 0.1 * abs(t.e)
+    if not turned and t.a > 0 and t.e < 0:
+        return None
+    xs, ys = zip(*(t * p for p in ((0, 0), (width, 0), (width, height), (0, height))), strict=True)
+    dx, dy = math.hypot(t.a, t.d), math.hypot(t.b, t.e)
+    if turned:  # square cells of the same area: a side of the old cell is no longer a side of the new one
+        dx = dy = math.sqrt(abs(t.a * t.e - t.b * t.d))
+    if not dx or not dy:
+        return None
+    w, h = max(1, math.ceil((max(xs) - min(xs)) / dx - 1e-6)), max(1, math.ceil((max(ys) - min(ys)) / dy - 1e-6))
+    return Affine(dx, 0, min(xs), 0, -dy, max(ys)), w, h
+
+
+#: For whole-number images without a no-data value, a wider type with room for one, for the corners around a turned image.
+_WIDER = {"uint8": "int16", "int8": "int16", "uint16": "int32", "int16": "int32"}
+
+
+#: What elevation files write where they have no data, also when they do not declare it.
+_VOID = (-9999.0, -99999.0, -32767.0, -32768.0)
+
+
+def _undeclared_void(ds) -> float | None:
+    low = min((float(np.nanmin(b)) for _, w in ds.block_windows(1) if np.isfinite(b := ds.read(1, window=w).astype(np.float64)).any()), default=0.0)
+    return low if low in _VOID or low < -1e30 else None
+
+
+def _copies(path: Path) -> Path:
+    """Where the north-up copy of a file goes: beside an upload, so it is deleted with it; for a person's own file, a temporary folder."""
+    full = path.resolve()
+    if settings().storage_dir.resolve() in full.parents:
+        return path.parent / ".north-up"
+    return Path(tempfile.gettempdir()) / "terrax-north-up" / hashlib.sha256(str(full).encode()).hexdigest()[:16]
+
+
+def north_up(path: Path, heights: bool = False) -> Path:
+    """`path`, or for an image whose rows do not run west to east from the north, a north-up copy of it
+    (cells copied from the nearest one, so classes, flags and digital numbers keep their values; `heights` are interpolated
+    between the four nearest, as copied ones would form steps that a slope is made of).
+
+    Everything that reads rasters here takes a raster's bounding box as its grid. For a rotated image that box is larger
+    than the image, so areas came out too large and slopes too gentle."""
+    from rasterio.vrt import WarpedVRT
+
+    with rasterio.open(path) as ds:
+        grid = None if ds.transform is None or ds.transform.is_identity else _north_up_grid(ds.transform, ds.width, ds.height)
+        if grid is None:
+            return path
+        out = _copies(path) / (path.stem + (".heights.tif" if heights else ".tif"))
+        if out.exists() and out.stat().st_mtime >= path.stat().st_mtime:
+            return out
+        transform, width, height = grid
+        dtype = ds.dtypes[0]
+        nodata = void = ds.nodata
+        if heights:
+            dtype, nodata = ("float64" if dtype == "float64" else "float32"), float("nan")
+            void = _undeclared_void(ds) if void is None else void
+        elif nodata is None:
+            dtype = _WIDER.get(dtype, dtype if np.dtype(dtype).kind == "f" else "float64")
+            nodata = float("nan") if np.dtype(dtype).kind == "f" else float(np.iinfo(dtype).min)
+        crs = ds.crs or rasterio.crs.CRS.from_epsg(3857)  # without a CRS any will do: both sides are the same plane
+        profile = {"driver": "GTiff", "dtype": dtype, "count": ds.count, "crs": ds.crs, "transform": transform, "width": width, "height": height, "nodata": nodata,
+                   "tiled": True, "blockxsize": 256, "blockysize": 256, "compress": "deflate", "BIGTIFF": "IF_SAFER"}
+        out.parent.mkdir(parents=True, exist_ok=True)
+        tmp = out.with_name(f"{out.stem}.{uuid.uuid4().hex[:8]}.tmp")
+        try:
+            with WarpedVRT(ds, src_crs=crs, crs=crs, transform=transform, width=width, height=height, resampling=Resampling.bilinear if heights else Resampling.nearest,
+                           src_nodata=void, nodata=nodata, dtype=dtype, init_dest_nodata=True) as vrt, rasterio.open(tmp, "w", **profile) as dst:
+                for i, d in enumerate(ds.descriptions):
+                    if d:
+                        dst.set_band_description(i + 1, d)
+                for _, win in dst.block_windows(1):
+                    dst.write(vrt.read(window=win), window=win)
+            os.replace(tmp, out)
+        finally:
+            tmp.unlink(missing_ok=True)
+    return out
+
+
 @dataclass
 class Grid:
     width: int
@@ -87,13 +172,28 @@ class Raster:
     Tools that hold the whole grid in memory use the default budget
     (TERRAX_GRID_PIXELS); tools that work in strips pass the larger
     full-resolution budget (TERRAX_MAX_PIXELS) and read with `read_rows`.
+    `heights` marks elevation and canopy height rasters, which are interpolated when a rotated image is turned north-up.
     """
 
-    def __init__(self, path: Path, filename: str | None = None, max_pixels: int | None = None):
-        self.path = Path(path)
+    def __init__(self, path: Path, filename: str | None = None, max_pixels: int | None = None, heights: bool = False):
+        source = Path(path)
+        #: The file the pixels are read from: the upload, or its north-up copy.
+        self.path = north_up(source, heights)
         limit = max_pixels or settings().grid_pixels
+        warnings: list[str] = []
+        dtype = nodata = None
+        self._fill: float | None = None  # marks the corners around a turned image, unlike a no-data value of the file itself
+        if self.path != source:
+            with rasterio.open(source) as src:
+                dtype, nodata = src.dtypes[0], src.nodata
+                if abs(src.transform.b) > 0 or abs(src.transform.d) > 0:
+                    warnings.append("The image is on a rotated grid, so it was turned north-up "
+                                    f"({'heights interpolated between the four nearest cells' if heights else 'each cell copied from the nearest one, up to half a cell off'}).")
         with rasterio.open(self.path) as ds:
-            warnings: list[str] = []
+            if self.path == source:
+                dtype, nodata = ds.dtypes[0], ds.nodata
+            elif nodata is None and ds.nodata is not None and not math.isnan(ds.nodata):
+                self._fill = float(ds.nodata)
             bbox = pixel = None
             georef = ds.transform is not None and not ds.transform.is_identity
             if georef:
@@ -129,12 +229,11 @@ class Raster:
                 warnings.append(f"The {ds.width}×{ds.height} raster was resampled to {self.gw}×{self.gh} (nearest neighbour) for analysis.")
             self.crs = crs
             self.meta = Meta(
-                filename=filename or self.path.name, size_bytes=self.path.stat().st_size, width=ds.width, height=ds.height, bands=ds.count,
-                nodata=None if ds.nodata is None or (isinstance(ds.nodata, float) and math.isnan(ds.nodata)) else float(ds.nodata),
+                filename=filename or source.name, size_bytes=source.stat().st_size, width=ds.width, height=ds.height, bands=ds.count,
+                nodata=None if nodata is None or math.isnan(nodata) else float(nodata),
                 bbox=bbox, epsg=epsg, geographic=geographic or epsg == 4326, crs_wkt=crs.to_wkt() if crs else None, latlng_bounds=latlng,
-                pixel_size=pixel, band_names=[d or f"Band {i + 1}" for i, d in enumerate(ds.descriptions)], dtype=ds.dtypes[0], warnings=warnings,
+                pixel_size=pixel, band_names=[d or f"Band {i + 1}" for i, d in enumerate(ds.descriptions)], dtype=dtype or ds.dtypes[0], warnings=warnings,
             )
-            self._nan_nodata = ds.nodata is not None and isinstance(ds.nodata, float) and math.isnan(ds.nodata)
 
     @property
     def transform(self):
@@ -159,6 +258,8 @@ class Raster:
         bad = ~np.isfinite(a)
         if self.meta.nodata is not None:
             bad |= a == np.float32(self.meta.nodata)
+        if self._fill is not None:
+            bad |= a == np.float32(self._fill)
         a[bad] = np.nan
         return a
 
@@ -289,7 +390,7 @@ def ground_geometry(meta: Meta, width: int, height: int) -> Ground | None:
     """Ground geometry, or None when the CRS has no known ground units.
 
     Geographic cells use exact WGS84 ellipsoid areas (via authalic latitude);
-    Web Mercator cells are corrected by cos²(latitude); UTM cells keep their grid
+    Web Mercator cells are measured on the ellipsoid at their latitude; UTM cells keep their grid
     spacing (scale 0.9996–1.001, so distances and slopes are within 0.1 %) but take
     their areas from the ellipsoid, since areas go with the scale's square and grid
     areas would be up to about 0.2 % off near a zone's edge; any other projected CRS
@@ -314,8 +415,10 @@ def ground_geometry(meta: Meta, width: int, height: int) -> Ground | None:
     if meta.epsg in (3857, 900913):
         y = maxy - (rows + 0.5) * ch
         lat = 2 * np.arctan(np.exp(y / 6378137)) - math.pi / 2
-        c = np.cos(lat)
-        return Ground(cw * ch * c**2, cw * c, ch * c, "Web Mercator pixel sizes were corrected for latitude (× cos φ per side).")
+        # x = a λ and dy/dφ = a / cos φ, with geodetic latitude: a metre of the map is N cos φ / a of ground east and M cos φ / a north.
+        m_rad, n_rad = ellipsoid_radii(np.degrees(lat))
+        c = np.cos(lat) / WGS84_A
+        return Ground(cw * ch * c**2 * m_rad * n_rad, cw * c * n_rad, ch * c * m_rad, "Web Mercator pixel sizes were measured on the WGS84 ellipsoid at each row's latitude.")
     if is_utm(meta.epsg) and meta.crs_wkt:
         g = _geodesic_ground(meta, width, height, cw, ch)
         if g is not None:
