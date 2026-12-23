@@ -162,11 +162,52 @@ def decode_text(src: bytes) -> str:
         return src.decode("cp1252", errors="replace")
 
 
+EXCEL_EXT = {".xlsx", ".xlsm", ".xls"}
+#: The first bytes of a workbook from before Excel 2007.
+OLD_EXCEL = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"
+
+
+def is_workbook(path: Path) -> bool:
+    """An Excel file by its name and content: programs also save plain text, and web pages, under the name .xls."""
+    if path.suffix.lower() not in EXCEL_EXT:
+        return False
+    with open(path, "rb") as f:
+        start = f.read(512)
+    if start.startswith((b"PK", OLD_EXCEL)) or path.suffix.lower() != ".xls":
+        return True
+    if b"<" in start and re.search(rb"<(!doctype|html|table|\?xml)", start, re.I):
+        raise ValueError(f"{path.name} is a web page saved under an Excel name. Open it in Excel, save it as .xlsx, and upload that.")
+    return False
+
+
+def _old_excel_rows(path: Path) -> tuple[list[list[Any]], bool]:
+    import xlrd
+
+    try:
+        wb = xlrd.open_workbook(path, logfile=io.StringIO())
+        ws = wb.sheet_by_index(0)
+        kinds = {xlrd.XL_CELL_DATE: lambda v: xlrd.xldate_as_datetime(v, wb.datemode), xlrd.XL_CELL_BOOLEAN: bool, xlrd.XL_CELL_TEXT: str,
+                 xlrd.XL_CELL_NUMBER: lambda v: int(v) if v.is_integer() else v}  # every number is stored with decimals
+        return [[kinds[c.ctype](c.value) if c.ctype in kinds else None for c in ws.row(i)] for i in range(ws.nrows)], wb.nsheets > 1
+    except Exception as err:
+        if "encrypted" in str(err).lower():
+            raise ValueError(f"{path.name} is protected by a password. Save a copy without one and upload that.") from None
+        raise ValueError(f"{path.name} is incomplete or damaged. Open it in Excel, save it as .xlsx, and upload that.") from None
+
+
 def excel_rows(path: Path) -> tuple[list[list[Any]], bool]:
     """The first worksheet's rows, and whether the workbook has others."""
     from openpyxl import load_workbook
 
-    wb = load_workbook(path, read_only=True, data_only=True)
+    with open(path, "rb") as f:
+        if f.read(8) == OLD_EXCEL:
+            return _old_excel_rows(path)
+    if path.suffix.lower() == ".xls":  # a new workbook under the old name, which openpyxl refuses by its name
+        return _sheet(load_workbook(io.BytesIO(path.read_bytes()), read_only=True, data_only=True))
+    return _sheet(load_workbook(path, read_only=True, data_only=True))
+
+
+def _sheet(wb: Any) -> tuple[list[list[Any]], bool]:
     try:
         return [list(r) for r in wb.worksheets[0].iter_rows(values_only=True)], len(wb.worksheets) > 1
     finally:
@@ -176,7 +217,7 @@ def excel_rows(path: Path) -> tuple[list[list[Any]], bool]:
 def text_rows(path: Path, is_header: Callable[[list[str]], bool]) -> list[list[str]]:
     """A table's rows as text, from a workbook or a delimited file. The delimiter is the one that splits the header row, the first
     row `is_header` accepts, into the most columns."""
-    if path.suffix.lower() in (".xlsx", ".xlsm"):
+    if is_workbook(path):
         plain = lambda v: "" if v is None else str(int(v)) if isinstance(v, float) and v.is_integer() else str(v)
         return [[plain(v) for v in r] for r in excel_rows(path)[0]]
     text = decode_text(path.read_bytes())
@@ -419,9 +460,9 @@ def read_table(path: Path, filename: str | None = None) -> Table:
     filename = filename or path.name
     size = path.stat().st_size
     ext = path.suffix.lower()
-    if ext in (".xlsx", ".xlsm"):
+    if is_workbook(path):
         sheet, more = excel_rows(path)
-        t = build_table(filename, "XLSX", size, sheet)
+        t = build_table(filename, "XLS" if ext == ".xls" else "XLSX", size, sheet)
         if more:
             t.warnings.append("Only the first worksheet was read.")
         return t

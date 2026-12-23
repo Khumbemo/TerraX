@@ -815,6 +815,8 @@
     "format": 2,
     "csv": 2,
     "xlsx": 2,
+    "xls": 2,
+    "heic": 2,
     "tif": 2,
     "geojson": 2,
     "kml": 2,
@@ -827,7 +829,7 @@
    "phrases": [
     "which (file|format)|what (file|format)|supported format|can i upload|how (do|can) i (upload|load|add)"
    ],
-   "answer": "Each tool has its own upload box (drag and drop or click):\n\n- **GeoTIFF** (.tif): Forest loss, Satellite imagery, Terrain, climate grids\n- **Tables** (.csv, .tsv, .xlsx): Weather & climate, index time series, tree inventories\n- **Vectors** (.geojson, .kml, .kmz, .gpx, .gpkg, CSV or Excel lat/lon, zipped shapefile): Land survey\n- **Photos** (.jpg, .png, .webp): Space & aerial photos\n\nFiles are uploaded to the TerraX server, which runs the analysis. Legacy .xls needs converting first (save as .xlsx).",
+   "answer": "Each tool has its own upload box (drag and drop or click):\n\n- **GeoTIFF** (.tif): Forest loss, Satellite imagery, Terrain, climate grids\n- **Tables** (.csv, .tsv, .xlsx, .xls): Weather & climate, index time series, tree inventories\n- **Vectors** (.geojson, .kml, .kmz, .gpx, .gpkg, CSV or Excel lat/lon, zipped shapefile): Land survey\n- **Photos** (.jpg, .png, .webp, .heic): Space & aerial photos\n\nFiles are uploaded to the TerraX server, which runs the analysis.",
    "suggestions": [
     "How do I measure a plot?",
     "How do I estimate forest loss?",

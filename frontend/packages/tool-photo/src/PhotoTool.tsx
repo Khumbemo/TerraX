@@ -39,12 +39,12 @@ interface PhotoJob {
   map: { bounds: LatLngBounds; geojson: FeatureCollection } | null;
 }
 
-const ACCEPT = 'image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp';
+const ACCEPT = 'image/jpeg,image/png,image/webp,image/heic,.jpg,.jpeg,.png,.webp,.heic,.heif';
 
 export default function PhotoTool({ onOutput }: Props) {
   const notify = useToast();
   const job = useJob();
-  const files = useUpload(['image'], 'a JPG, PNG or WebP image');
+  const files = useUpload(['image'], 'a JPG, PNG, WebP or HEIC image');
   const [photo, setPhoto] = useState<StoredFile | null>(null);
   const [out, setOut] = useState<PhotoJob | null>(null);
   const [showMask, setShowMask] = useState(false);
@@ -76,7 +76,7 @@ export default function PhotoTool({ onOutput }: Props) {
         Upload an ordinary colour image: a satellite snapshot, a drone or aircraft photo, or an astronaut photo of Earth. TerraX estimates green cover from the visible
         bands. For calibrated NDVI, use Satellite imagery with a multispectral GeoTIFF.
       </p>
-      <FileDrop id="photo-file" label="Image" accept={ACCEPT} hint="JPG · PNG · WebP" busy={job.busy === 'upload' && !result} loaded={result?.filename} onFile={f => pick(f, 'photo')} />
+      <FileDrop id="photo-file" label="Image" accept={ACCEPT} hint="JPG · PNG · WebP · HEIC" busy={job.busy === 'upload' && !result} loaded={result?.filename} onFile={f => pick(f, 'photo')} />
       <div className="param-row">
         {result && (
           <label className="check">

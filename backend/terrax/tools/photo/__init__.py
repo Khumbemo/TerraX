@@ -20,7 +20,7 @@ def _mask_rgba(rgba: np.ndarray, mask: np.ndarray) -> np.ndarray:
 def run(ctx: ToolContext, inputs: dict, params: dict) -> dict:
     f = ctx.file(inputs.get("photo"))
     if f is None:
-        raise ToolError("Choose a JPG, PNG or WebP photo.")
+        raise ToolError("Choose a JPG, PNG, WebP or HEIC photo.")
     distinct_dates(ctx, inputs, "photo", "other")
     p = analyze_photo(f.path, f.name)
     other = ctx.file(inputs.get("other"))
