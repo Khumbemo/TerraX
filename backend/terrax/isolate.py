@@ -18,6 +18,8 @@ import signal
 import threading
 import time
 from collections.abc import Callable
+from concurrent.futures import CancelledError, ProcessPoolExecutor
+from concurrent.futures.process import BrokenProcessPool
 from functools import lru_cache
 from multiprocessing import connection
 from pathlib import Path
@@ -114,7 +116,8 @@ def _end_with_caller() -> None:
         os._exit(1)
 
 
-def _child(conn: Any, env: dict[str, str], fn: Callable[..., Any], args: tuple) -> None:
+def _settle_in(env: dict[str, str]) -> None:
+    """What every process started here does first."""
     global _inside
     _inside = True
     os.environ.clear()
@@ -124,17 +127,28 @@ def _child(conn: Any, env: dict[str, str], fn: Callable[..., Any], args: tuple) 
     except OSError:
         pass
     threading.Thread(target=_end_with_caller, name="terrax-caller-watch", daemon=True).start()
+
+
+def _child(conn: Any, env: dict[str, str], fn: Callable[..., Any], args: tuple) -> None:
+    _settle_in(env)
+    out = _answer(fn, args)
     try:
-        out = (True, fn(*args))
-    except BaseException as err:
-        out = (False, err)
-    try:
-        if not out[0]:
-            pickle.loads(pickle.dumps(out[1]))  # some exceptions can be sent but not rebuilt
         conn.send(out)
-    except Exception:
+    except Exception:  # a result that cannot be sent
         conn.send((False, RuntimeError(f"{type(out[1]).__name__}: {out[1]}"[:2000])))
     conn.close()
+
+
+def _answer(fn: Callable[..., Any], args: tuple) -> tuple[bool, Any]:
+    """(True, result) or (False, exception), the exception in a form that can be sent."""
+    try:
+        return True, fn(*args)
+    except BaseException as err:
+        try:
+            pickle.loads(pickle.dumps(err))  # some exceptions can be sent but not rebuilt
+            return False, err
+        except Exception:
+            return False, RuntimeError(f"{type(err).__name__}: {err}"[:2000])
 
 
 def _signal_name(code: int | None) -> str:
@@ -198,3 +212,87 @@ def call(fn: Callable[..., Any], *args: Any, timeout_s: float, stop: Callable[[]
 def maybe(fn: Callable[..., Any], *args: Any, timeout_s: float) -> Any:
     """call() where work is isolated, a plain call where it is not (inline mode, inside a job's process)."""
     return call(fn, *args, timeout_s=timeout_s) if enabled() else fn(*args)
+
+
+class Pool:
+    """A few standing processes for small, frequent work such as map tiles, where starting one each time would take longer
+    than the work. A crash or an overrun ends them all; the next call starts new ones. They also end when nothing has been
+    asked for a while, since each holds over 100 MB."""
+
+    def __init__(self, idle_s: float = 300) -> None:
+        self._idle_s = idle_s
+        self._used = 0.0
+        self._busy = 0
+        self._lock = threading.Lock()
+        self._executor: ProcessPoolExecutor | None = None
+
+    def _get(self) -> ProcessPoolExecutor:
+        with self._lock:
+            if self._executor is None:
+                self._executor = ProcessPoolExecutor(settings().tile_threads, mp_context=_context(), initializer=_settle_in, initargs=(dict(os.environ),))
+                self._look_again(self._executor)
+            return self._executor
+
+    def _look_again(self, executor: ProcessPoolExecutor) -> None:
+        t = threading.Timer(self._idle_s, self._end_if_idle, (executor,))
+        t.daemon = True
+        t.start()
+
+    def _end_if_idle(self, executor: ProcessPoolExecutor) -> None:
+        with self._lock:
+            if self._executor is not executor:
+                return
+            if self._busy or time.monotonic() - self._used < self._idle_s:
+                self._look_again(executor)
+                return
+            self._executor = None
+        executor.shutdown(wait=False)
+
+    def _drop(self, executor: ProcessPoolExecutor) -> None:
+        with self._lock:
+            if self._executor is executor:
+                self._executor = None
+        for p in list((getattr(executor, "_processes", None) or {}).values()):
+            p.kill()
+        executor.shutdown(wait=False, cancel_futures=True)
+
+    def close(self) -> None:
+        if self._executor is not None:
+            self._drop(self._executor)
+
+    def run(self, fn: Callable[..., Any], *args: Any, timeout_s: float) -> Any:
+        """Like call(), without a memory limit or a stop request. The time includes the wait for a free process."""
+        with self._lock:
+            self._busy += 1
+        try:
+            return self._run(fn, args, timeout_s)
+        finally:
+            with self._lock:
+                self._busy -= 1
+                self._used = time.monotonic()
+
+    def _run(self, fn: Callable[..., Any], args: tuple, timeout_s: float) -> Any:
+        for last in (False, True):
+            executor = self._get()
+            try:
+                ok, value = executor.submit(_answer, fn, args).result(timeout_s)
+            except (BrokenProcessPool, CancelledError, RuntimeError) as err:  # RuntimeError: another call has just closed it
+                self._drop(executor)
+                if last:  # once may be another call's crash
+                    raise Stopped("crash", str(err)) from None
+                continue
+            except TimeoutError:
+                self._drop(executor)
+                raise Stopped("time", f"{timeout_s:.0f} s") from None
+            if ok:
+                return value
+            raise value
+        raise AssertionError("unreachable")
+
+
+pool = Pool()
+
+
+def pooled(fn: Callable[..., Any], *args: Any, timeout_s: float) -> Any:
+    """Small, frequent work: in a standing process where work is isolated, a plain call where it is not."""
+    return pool.run(fn, *args, timeout_s=timeout_s) if enabled() else fn(*args)

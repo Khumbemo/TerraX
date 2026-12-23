@@ -461,16 +461,30 @@ def artifact(job_id: str, name: str, request: Request, t: str | None = Query(Non
 @app.get("/api/jobs/{job_id}/tiles/{name}/{z}/{x}/{y}.png")
 def tile(job_id: str, name: str, z: int, x: int, y: int, request: Request, t: str | None = Query(None, max_length=80)) -> Response:
     """A 256 × 256 Web Mercator tile of a full-resolution result layer (204 when it holds no data)."""
+    from .apart import apart
+
+    _media_access(request, "job", job_id, t)
+    colours, path = (storage.artifact_path(job_id, f"tiles_{name}.{ext}") for ext in ("json", "tif"))
+    try:
+        png = apart("map tile", _tile_png, path, z, x, y, timeout_s=60, small=True)
+    except HTTPException:
+        raise
+    except Exception:
+        if path.is_file() and colours.is_file():
+            raise
+        raise KeyError(job_id) from None  # deleted while the map was still asking for its tiles
+    headers = {"Cache-Control": "private, max-age=86400"}
+    if png is None:
+        return Response(status_code=204, headers=headers)
+    return Response(png, media_type="image/png", headers=headers)
+
+
+def _tile_png(path: Path, z: int, x: int, y: int) -> bytes | None:
     from ..processing.maptiles import render_tile
     from ..processing.render import png_bytes
 
-    _media_access(request, "job", job_id, t)
-    path = storage.artifact_path(job_id, f"tiles_{name}.tif")
     rgba = render_tile(path, z, x, y)
-    headers = {"Cache-Control": "private, max-age=86400"}
-    if rgba is None:
-        return Response(status_code=204, headers=headers)
-    return Response(png_bytes(rgba), media_type="image/png", headers=headers)
+    return None if rgba is None else png_bytes(rgba)
 
 
 def include_routers() -> None:
