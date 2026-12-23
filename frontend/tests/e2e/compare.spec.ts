@@ -131,15 +131,15 @@ test('the right side is covered until its map is drawn', async ({ page }) => {
 });
 
 test('the right side is painted right up to the Layers panel', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 800 }); // so that the panel scrolls
   const errors = await start(page);
   await compare(page);
   await page.waitForTimeout(1000); // its tiles are drawn
-  const panel = (await page.locator('#map-layers-panel').boundingBox())!;
-  const strip = () => page.screenshot({ clip: { x: panel.x + 20, y: panel.y - 24, width: 150, height: 20 } });
-  // Where the map is painted, the colour of the cover behind it makes no difference.
-  const before = await strip();
+  // Where the map is painted, the colour of the cover behind it makes no difference. (The whole page: a clipped picture is
+  // put together differently and did not show the gap.)
+  const before = await page.screenshot();
   await page.addStyleTag({ content: '.compare-side { background: magenta !important; }' });
-  expect((await strip()).equals(before)).toBe(true);
+  expect((await page.screenshot()).equals(before)).toBe(true);
   expect(errors).toEqual([]);
 });
 
@@ -306,4 +306,56 @@ test('Compare closes when the browser gives no second map', async ({ page }) => 
   await expect(canvases(page)).toHaveCount(1);
   await expect(page.locator('#compare-bar')).toHaveCount(0);
   await expect.poll(async () => (await resultLayerIds(page, ':image-r')).length).toBe(1);
+});
+
+test('results in different places are explained', async ({ page }) => {
+  const errors = await start(page);
+  await terrain(page);
+  // The second result is reported five degrees further north.
+  const north = (v: unknown, key = ''): unknown =>
+    key === 'bounds' && Array.isArray(v) && Array.isArray(v[0])
+      ? v.map(([lat, lon]) => [lat + 5, lon])
+      : Array.isArray(v)
+        ? v.map(x => north(x))
+        : v && typeof v === 'object'
+          ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, north(x, k)]))
+          : v;
+  await page.route(/\/api\/jobs\/[^/]+$/, async route => {
+    const res = await route.fetch();
+    await route.fulfill({ response: res, json: north(await res.json()) });
+  });
+  await backToTools(page);
+  await water(page);
+  await openLayers(page);
+  await page.click('#compare-start');
+  await expect(page.locator('#compare-bar')).toContainText('These two results are in different places. Use Zoom to in Layers to see each one.');
+  await page.getByLabel('Right side').selectOption('');
+  await expect(page.locator('#compare-bar')).not.toContainText('different places');
+  expect(errors).toEqual([]);
+});
+
+const loseGraphics = (page: Page, map: '__terraxMap' | '__terraxCompareMap') =>
+  page.evaluate(m => (window as any)[m].getCanvas().getContext('webgl2').getExtension('WEBGL_lose_context').loseContext(), map);
+
+test('Compare closes when the browser takes the second map’s graphics', async ({ page }) => {
+  const errors = await start(page);
+  await compare(page);
+  await loseGraphics(page, '__terraxCompareMap');
+  await expect(page.locator('.toast-stack')).toContainText('Compare closed: this browser could not draw a second map.', { timeout: 10_000 });
+  await expect(canvases(page)).toHaveCount(1);
+  expect(await mapState<boolean>(page, 'm => m.isStyleLoaded()')).toBe(true);
+  expect(errors).toEqual([]);
+});
+
+test('Compare goes on when the first map is made anew', async ({ page }) => {
+  const errors = await start(page);
+  const { slope, lakes } = await compare(page);
+  await page.evaluate(() => ((window as any).__first = (window as any).__terraxMap));
+  await loseGraphics(page, '__terraxMap');
+  await expect.poll(() => page.evaluate(() => (window as any).__terraxMap !== (window as any).__first), { timeout: 10_000 }).toBe(true);
+  await expect(canvases(page)).toHaveCount(2);
+  await expect.poll(() => mapState<string[]>(page, IMAGES)).toEqual([lakes]);
+  await expect.poll(() => sideState(page, IMAGES)).toEqual([slope]);
+  expect(await sideState(page, VIEW)).toBe(await mapState<string>(page, VIEW));
+  expect(errors).toEqual([]);
 });
