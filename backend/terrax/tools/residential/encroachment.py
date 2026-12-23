@@ -53,7 +53,18 @@ ZONE_ORDER = ["crossing", "edge", "alignment", "inside", "outside"]
 DEFAULT_PARAMS = {"sensitivity": 3.0, "minArea": 4.0, "stripWidth": 3.0, "gap": 1.5, "tolerance": 1.0}
 
 
-def _rgb_bands(n: int) -> list[int]:
+def _rgb_bands(r: Raster) -> tuple[list[int], int | None]:
+    """The bands to use as red, green and blue, and the transparency band of a drone image, if it has one."""
+    n = r.meta.bands
+    if n == 4 and r.colors[:3] == ("red", "green", "blue"):
+        # Many programs label the fourth band of any 4-band image "alpha"; a real one is only ever clear or opaque.
+        (a,) = r.overview([3])
+        if np.isin(a[np.isfinite(a)], (0, 255)).all():
+            return [0, 1, 2], 3
+    return _band_order(n), None
+
+
+def _band_order(n: int) -> list[int]:
     if n >= 4:
         return [2, 1, 0]  # B2, B3, B4, B8… (Sentinel-2 / Earth Engine order)
     if n == 3:
@@ -139,8 +150,8 @@ def prepare_geo_stack(images: list[dict], boundary: dict, buffer_m: float = 20, 
         r: Raster = img["raster"]
         if not r.meta.bbox or (not r.meta.geographic and r.crs is None):
             raise ValueError(f"{r.meta.filename} has no coordinate reference system, so it cannot be placed on the property.")
-        idx = _rgb_bands(r.meta.bands)
-        uniq = sorted(set(idx))
+        idx, alpha = _rgb_bands(r)
+        uniq = sorted({*idx, *([] if alpha is None else [alpha])})
         dst = "EPSG:4326" if r.meta.geographic else r.crs
         x, y = Transformer.from_crs(epsg, dst, always_xy=True).transform(E, N)
         # Nearest file pixel of each cell centre, at the file's own resolution.
@@ -163,6 +174,9 @@ def prepare_geo_stack(images: list[dict], boundary: dict, buffer_m: float = 20, 
             notes.append(f"{r.meta.filename}: the area around the property was read at every {step}th pixel to stay within TERRAX_MAX_PIXELS; the analysis grid is coarser than that anyway.")
         cc, rr = (np.clip(col, c0, c1 - 1) - c0) // step, (np.clip(row, r0, r1 - 1) - r0) // step
         bands = dict(zip(uniq, data, strict=True))
+        if alpha is not None:  # transparent pixels hold no image, though they are stored as black
+            ok &= bands[alpha][rr, cc] > 0
+            inside = int(ok.sum())
         rgb = [np.where(ok, bands[b][rr, cc], np.nan).astype(np.float32) for b in idx]
         if inside < width * height:
             notes.append(f"{r.meta.filename} does not cover the whole analysis area; uncovered cells are ignored.")
@@ -621,7 +635,7 @@ def change_polygons(stack: dict, cmp: dict) -> dict | None:
     # The same patches, numbers and areas as the report: crossing patches first, then those along the inside edge.
     chosen = [x for z in ("crossing", "edge") for x in cmp["patches"] if x["zone"] == z]
     if not chosen:
-        return {"type": "FeatureCollection", "features": []}
+        return {"fc": {"type": "FeatureCollection", "features": []}, "truncated": 0}
     src = cmp["patchLabels"]
     labels = np.zeros_like(src)
     info: dict[int, dict] = {}
