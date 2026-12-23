@@ -189,11 +189,12 @@ def run(ctx: ToolContext, inputs: dict, params: dict) -> dict:
     t["notes"][:0] = _fill_notes(r)
     ctx.progress(0.6, "Rendering layers")
     e = t["elevation"]
-    layers = {
-        "hillshade": ctx.png("hillshade.png", hillshade_rgba(display_grid(t["_hillshade"]))),
-        "slope": ctx.png("slope.png", slope_rgba(display_grid(t["_slope"]))),
-        "elevation": ctx.png("elevation.png", elevation_rgba(display_grid(t["_dem"]), e["min"], e["max"])),
+    draw = {
+        "hillshade": lambda: hillshade_rgba(display_grid(t["_hillshade"])),
+        "slope": lambda: slope_rgba(display_grid(t["_slope"])),
+        "elevation": lambda: elevation_rgba(display_grid(t["_dem"]), e["min"], e["max"]),
     }
+    layers = dict(zip(draw, ctx.pngs((f"{name}.png", d()) for name, d in draw.items()), strict=True))
     slope = t["_slope"]
     tiles = begin_tiles(ctx, "slope", slope.shape[1], slope.shape[0], r.transform, grid_crs(r), "float32", {"kind": "slope"}, nodata=float("nan")) if slope.shape == (r.gh, r.gw) else None
     if tiles is not None:

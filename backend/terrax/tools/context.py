@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
+from concurrent.futures import ThreadPoolExecutor
 from contextvars import ContextVar
 from pathlib import Path
 from typing import Any, overload
@@ -11,6 +12,7 @@ from typing import Any, overload
 import numpy as np
 
 from .. import storage
+from ..config import settings
 from ..processing.render import save_png
 
 #: Called with (fraction, message) at each progress report of a tool, when set (terrax.local's runs on local files).
@@ -64,6 +66,12 @@ class ToolContext:
     def png(self, name: str, rgba: np.ndarray) -> str:
         save_png(rgba, self.dir / storage.safe_name(name))
         return self.url(name)
+
+    def pngs(self, pictures: Iterable[tuple[str, np.ndarray]]) -> list[str]:
+        """Saves several pictures side by side. Given a generator, each is drawn only when the one before is on its way to
+        disk: drawing takes far more memory than saving, so the drawings do not overlap."""
+        with ThreadPoolExecutor(settings().tile_threads, thread_name_prefix="terrax-png") as pool:
+            return [f.result() for f in [pool.submit(self.png, name, rgba) for name, rgba in pictures]]
 
     def geotiff(self, name: str, data: np.ndarray, transform, crs, nodata: float | None = None, colormap: dict[int, tuple[int, int, int]] | None = None,
                 description: str | None = None) -> str:
