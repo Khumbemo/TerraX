@@ -1,8 +1,9 @@
-// Project files: the analysis boundary, target location, saved reports and
-// display preferences, exported as one JSON file and imported again.
+// Project files: the analysis boundary, target location, saved reports, the
+// results on the map and display preferences, exported as one JSON file and imported again.
 // API keys and the session are never included.
 import type { ReportRecord } from '@terrax/core/types.ts';
 import type { Boundary } from '@terrax/core/zonal.ts';
+import { parseMap, type SavedMap } from '@terrax/map/savedMap.ts';
 
 const PROJECT_FORMAT = 'terrax-project';
 const PROJECT_VERSION = 1;
@@ -15,10 +16,17 @@ export interface Project {
   boundary: Boundary | null;
   reports: ReportRecord[];
   preferences: Record<string, unknown>;
+  /** The results on the map; null when there were none (or the project is older than this). */
+  map: SavedMap | null;
 }
 
+/** The signed part of TerraX's own links, which opens a picture without signing in (as in backend/terrax/signing.py). */
+const TOKEN = /(\/api\/[^\s"'()<>?#]*(?:\?[^\s"'()<>#]*?)?)([?&])t=\d+\.[A-Za-z0-9_-]+(&?)/g;
+
 export function buildProject(p: Omit<Project, 'format' | 'version' | 'exportedAt'>): Project {
-  return { format: PROJECT_FORMAT, version: PROJECT_VERSION, exportedAt: new Date().toISOString(), ...p };
+  const doc: Project = { format: PROJECT_FORMAT, version: PROJECT_VERSION, exportedAt: new Date().toISOString(), ...p };
+  // A project may be given to someone else: it must not carry access to its owner's pictures.
+  return JSON.parse(JSON.stringify(doc).replace(TOKEN, (_, path: string, sep: string, more: string) => path + (more ? sep : ''))) as Project;
 }
 
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
@@ -54,6 +62,7 @@ export function parseProject(json: unknown): Project {
     boundary: validBoundary(p.boundary) ? p.boundary : null,
     reports: Array.isArray(p.reports) ? p.reports.filter(validReport) : [],
     preferences: p.preferences && typeof p.preferences === 'object' ? (p.preferences as Record<string, unknown>) : {},
+    map: parseMap(p.map),
   };
 }
 

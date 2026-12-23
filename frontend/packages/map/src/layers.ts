@@ -19,6 +19,8 @@ export interface ResultLayer {
   bounds: LatLngBounds;
   image: ResultImage | null;
   geojson: FeatureCollection | null;
+  /** From a project, and its picture cannot be opened: deleted by the server, or perhaps someone else's. */
+  lost?: "expired" | "unavailable";
 }
 
 /** Keys of the results on each side; null is the base map alone. Never null on both sides. */
@@ -116,7 +118,8 @@ export function addResult(
     };
   }
   if (old) {
-    const next = { ...old, ...fresh, key: image ? key : old.key };
+    const { lost: _, ...kept } = old; // it is there again
+    const next = { ...kept, ...fresh, key: image ? key : old.key };
     return {
       layers: s.layers.map((l) => (l === old ? next : l)),
       zoom: sameBounds(old.bounds, bounds) ? s.zoom : bounds,

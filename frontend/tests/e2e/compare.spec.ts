@@ -29,6 +29,7 @@ const divider = (page: Page) => page.getByRole('slider', { name: 'Divider betwee
 /** Terrain, then Water (on top): Compare shows Water on the left and Terrain on the right. Returns their picture layers. */
 async function compare(page: Page) {
   await terrain(page);
+  await expect.poll(() => resultLayerIds(page, ':image-r')).toHaveLength(1); // a slow computer draws it after the report
   const [slope] = await resultLayerIds(page, ':image-r');
   await backToTools(page);
   await water(page);
@@ -343,7 +344,7 @@ test('Compare closes when the browser takes the second map’s graphics', async 
   await loseGraphics(page, '__terraxCompareMap');
   await expect(page.locator('.toast-stack')).toContainText('Compare closed: this browser could not draw a second map.', { timeout: 10_000 });
   await expect(canvases(page)).toHaveCount(1);
-  expect(await mapState<boolean>(page, 'm => m.isStyleLoaded()')).toBe(true);
+  await expect.poll(() => mapState<boolean>(page, 'm => m.isStyleLoaded()')).toBe(true); // false while tiles are loading
   expect(errors).toEqual([]);
 });
 

@@ -318,6 +318,46 @@ def test_cross_site_writes_are_refused(app):
     assert c.get("/api/samples", headers={"Origin": "https://evil.example"}).status_code == 200  # reads are not writes
 
 
+def test_links_only_for_own_results(app):
+    from sqlalchemy import update
+
+    from terrax import db, storage
+
+    owner, friend = new_client(app), new_client(app)
+    signup(owner, uniq("links"))
+    signup(friend, uniq("linkf"))
+    job = owner.post("/api/jobs", json={"tool": "terrain", "inputs": {"dem": sample(owner)}}).json()
+    jid, art = job["id"], job["result"]["layers"]["slope"].split("?")[0]
+    ids = [jid, "0" * 32, "../../etc", ""]
+
+    def links(c: TestClient) -> dict:
+        r = c.post("/api/jobs/links", json={"ids": ids})
+        assert r.status_code == 200, r.text
+        return r.json()["links"]
+
+    mine = links(owner)
+    assert set(mine) == set(ids) and all(mine[i] is None for i in ids[1:])
+    bare = new_client(app)  # no session: only the signed link opens the picture
+    assert bare.get(art).status_code == 404 and bare.get(f"{art}?t={mine[jid]}").status_code == 200
+    # Someone else's result gets the same answer as one that does not exist.
+    assert set(links(friend).values()) == {None} and set(links(bare).values()) == {None}
+    with db.connect() as conn:
+        conn.execute(update(db.jobs).where(db.jobs.c.id == jid).values(expires=time.time() - 1))
+    storage.purge_old()
+    assert links(owner)[jid] is None
+    assert owner.post("/api/jobs/links", json={"ids": ["0" * 32] * 501}).status_code == 422
+
+
+def test_a_project_that_is_too_large_names_map_results(app, monkeypatch):
+    from terrax.api import accounts
+
+    monkeypatch.setattr(accounts, "PROJECT_MAX_BYTES", 1024 * 1024)
+    c = new_client(app)
+    signup(c, uniq("toolarge"))
+    r = c.post("/api/projects", json={"name": "big", "data": {"x": "a" * (1024 * 1024)}})
+    assert r.status_code == 413 and "results on the map" in r.json()["detail"]
+
+
 # ── Retention and history ────────────────────────────────────────────────────
 
 

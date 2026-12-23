@@ -276,3 +276,9 @@ test("results in different places are apart", () => {
   assert.equal(apart(far), true);
   assert.equal(apart(setSide(far, "right", null)), false);
 });
+
+test("a result that is there again is no longer marked as lost", () => {
+  const s = add(NO_LAYERS, out(A));
+  const lost = { ...s, layers: [{ ...s.layers[0], lost: "expired" as const }] };
+  assert.equal(add(lost, out(A)).layers[0].lost, undefined);
+});

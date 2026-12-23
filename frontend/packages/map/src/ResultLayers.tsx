@@ -91,7 +91,7 @@ function Row({
         : null;
   const shown = compare ? side !== null : l.visible;
   // Asked when the menu opens (the row appears) and when the layer is shown.
-  const url = shown ? l.image?.url : undefined;
+  const url = shown && !l.lost ? l.image?.url : undefined;
   useEffect(() => {
     if (!url) return;
     let alive = true;
@@ -179,9 +179,11 @@ function Row({
         })}
       </div>
       {side && <span className="compare-side-tag">{side}</span>}
-      {gone && shown && (
+      {(l.lost || (gone && shown)) && (
         <p className="caveat-text" role="status">
-          No longer on the server. Run it again.
+          {l.lost === "unavailable"
+            ? "Its picture is not available: it has expired or belongs to someone else."
+            : "No longer on the server. Run it again."}
         </p>
       )}
       {open && (
