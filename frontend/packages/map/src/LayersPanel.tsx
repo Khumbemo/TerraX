@@ -38,6 +38,8 @@ interface Props {
   layers: ResultLayer[];
   compare: ComparePair | null;
   onCompareStart?: () => void;
+  /** A boundary is being drawn, which needs the map as it is. */
+  drawing?: boolean;
   onLayers: (change: (s: LayerState) => LayerState) => void;
   vis: LayerVis;
   onToggle: (layer: keyof LayerVis) => void;
@@ -57,10 +59,10 @@ interface Props {
 }
 
 /** What is on the map: results, base map and overlays, live layers, and their legends. */
-export default function LayersPanel({ layers, compare, onCompareStart, onLayers, vis, onToggle, baseName, hasBoundary, areas, live, onLive, earth, quakes, fires, weather, classLayers, legends, showPlates }: Props) {
+export default function LayersPanel({ layers, compare, onCompareStart, drawing, onLayers, vis, onToggle, baseName, hasBoundary, areas, live, onLive, earth, quakes, fires, weather, classLayers, legends, showPlates }: Props) {
   return (
     <div id="map-layers-panel" className="map-layers-panel">
-      <ResultLayers layers={layers} compare={compare} onLayers={onLayers} onCompareStart={onCompareStart} />
+      <ResultLayers layers={layers} compare={compare} onLayers={onLayers} onCompareStart={onCompareStart} drawing={drawing} />
       <MapChooser idPrefix="layers-map" compact />
       <label className="check">
         <input type="checkbox" checked={vis.tiles} onChange={() => onToggle('tiles')} /> Show base map ({baseName})

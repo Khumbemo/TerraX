@@ -253,6 +253,12 @@ interface Slot {
   dispose?: () => void;
 }
 
+/** How far from the middle a place goes to stay clear of its card: the card covers the left 470 px, or on a phone the
+ *  bottom 52 % (.place-card in index.css). */
+function besideCard(el: HTMLElement): [number, number] {
+  return window.matchMedia('(max-width: 700px)').matches ? [0, -0.26 * el.clientHeight] : [235, 0];
+}
+
 export class MapController {
   readonly map: MlMap;
   private state: MapState | null = null;
@@ -693,8 +699,27 @@ export class MapController {
   }
 
   /** Moves the view to a point (place search, place card). */
-  flyTo(lat: number, lon: number, zoom?: number) {
-    this.map.flyTo({ center: [lon, lat], zoom: zoom ?? Math.max(this.map.getZoom(), 8), duration: 1200, essential: true });
+  flyTo(lat: number, lon: number, zoom?: number, card = false) {
+    const map = this.map;
+    const to = zoom ?? Math.max(map.getZoom(), 8);
+    const fly = () => map.flyTo({ center: [lon, lat], zoom: to, offset: card ? besideCard(map.getContainer()) : [0, 0], duration: 1200, essential: true });
+    // A flight lands where the middle was when it began. If the map changes size on the way (the front page's small map
+    // opens to the full one), it sets off again for the new middle.
+    let again = false;
+    const resized = () => {
+      if (!map.isMoving()) return;
+      again = true;
+      fly();
+      again = false;
+    };
+    const done = () => {
+      if (again) return;
+      map.off('resize', resized);
+      map.off('moveend', done);
+    };
+    fly();
+    map.on('resize', resized);
+    map.on('moveend', done);
   }
 
   /** Puts the map back where a project left it. */

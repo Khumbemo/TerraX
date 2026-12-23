@@ -138,3 +138,12 @@ export async function resultFeatureCount(page: Page): Promise<number> {
     )) ?? 0
   );
 }
+
+/** Where the pin's place is on the page once the map is still, and the box of the card about it. */
+export async function pinAndCard(page: Page, lon: number, lat: number) {
+  await expect.poll(() => mapState<boolean>(page, 'm => !m.isMoving()')).toBe(true);
+  const p = await mapState<{ x: number; y: number }>(page, `m => { const q = m.project([${lon}, ${lat}]); return { x: q.x, y: q.y }; }`);
+  const map = (await page.locator('.map-canvas').boundingBox())!;
+  const card = (await page.locator('[data-testid=place-card]').boundingBox())!;
+  return { pin: { x: map.x + p.x, y: map.y + p.y }, card, map };
+}
