@@ -352,3 +352,16 @@ test('start screen: short, with privacy details on request and an accurate AI no
   await page.click('button:has-text("Start session")');
   await expect(page.locator('.tool-card').first()).toBeVisible();
 });
+
+test('a tool that cannot load leaves the rest of TerraX working', async ({ browser }) => {
+  // Without the service worker, which would serve its own copy of the file.
+  const page = await (await browser.newContext({ serviceWorkers: 'block' })).newPage();
+  await start(page);
+  await page.route(/assets\/TerrainTool-[\w-]+\.js/, r => r.abort());
+  await page.locator('.tool-card[data-name="Terrain"]').click();
+  // The page reloads once by itself, in case it was from an older release; then the tool says that it failed.
+  await expect(page.locator('.error-panel h2')).toHaveText('Terrain could not load');
+  await page.locator('nav button', { hasText: 'Tools' }).first().click();
+  await openTool(page, 'Land survey');
+  await expect(page.locator('#survey-file')).toBeAttached();
+});

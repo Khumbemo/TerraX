@@ -56,6 +56,10 @@ export function tools(): readonly Tool[] {
   return registered;
 }
 
+export function hasTool(id: ToolId): boolean {
+  return registered.some(t => t.id === id);
+}
+
 /** A tool's names. A saved report or layer can come from a tool that is no longer installed; it shows its id. */
 export function toolInfo(id: ToolId): Pick<Tool, 'id' | 'name' | 'group'> {
   return registered.find(t => t.id === id) ?? { id, name: id, group: '' };

@@ -20,10 +20,11 @@ export interface PlaceInfo {
 interface Props {
   at: { lat: number; lon: number };
   onClose: () => void;
-  onWeather: (lat: number, lon: number, name: string) => void;
-  onSatellite: (lat: number, lon: number, name: string) => void;
+  /** Open a tool at this place; null (no button) when that tool is not installed. */
+  onWeather: ((lat: number, lon: number, name: string) => void) | null;
+  onSatellite: ((lat: number, lon: number, name: string) => void) | null;
   onTarget: (lat: number, lon: number, name: string) => void;
-  onBoundary: (lat: number, lon: number) => void;
+  onBoundary: ((lat: number, lon: number) => void) | null;
 }
 
 const hhmm = (iso: string | null) => (iso ? `${iso.slice(11, 16)} UTC` : '—');
@@ -162,15 +163,21 @@ export default function PlaceCard({ at, onClose, onWeather, onSatellite, onTarge
             </div>
           </dl>
           <div className="place-actions">
-            <button type="button" id="place-weather" className="btn btn-small" onClick={() => onWeather(info.lat, info.lon, name)}>
-              Weather history here
-            </button>
-            <button type="button" id="place-satellite" className="btn btn-small" onClick={() => onSatellite(info.lat, info.lon, name)}>
-              Satellite images here
-            </button>
-            <button type="button" id="place-boundary" className="btn btn-small" onClick={() => onBoundary(info.lat, info.lon)}>
-              Draw a boundary from here
-            </button>
+            {onWeather && (
+              <button type="button" id="place-weather" className="btn btn-small" onClick={() => onWeather(info.lat, info.lon, name)}>
+                Weather history here
+              </button>
+            )}
+            {onSatellite && (
+              <button type="button" id="place-satellite" className="btn btn-small" onClick={() => onSatellite(info.lat, info.lon, name)}>
+                Satellite images here
+              </button>
+            )}
+            {onBoundary && (
+              <button type="button" id="place-boundary" className="btn btn-small" onClick={() => onBoundary(info.lat, info.lon)}>
+                Draw a boundary from here
+              </button>
+            )}
             <button type="button" id="place-target" className="btn btn-small" onClick={() => onTarget(info.lat, info.lon, name)}>
               Set as telemetry target
             </button>

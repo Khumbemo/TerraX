@@ -3,7 +3,7 @@ import type { RasterMeta, StoredFile } from '@terrax/core/api.ts';
 import { handOffToForest, pendingForest, type ForestMode, type ForestSlot } from '@terrax/core/forestHandoff.ts';
 import { lazyRetry } from '@terrax/ui/chunks.ts';
 import DataWorkspace, { type Live } from '@terrax/ui/data/DataWorkspace.tsx';
-import { tools, type ToolProps } from '@terrax/ui/registry.ts';
+import { hasTool, type ToolProps } from '@terrax/ui/registry.ts';
 import { useToast } from '@terrax/ui/toast.tsx';
 
 const SentinelSearchPanel = lazyRetry(() => import('@terrax/ui/SentinelSearchPanel.tsx'));
@@ -23,7 +23,7 @@ const HANDOFF_LABEL: Record<ForestMode, Record<ForestSlot, string>> = {
 export default function SatelliteTool({ onOutput, boundary, target, openFetch, onOpenTool }: ToolProps) {
   const notify = useToast();
   const [handed, setHanded] = useState(() => pendingForest().length);
-  const forest = tools().some(t => t.id === 'forest');
+  const forest = hasTool('forest');
 
   const handOff = (file: StoredFile<RasterMeta>, live: Live, mode: ForestMode, slot: ForestSlot) => {
     handOffToForest({ mode, slot, file, bands: live.bands });

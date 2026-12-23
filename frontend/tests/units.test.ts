@@ -20,27 +20,26 @@ test('unit conversions match published factors', () => {
 });
 
 test('every language has every interface string, keeps placeholders and falls back cleanly', async () => {
+  // The English tool texts are in the tools' own packages.
+  const english: Messages = { ...EN };
+  for (const { id, name, group, summary } of tools()) Object.assign(english, { [`tool.${id}.name`]: name, [`tool.${id}.group`]: group, [`tool.${id}.summary`]: summary });
   const placeholders = (v: string) => (v.match(/\{\w+\}/g) ?? []).sort().join();
   for (const [code] of LANGUAGES) {
     if (code === 'en') continue;
     const file = new URL(`../packages/ui/src/locales/${code}.ts`, import.meta.url);
     assert.ok(existsSync(file), `no translation file for ${code}`);
     const m: Messages = (await import(file.href)).default;
-    assert.deepEqual(Object.keys(m).sort(), Object.keys(EN).sort(), `${code}: keys differ from English`);
+    assert.deepEqual(Object.keys(m).sort(), Object.keys(english).sort(), `${code}: keys differ from English`);
     for (const [k, v] of Object.entries(m)) {
       assert.ok(v.trim(), `${code}: empty ${k}`);
-      assert.equal(placeholders(v), placeholders(EN[k] || v), `${code}: placeholders in ${k}`);
+      assert.equal(placeholders(v), placeholders(english[k] || v), `${code}: placeholders in ${k}`);
     }
-  }
-  // English tool names are the registry's.
-  for (const tool of tools()) {
-    assert.equal(EN[`tool.${tool.id}.name`], tool.name);
-    assert.equal(EN[`tool.${tool.id}.summary`], tool.summary);
   }
   const hi: Messages = (await import('@terrax/ui/locales/hi.ts')).default;
   assert.equal(translate(hi, 'nav.tools'), 'टूल');
   assert.equal(translate(hi, 'gate.signedIn', '', { email: 'a@b.org' }), 'a@b.org के रूप में साइन इन है।');
-  assert.equal(translate(EN, 'tool.forest.name'), 'Forest loss');
+  assert.equal(translate(hi, 'tool.forest.name', 'Forest loss'), hi['tool.forest.name']);
+  assert.equal(translate(EN, 'tool.forest.name', 'Forest loss'), 'Forest loss');
   assert.equal(translate(hi, 'no.such.key', 'fallback'), 'fallback');
   assert.equal(browserLang(['pt-BR', 'en']), 'pt');
   assert.equal(browserLang(['nl-NL']), 'en');

@@ -24,7 +24,7 @@ import { getJSON, removeItem, setJSON } from '@terrax/core/storage.ts';
 import { useToast } from '@terrax/ui/toast.tsx';
 import { useSite } from './lib/site';
 import type { ToolId, ToolOutput } from '@terrax/core/output.ts';
-import { toolInfo, tools } from '@terrax/ui/registry.ts';
+import { hasTool, toolInfo, tools } from '@terrax/ui/registry.ts';
 import type { ReportRecord } from '@terrax/core/types.ts';
 import type { Boundary } from '@terrax/core/zonal.ts';
 
@@ -67,7 +67,7 @@ export default function App() {
   const [tool, setToolState] = useState<ToolId | null>(() => {
     try {
       const t = sessionStorage.getItem('terrax_tool');
-      return t && tools().some(x => x.id === t) ? t : null;
+      return t && hasTool(t) ? t : null;
     } catch {
       return null;
     }
@@ -513,17 +513,21 @@ export default function App() {
                     <PlaceCard
                       at={pick}
                       onClose={() => setPick(null)}
-                      onWeather={(lat, lon, name) => openToolAt('weather', { lat, lon, name })}
-                      onSatellite={(lat, lon, name) => openToolAt('satellite', { lat, lon, name })}
+                      onWeather={hasTool('weather') ? (lat, lon, name) => openToolAt('weather', { lat, lon, name }) : null}
+                      onSatellite={hasTool('satellite') ? (lat, lon, name) => openToolAt('satellite', { lat, lon, name }) : null}
                       onTarget={(lat, lon, name) => {
                         updateTarget({ lat, lon, name });
                         notify(`Telemetry target set to ${name}.`, 'success');
                       }}
-                      onBoundary={(lat, lon) => {
-                        openTool('survey');
-                        setPick(null);
-                        setDrawPts([[lat, lon]]);
-                      }}
+                      onBoundary={
+                        hasTool('survey')
+                          ? (lat, lon) => {
+                              openTool('survey');
+                              setPick(null);
+                              setDrawPts([[lat, lon]]);
+                            }
+                          : null
+                      }
                     />
                   )}
                 </MapPanel>

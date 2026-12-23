@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { jobName, registerTool, toolInfo, tools } from '@terrax/ui/registry.ts';
+import { hasTool, jobName, registerTool, toolInfo, tools } from '@terrax/ui/registry.ts';
 import '../src/tools';
 
 test('the twelve tools are registered in the order of the start page', () => {
@@ -18,4 +18,5 @@ test('the twelve tools are registered in the order of the start page', () => {
 test('a report, layer or history entry of a tool that is gone shows its id', () => {
   assert.deepEqual(toolInfo('gone'), { id: 'gone', name: 'gone', group: '' });
   assert.equal(jobName('gone'), 'gone');
+  assert.equal(hasTool('gone'), false);
 });

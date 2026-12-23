@@ -37,8 +37,16 @@ test('place card: what is here, and tools opened at the clicked point', async ({
   expect(Math.abs(Number(await page.inputValue('#live-lat')) - lat)).toBeLessThan(1e-4);
   await expect(card).toHaveCount(0);
 
-  // Draw a boundary from here: Land survey in drawing mode with the first point placed.
+  // The same from another place starts afresh there.
   await backToTools(page);
+  await clickKohima(page);
+  await expect(card.locator('#place-nearest')).toContainText('Kohima');
+  await card.locator('#place-weather').click();
+  await expect.poll(async () => Math.abs(Number(await page.inputValue('#live-lat')) - 25.674)).toBeLessThan(0.01);
+  await backToTools(page);
+  await card.waitFor({ state: 'detached' });
+
+  // Draw a boundary from here: Land survey in drawing mode with the first point placed.
   await clickMapCentre(page);
   await page.click('#place-boundary');
   await expect(page.locator('.tool-workspace h2')).toHaveText('Land survey');
