@@ -6,10 +6,10 @@ TerraX is an Earth-observation workbench for forest, land, climate and imagery a
 
 | Part | Technology | Folder |
 |---|---|---|
-| Web app | React 19 + TypeScript, Vite, **MapLibre GL** maps, Recharts | `frontend/` |
+| Web app | React 19 + TypeScript, Vite, **MapLibre GL** maps, Recharts | `frontend/` (`src/` assembles the packages in `packages/`) |
 | API | **FastAPI** (uploads, jobs, results, built-in map tiles, assistants, live data) | `backend/terrax/api/` |
 | Jobs | **Celery** workers with **Redis** as broker; Celery beat deletes old files | `backend/terrax/tasks.py` |
-| Processing | Python: **rasterio**, **GeoPandas**, **scikit-learn**, SciPy, pyproj, Shapely, NumPy, numba, Pillow | `backend/terrax/processing/` |
+| Processing | Python: **rasterio**, **GeoPandas**, **scikit-learn**, SciPy, pyproj, Shapely, NumPy, numba, Pillow | `backend/terrax/tools/` (one package per tool), `backend/terrax/processing/` (shared) |
 | Agents | Built-in assistant (no AI model) and AI agents for any provider's key (Gemini via google-genai; Claude; OpenAI-compatible APIs) | `backend/terrax/agents/` |
 | Accounts and data | **SQLAlchemy**: SQLite by default, **PostgreSQL** with `DATABASE_URL` (users, sessions, upload and job index, history, projects, recorded errors) | `backend/terrax/db.py`, `auth.py` |
 | Monitoring | Request IDs, JSON logs, Prometheus metrics, error records and optional Sentry | `backend/terrax/monitoring.py` |
@@ -54,7 +54,7 @@ The app's frame can be shown in 18 languages: English, Chinese (Simplified), Hin
 - **Right-to-left scripts.** Arabic and Urdu text reads right to left inside its own boxes. The page layout stays left to right, so numbers, signs and English content keep their order.
 - **Loading.** Each language loads only when chosen.
 
-The translations are in `frontend/src/lib/locales/`, one file per language, with English in `frontend/src/lib/i18n.ts`. **They were written with AI assistance and have not all been checked by native speakers.** Corrections are welcome. A unit test checks that every language has every string and keeps placeholders such as `{email}`.
+The translations are in `frontend/packages/ui/src/locales/`, one file per language. English is in `frontend/packages/ui/src/i18n.ts`, and the English tool names in each tool's `index.ts`. **They were written with AI assistance and have not all been checked by native speakers.** Corrections are welcome. A unit test checks that every language has every string and keeps placeholders such as `{email}`.
 
 To add a language:
 1. Copy a locale file.
@@ -423,12 +423,35 @@ A key that fails or is over its limit is skipped, and the answer says which key 
 - Plain `http://` is accepted only for allowed private addresses, so a key never crosses the internet unencrypted.
 - Redirects are not followed, and answers are capped at 4 MB.
 
+## Packages
+
+Each tool is separate, on the server and in the web app, so it can be added, changed or removed without touching another tool. The build and the tests fail when a tool imports another tool.
+
+| Web app (`frontend/packages/`) | Holds | May import |
+|---|---|---|
+| `core` | API client, units, geometry, storage, types; no React | – |
+| `ui` | Settings, languages, uploads, job progress, the data workspace, the list of tools (`registry.ts`) | `core` |
+| `map` | The map, its layers, places, checking a map against reference points | `core`, `ui` |
+| `tool-<id>` | One tool: `index.ts` describes it, the rest is its screen | `core`, `ui`, `map` |
+
+On the server, `backend/terrax/tools/<name>/` holds a tool's job and the calculations only it uses. Calculations that several tools or the API need are in `backend/terrax/processing/`. A tool package that cannot be loaded is logged and left out; the other tools go on.
+
+**Add a tool:**
+
+1. **Server:** create `backend/terrax/tools/<name>/__init__.py` with a function `run(ctx, inputs, params)` marked `@tool("<name>")` that returns a dictionary with at least `name` and `markdown`. It is found by itself; `tools/photo/` is a short example.
+2. **Command line and QGIS:** describe its inputs and parameters under the same name in `TOOLS` in `backend/terrax/local.py` (or list it in `WEB_ONLY` there).
+3. **Web app:** create `frontend/packages/tool-<id>/` with a `package.json` like another tool's, `src/index.ts` that calls `registerTool`, and the screen.
+4. **Show it:** add `import '@terrax/tool-<id>';` to `frontend/src/tools.ts`, where the order is the order on the start page, and run `npm install` in `frontend/`.
+5. **Translations (optional):** `tool.<id>.name`, `.group` and `.summary` in `ui/src/locales/`. Without them the English texts show.
+
+To remove a tool, delete the same places.
+
 ## Tests
 
 | Command | What it checks |
 |---|---|
 | `cd backend && pytest` | 356 tests (11 of them live, run with `TERRAX_LIVE=1`), on SQLite or (with `DATABASE_URL`) PostgreSQL: the command line and Python API on local files (GeoTIFF georeferencing, colour tables and values checked), notebook maps (overlays aligned with their polygons) and the quickstart notebook run end to end, object storage against an in-process S3 (moto; with `TERRAX_TEST_S3_ENDPOINT`, a real server, which CI runs with SeaweedFS), database backup and restore, interrupted jobs, accounts, sessions, two-factor sign-in (RFC 6238 test vectors), password reset and confirmation over a real SMTP exchange, single sign-on against a stand-in provider, signed links, the audit log, migrations, body limits, guest isolation, projects and sharing, admin rights, rate limits, quotas, retention, metrics and error records; statistics, dates, metrics, climate (Seasonal Kendall, SPI), hydrology, patches, carbon allometry, emissions (hand-computed totals, Monte Carlo against the normal interval, a biomass map resampled from another resolution and projection, the validated estimate), encroachment, forest/terrain/index results with known answers, boundary clipping, survey geodesy, EXIF, solar and Kp, live-data parsers, the live Earth layers on recorded USGS, FIRMS and Open-Meteo responses (and that the FIRMS key never reaches a browser), Sentinel-2 and Landsat window reading and composites (mocked catalogue, local files with known reflectance), forest-loss monitors (reference, cloud-masked candidates, two-observation confirmation, minimum patch, e-mailed alerts, ownership), water and floods (bimodality test, exact optical areas with a cloud mask, a speckled radar flood that leaves permanently dark ground out, water-body areas, perimeters, centroids and truncation on hand-made shapes, NDTI and NDCI per lake against hand-computed values with the mixed shore left out, water occurrence and per-date water on a cloudy five-date series), maps, assistant, AI keys from any provider (recognition by prefix and model listing, the Gemini, Anthropic and OpenAI-compatible protocols against stand-in providers, errors that never show the key, each key's own limit and the provider's Retry-After, falling back along the keys, private-address and redirect protection), every API tool, one-container hosting and strip processing equal to whole-grid results |
-| `cd frontend && npm run lint && npm test` | Type-check and unit tests for maps, result layers, projects, units, theme, vector export and the live-layer popups |
+| `cd frontend && npm run lint && npm test` | Type-check, a check that no import crosses a package boundary, and unit tests for maps, result layers, projects, units, theme, vector export and the live-layer popups |
 | `cd frontend && npm run test:e2e` | Playwright on desktop and mobile against the real API (it starts uvicorn and `vite preview`); set `TERRAX_URL=http://localhost:8080` to test the Docker stack instead |
 | `Rscript clients/R/terrax/tests/run_tests.R` and `julia --project=clients/julia/TerraX -e 'using Pkg; Pkg.test()'` | The R and Julia clients on the samples. They check the web app's answers and that TerraX's error messages arrive as R and Julia errors. In R, `terra` also reads the class map. |
 | `QT_QPA_PLATFORM=offscreen /usr/bin/python3 -m unittest discover -s qgis-plugin/tests` | The QGIS plugin in a real, headless QGIS: every algorithm registers. The main ones run on the samples and give the web app's answers (184.15 ha of loss, 25 tree tops, 54.03 ha of disturbance). They also load labelled class maps, and TerraX's error messages reach QGIS. |

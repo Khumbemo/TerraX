@@ -38,4 +38,6 @@ def load_all() -> dict[str, Runner]:
         except Exception as err:
             log.exception("The tool package “%s” could not be loaded; the other tools go on without it.", m.name)
             FAILED[m.name] = f"{type(err).__name__}: {err}"
+            for job in [j for j, run in REGISTRY.items() if f"{run.__module__}.".startswith(f"{__name__}.{m.name}.")]:
+                del REGISTRY[job]
     return REGISTRY

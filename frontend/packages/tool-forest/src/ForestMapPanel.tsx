@@ -1,4 +1,4 @@
-// Forest at the start from a map closer to the FAO definition than NDVI ≥ 0.5 (backend: processing/baseline.py):
+// Forest at the start from a map closer to the FAO definition than NDVI ≥ 0.5 (backend: tools/forest/baseline.py):
 // a tree-cover map, a canopy height model or a class map.
 import { type RasterMeta, type StoredFile } from '@terrax/core/api.ts';
 import FileDrop from '@terrax/ui/FileDrop.tsx';

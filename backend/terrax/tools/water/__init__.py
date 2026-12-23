@@ -1,5 +1,5 @@
-"""Surface water and floods (processing/water.py): optical water indices or Sentinel-1 backscatter, one date, two, or a
-series (water occurrence); with an inventory of water bodies and optical water-quality indices (processing/waterbodies.py)."""
+"""Surface water and floods (water.py): optical water indices or Sentinel-1 backscatter, one date, two, or a
+series (water occurrence); with an inventory of water bodies and optical water-quality indices (waterbodies.py)."""
 
 from __future__ import annotations
 

@@ -244,7 +244,7 @@ def _range_error(counts: list[tuple[int, int]], name: str, what: str, hint: str)
 def analyze_ndvi_change(before: Raster, before_bands: dict, after: Raster, after_bands: dict, forest_thr: float, loss_thr: float, boundary=None, mmu_ha: float = 0,
                         baseline=None, between: list[tuple[Raster, dict]] | None = None, lasting: bool = True) -> dict:
     """NDVI change. Forest at the start is NDVI ≥ `forest_thr` on the earlier image, or, with a `baseline`
-    (processing/baseline.py), that map's forest; loss is ΔNDVI ≤ `loss_thr` on forest.
+    (baseline.py), that map's forest; loss is ΔNDVI ≤ `loss_thr` on forest.
 
     `between`: images dated between the two (in date order, with their bands). Loss is then a drop of `loss_thr`
     or more from any image to the next one with data at the pixel; a pixel needs data on the first and last image.

@@ -1,5 +1,6 @@
 // Interface language for the app's frame: navigation, start page, tool list, Settings and the tour. Tool screens and
-// reports stay in English for now. English is built in; other languages load when chosen (src/lib/locales/*.ts).
+// reports stay in English for now. English is built in; other languages load when chosen (locales/*.ts); the English tool
+// names are in the tools' own packages.
 // The translations were written with AI assistance and have not all been reviewed by native speakers; corrections are
 // welcome (see the README).
 

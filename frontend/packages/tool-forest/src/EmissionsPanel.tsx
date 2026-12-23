@@ -5,7 +5,7 @@ import { fmt } from '@terrax/core/stats.ts';
 import FileDrop from '@terrax/ui/FileDrop.tsx';
 import { Notes, Stat } from '@terrax/ui/ToolKit.tsx';
 
-/** IPCC 2006 Vol. 4 Table 4.4 zones (root-to-shoot ratios); the rules themselves are in processing/carbon.py. */
+/** IPCC 2006 Vol. 4 Table 4.4 zones (root-to-shoot ratios); the rules themselves are in processing/biomass.py. */
 const ZONES = [
   ['trop-rain', 'Tropical rainforest'],
   ['trop-moist', 'Tropical moist deciduous forest'],

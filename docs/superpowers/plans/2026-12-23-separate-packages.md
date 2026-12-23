@@ -77,7 +77,7 @@ Two shared pieces sit in the wrong place today: `ROOT_SHOOT` (in carbon, used by
 **Produces:** `checkPackages(root: string): string[]` (one message per forbidden import; empty = fine).
 `npm run lint` = `tsc --noEmit && node scripts/check-packages.mjs`; `npm run build` = `node scripts/check-packages.mjs && vite build`.
 
-- [ ] **Step 1: Write the failing test.** `packages.test.ts` builds small package folders in a temporary directory and expects:
+- [x] **Step 1: Write the failing test.** `packages.test.ts` builds small package folders in a temporary directory and expects:
 
 ```ts
 assert.match(check({ 'tool-a': "import '@terrax/tool-b';" })[0], /tool-a.*may not import.*tool-b/);
@@ -89,13 +89,13 @@ assert.deepEqual(check({ 'tool-a': "import '@terrax/map/layers.ts';" }), []);
 assert.deepEqual(checkPackages(fileURLToPath(new URL('..', import.meta.url))), []);      // TerraX itself
 ```
 
-- [ ] **Step 2:** Run `npx tsx --test tests/packages.test.ts`; expected: fails, no such module.
-- [ ] **Step 3:** Write `checkPackages`. List imports with TypeScript's `ts.preProcessFile`, not a regular expression. The
+- [x] **Step 2:** Run `npx tsx --test tests/packages.test.ts`; expected: fails, no such module.
+- [x] **Step 3:** Write `checkPackages`. List imports with TypeScript's `ts.preProcessFile`, not a regular expression. The
   allowed packages are the table above; every npm import must be listed in that package's own `package.json`.
-- [ ] **Step 4:** Add `"workspaces": ["packages/*"]`, move the `core` files, rewrite imports in `src` and `tests`, add
+- [x] **Step 4:** Add `"workspaces": ["packages/*"]`, move the `core` files, rewrite imports in `src` and `tests`, add
   `packages` to `tsconfig.json`, and run `npm install --package-lock-only`. Check that the lock diff has only workspace entries.
-- [ ] **Step 5:** In both Dockerfiles copy `packages/` before `npm ci`.
-- [ ] **Step 6:** Run `npm ci && npm run lint && npm test && npm run build`; expected: all pass. Commit.
+- [x] **Step 5:** In both Dockerfiles copy `packages/` before `npm ci`.
+- [x] **Step 6:** Run `npm ci && npm run lint && npm test && npm run build`; expected: all pass. Commit.
 
 ### Task 2: `ui` and the registry
 
@@ -154,20 +154,20 @@ today's `TOOLS` unchanged. Other values:
 
 A = "Only pixels inside it are analysed." Weather and satellite set `takesPlace`.
 
-- [ ] **Step 1: Write the failing test** `registry.test.ts`: tools come back in order; the same id twice throws;
+- [x] **Step 1: Write the failing test** `registry.test.ts`: tools come back in order; the same id twice throws;
   `toolInfo('gone')` is `{ id: 'gone', name: 'gone', group: '' }`; `jobName('gone')` is `'gone'`. Importing
   `../src/tools.ts` gives the 12 ids in today's order, and no job name belongs to two tools.
-- [ ] **Step 2:** Run it; expected: fails.
-- [ ] **Step 3:** Write `registry.ts` and `tools.ts`, move the files, split `DataTool` into `WeatherTool.tsx` and `SatelliteTool.tsx`
+- [x] **Step 2:** Run it; expected: fails.
+- [x] **Step 3:** Write `registry.ts` and `tools.ts`, move the files, split `DataTool` into `WeatherTool.tsx` and `SatelliteTool.tsx`
   around `DataWorkspace`. `main.tsx` and the unit tests that need tool names import `tools.ts`.
-- [ ] **Step 4:** Run lint, unit tests, build and `playwright test tools.spec.ts live.spec.ts`; expected: all pass. Commit.
+- [x] **Step 4:** Run lint, unit tests, build and `playwright test tools.spec.ts live.spec.ts`; expected: all pass. Commit.
 
 ### Task 3: `map`
 
 **Files:** Create `frontend/packages/map/package.json`; move the `map` files.
 
-- [ ] **Step 1:** Move the files and rewrite imports. Keep the file name `geo.worker.ts`: the offline list matches on `worker-`.
-- [ ] **Step 2:** Run lint, unit tests, build and `playwright test layers.spec.ts maps.spec.ts place.spec.ts phase6.spec.ts
+- [x] **Step 1:** Move the files and rewrite imports. Keep the file name `geo.worker.ts`: the offline list matches on `worker-`.
+- [x] **Step 2:** Run lint, unit tests, build and `playwright test layers.spec.ts maps.spec.ts place.spec.ts phase6.spec.ts
   labelling.spec.ts`; expected: all pass, including the offline test. Commit.
 
 ### Task 4: The twelve tool packages
@@ -178,24 +178,24 @@ satellite, landcover, radar, water, canopy, terrain, photo; move their screens.
 **Produces:** each `index.ts` holds its tool's `registerTool` call from `src/tools.ts`, which keeps one
 `import '@terrax/tool-<id>';` line per tool, in the same order.
 
-- [ ] **Step 1:** Move the tools one at a time, running `npm run lint` after each: it names any import that crosses to another tool.
-- [ ] **Step 2:** Run lint, unit tests (the twelve ids from Task 2 still pass), build and
+- [x] **Step 1:** Move the tools one at a time, running `npm run lint` after each: it names any import that crosses to another tool.
+- [x] **Step 2:** Run lint, unit tests (the twelve ids from Task 2 still pass), build and
   `playwright test tools.spec.ts water.spec.ts residential.spec.ts monitors.spec.ts live.spec.ts`; expected: all pass. Commit.
 
 ### Task 5: The app only assembles
 
 **Files:** Modify `frontend/src/App.tsx`, `packages/map/src/PlaceCard.tsx`, `packages/ui/src/i18n.ts`. Test: `tests/units.test.ts`, `tests/e2e/tools.spec.ts`.
 
-- [ ] **Step 1: Write an e2e test** "one broken tool leaves the others working" (it should pass before and after): block the Terrain screen's file with
+- [x] **Step 1: Write an e2e test** "one broken tool leaves the others working" (it should pass before and after): block the Terrain screen's file with
   `page.route`, open Terrain, expect the error card and the top bar; go back, open Land survey, expect its upload box.
-- [ ] **Step 2:** Replace the twelve lines in `App.tsx` with the open tool's `component`, inside the `ErrorBoundary`
+- [x] **Step 2:** Replace the twelve lines in `App.tsx` with the open tool's `component`, inside the `ErrorBoundary`
   that is there now. Tools with `takesPlace` keep today's key with the place's coordinates. Use `map` and `boundaryNote`. The place
   card's buttons still open `weather`, `satellite` and `survey`; one whose tool is not registered is hidden.
-- [ ] **Step 3:** Remove the English tool texts from `i18n.ts`; the descriptor has them. Translations stay in `locales/`, where a
+- [x] **Step 3:** Remove the English tool texts from `i18n.ts`; the descriptor has them. Translations stay in `locales/`, where a
   new tool without one shows in English. In `units.test.ts` compare each language with `EN` plus the 12 descriptors' texts,
   drop the loop that compares the two English copies, and give `tool.forest.name` its descriptor text as the fallback.
-- [ ] **Step 4:** Add an e2e test: weather opened from the place card for two places in turn shows the second place's name.
-- [ ] **Step 5:** Run lint, unit tests, build and the full e2e suite; expected: all pass. The start page's main file may not grow
+- [x] **Step 4:** Add an e2e test: weather opened from the place card for two places in turn shows the second place's name.
+- [x] **Step 5:** Run lint, unit tests, build and the full e2e suite; expected: all pass. The start page's main file may not grow
   by more than 5 kB (note both sizes in the commit). Commit.
 
 ### Task 6: History and admin lists from the registry
@@ -205,9 +205,9 @@ satellite, landcover, radar, water, canopy, terrain, photo; move their screens.
 Fixes two lists that fell behind: the history shows "water" and the raw names of composites and Landsat images, and the admin
 filter leaves out the image downloads.
 
-- [ ] **Step 1: Write the failing test:** with one water job in the history, its row reads "Water & floods".
-- [ ] **Step 2:** Use `jobName()` in the history, and all registered jobs in the admin filter (value = job name).
-- [ ] **Step 3:** Run `playwright test accounts.spec.ts`; expected: all pass. Commit.
+- [x] **Step 1: Write the failing test:** with one water job in the history, its row reads "Water & floods".
+- [x] **Step 2:** Use `jobName()` in the history, and all registered jobs in the admin filter (value = job name).
+- [x] **Step 3:** Run `playwright test accounts.spec.ts`; expected: all pass. Commit.
 
 ### Task 7: Python tool packages
 
@@ -217,7 +217,7 @@ Modify `terrax/tools/__init__.py`, imports, and the path filter in `.github/work
 **Produces:** `load_all()` imports every package in `terrax/tools` (`pkgutil.iter_modules`, `ispkg`), so a new one needs no
 list. One that fails to import is logged with its traceback and named in `FAILED: dict[str, str]`; the others load.
 
-- [ ] **Step 1: Write the failing tests:**
+- [x] **Step 1: Write the failing tests:**
 
 ```python
 def test_no_import_crosses_a_boundary():   # reads every file with ast, including imports inside functions
@@ -231,23 +231,23 @@ def test_a_broken_tool_leaves_the_others(...):  # a package that raises on impor
     assert "broken" in FAILED and "forest" in load_all()
 ```
 
-- [ ] **Step 2:** Run them; expected: fail, with `processing/maptiles.py → tools.terrain` among the crossings.
-- [ ] **Step 3:** Move the files as in the table, move `ROOT_SHOOT` and `slope_rgba`, rewrite imports in `terrax` and `tests`.
-- [ ] **Step 4:** Run ruff, mypy and the full pytest suite in three parallel parts; expected: the same number of tests passes as
+- [x] **Step 2:** Run them; expected: fail, with `processing/maptiles.py → tools.terrain` among the crossings.
+- [x] **Step 3:** Move the files as in the table, move `ROOT_SHOOT` and `slope_rgba`, rewrite imports in `terrax` and `tests`.
+- [x] **Step 4:** Run ruff, mypy and the full pytest suite in three parallel parts; expected: the same number of tests passes as
   before plus the new ones, and `git diff -- backend/tests` shows only import lines changed outside the new file.
-- [ ] **Step 5:** Install the package into an empty folder and check that `terrax tools` lists the same tools. Commit.
+- [x] **Step 5:** Install the package into an empty folder and check that `terrax tools` lists the same tools. Commit.
 
 ### Task 8: Documentation and whole-app checks
 
 **Files:** Modify `README.md` (project layout; "Add a tool": the two folders, the one line in `src/tools.ts`, the entry in
 `terrax/local.py` for the command line and QGIS), this plan.
 
-- [ ] **Step 1:** Write the README section.
-- [ ] **Step 2: Try it:** follow the README to add a small tool in a throwaway copy, run it, then remove it. Correct the README
+- [x] **Step 1:** Write the README section.
+- [x] **Step 2: Try it:** follow the README to add a small tool in a throwaway copy, run it, then remove it. Correct the README
   where it was wrong.
-- [ ] **Step 3:** Run every check once more: ruff, mypy, pytest, lint, unit tests, build, full e2e.
-- [ ] **Step 4:** Run the real server with Redis and a Celery worker; one Terrain and one Weather job must finish.
-- [ ] **Step 5:** Commit, push, and offer the pull request. CI builds the Docker images.
+- [x] **Step 3:** Run every check once more: ruff, mypy, pytest, lint, unit tests, build, full e2e.
+- [x] **Step 4:** Run the real server with Redis and a Celery worker; one Terrain and one Weather job must finish.
+- [x] **Step 5:** Commit, push, and offer the pull request. CI builds the Docker images.
 
 ## Not in this part
 
@@ -255,3 +255,11 @@ def test_a_broken_tool_leaves_the_others(...):  # a package that raises on impor
 - Places outside a tool's own folders that still name it: its translations, `src/tools.ts`, `terrax/local.py`, and the place
   card's three buttons.
 - Endpoints that belong to a tool (forest monitors, map validation, watersheds) stay in `terrax/api`.
+
+## Changed while building
+
+- The check is `scripts/check-packages.ts`, run with `tsx`: the typed test imports it.
+- The app took its tools from the registry in Task 2 already, since the shared Weather and Satellite screen was split there.
+- `slope_rgba` moved to `processing/terrain.py`, beside its classes; only `grid_rgba` is in `render.py`, which stays light.
+- A tool package that fails after registering its job is taken off the list too.
+- The browser tests for Tasks 3 and 4 ran with the full suite after Task 6.

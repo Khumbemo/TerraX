@@ -1,4 +1,4 @@
-// Surface water and floods (backend: tools/water.py, processing/water.py, processing/waterbodies.py): a water index
+// Surface water and floods (backend: tools/water/): a water index
 // from optical images or Sentinel-1 backscatter, one date, before/after or a dated series (water occurrence), with an
 // automatic (Otsu) threshold, an inventory of water bodies and, optically, turbidity (NDTI) and chlorophyll (NDCI) indices.
 import { useState } from 'react';

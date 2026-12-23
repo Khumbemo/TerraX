@@ -1,4 +1,4 @@
-"""Surface water and floods (processing/water.py, tools/water.py): thresholds, optical and radar, one date and two."""
+"""Surface water and floods (tools/water/): thresholds, optical and radar, one date and two."""
 
 import re
 

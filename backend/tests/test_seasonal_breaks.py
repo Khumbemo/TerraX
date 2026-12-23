@@ -1,4 +1,4 @@
-"""Disturbances with a seasonal model (processing/seasonal.py): any month, several breaks per pixel, recovery."""
+"""Disturbances with a seasonal model (tools/raster/seasonal.py): any month, several breaks per pixel, recovery."""
 
 import numpy as np
 import pytest

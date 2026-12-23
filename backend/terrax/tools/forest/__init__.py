@@ -160,7 +160,7 @@ def _between(ctx: ToolContext, inputs: dict, a: Raster, b: Raster) -> tuple[list
 
 
 def _baseline(ctx: ToolContext, inputs: dict, params: dict, a):
-    """Forest at the start from a tree-cover, canopy height or class map (processing/baseline.py)."""
+    """Forest at the start from a tree-cover, canopy height or class map (baseline.py)."""
     from .baseline import FAO_COVER, FAO_HEIGHT, FAO_MIN_HA, forest_baseline
 
     spec = params.get("forestMap") or {}

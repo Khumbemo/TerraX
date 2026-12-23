@@ -1,4 +1,4 @@
-"""Raw Sentinel-2 L2A and Landsat Collection 2 Level-2 downloads stacked into one reflectance GeoTIFF (processing/bandstack.py)."""
+"""Raw Sentinel-2 L2A and Landsat Collection 2 Level-2 downloads stacked into one reflectance GeoTIFF (tools/sentinel/bandstack.py)."""
 
 import tarfile
 import zipfile

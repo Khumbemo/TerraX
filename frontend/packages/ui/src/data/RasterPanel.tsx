@@ -11,7 +11,7 @@ import { useToast } from '../toast';
 import type { BandMap, BandRole, HistogramBin, QaMaskRef, RasterMode, SpectralIndex } from '@terrax/core/types.ts';
 import { Notes } from '../ToolKit';
 
-/** A raster layer as described by the server (processing/rasterset.py). */
+/** A raster layer as described by the server (tools/raster/rasterset.py). */
 export interface RasterDataset {
   kind: 'raster';
   filename: string;

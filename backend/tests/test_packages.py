@@ -59,11 +59,13 @@ def test_a_broken_tool_leaves_the_others(tmp_path, monkeypatch, caplog):
     from terrax import tools
 
     (tmp_path / "broken_tool").mkdir()
-    (tmp_path / "broken_tool" / "__init__.py").write_text("raise RuntimeError('no such library')\n")
+    (tmp_path / "broken_tool" / "__init__.py").write_text(
+        "from terrax.tools import tool\n\n\n@tool('half_loaded')\ndef run(ctx, inputs, params):\n    return {}\n\n\nraise RuntimeError('no such library')\n")
     monkeypatch.setattr(tools, "__path__", [*tools.__path__, str(tmp_path)])
     monkeypatch.setattr(tools, "FAILED", {})
     loaded = tools.load_all()
     assert {"forest", "water", "terrain"} <= set(loaded)
+    assert "half_loaded" not in loaded  # it failed after registering its job
     assert "no such library" in tools.FAILED["broken_tool"]
     assert "broken_tool" in caplog.text and "Traceback" in caplog.text
     sys.modules.pop("terrax.tools.broken_tool", None)
