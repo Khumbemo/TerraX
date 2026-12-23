@@ -1,4 +1,4 @@
-import { MAPS, mapDef, MAP_GROUPS } from '../lib/basemaps';
+import { MAPS, mapDef, MAP_GROUPS } from '@terrax/core/basemaps.ts';
 import { usePrefs } from '../lib/prefs';
 
 const GROUPS = MAP_GROUPS;

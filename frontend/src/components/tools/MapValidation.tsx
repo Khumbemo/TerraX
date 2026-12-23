@@ -2,9 +2,9 @@
 // label it in the field or from finer imagery, upload it. Used by land cover and forest change.
 import { Suspense, useState } from 'react';
 import { lazyRetry } from '../../lib/chunks';
-import { request, type Download } from '../../lib/api';
-import { getItem, removeItem, setItem } from '../../lib/storage';
-import { fmt } from '../../lib/stats';
+import { request, type Download } from '@terrax/core/api.ts';
+import { getItem, removeItem, setItem } from '@terrax/core/storage.ts';
+import { fmt } from '@terrax/core/stats.ts';
 import { useToast } from '../../lib/toast';
 import { useJob } from '../../lib/useJob';
 import FileDrop from '../FileDrop';

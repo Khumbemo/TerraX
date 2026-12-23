@@ -1,5 +1,5 @@
 // Spectral indices with their published definitions (computed on the server, processing/indices.py).
-import type { BandRole, SpectralIndex } from './types';
+import type { BandRole, SpectralIndex } from '@terrax/core/types.ts';
 
 export interface IndexDef {
   id: SpectralIndex;

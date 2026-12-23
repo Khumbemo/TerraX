@@ -1,7 +1,7 @@
 // What the server's administrators set in the Admin tab and every visitor may see (GET /api/site): an announcement,
 // a maintenance notice, and who runs the server.
 import { useEffect, useState } from 'react';
-import { request } from './api';
+import { request } from '@terrax/core/api.ts';
 
 export interface SiteInfo {
   announcement: string | null;

@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { existsSync } from 'node:fs';
 import { browserLang, EN, LANG_CODES, LANGUAGES, RTL, translate, type Messages } from '../src/lib/i18n';
 import { TOOLS } from '../src/lib/tools/registry';
-import { ACRES_PER_HA, M2HA_TO_FT2ACRE, T_HA_TO_STON_ACRE, areaHa, cellSize, elevationM, lengthM, perHa } from '../src/lib/units';
+import { ACRES_PER_HA, M2HA_TO_FT2ACRE, T_HA_TO_STON_ACRE, areaHa, cellSize, elevationM, lengthM, perHa } from '@terrax/core/units.ts';
 
 test('unit conversions match published factors', () => {
   assert.ok(Math.abs(ACRES_PER_HA - 10_000 / 4046.8564224) < 1e-9);

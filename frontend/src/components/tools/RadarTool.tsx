@@ -1,12 +1,12 @@
 import { Suspense, useState } from 'react';
 import { lazyRetry } from '../../lib/chunks';
-import { runJob, type Download, type RasterMeta, type ResultImage, type StoredFile } from '../../lib/api';
-import type { LatLngBounds } from '../../lib/geo';
-import { fmt } from '../../lib/stats';
+import { runJob, type Download, type RasterMeta, type ResultImage, type StoredFile } from '@terrax/core/api.ts';
+import type { LatLngBounds } from '@terrax/core/geo.ts';
+import { fmt } from '@terrax/core/stats.ts';
 import { useToast } from '../../lib/toast';
 import { useJob } from '../../lib/useJob';
 import type { ToolOutput } from '../../lib/tools/registry';
-import type { Boundary } from '../../lib/zonal';
+import type { Boundary } from '@terrax/core/zonal.ts';
 import FileDrop from '../FileDrop';
 import JobStatus from '../JobStatus';
 import { ArtifactImage, Downloads, Notes, Stat, useUpload } from '../ToolKit';

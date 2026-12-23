@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import qrcode from 'qrcode-generator';
-import { request } from '../../lib/api';
+import { request } from '@terrax/core/api.ts';
 import { useAccount } from '../../lib/account';
 import { useToast } from '../../lib/toast';
 

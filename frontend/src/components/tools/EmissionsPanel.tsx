@@ -1,7 +1,7 @@
 // CO₂ emissions from forest loss (backend: processing/emissions.py): the settings sent with a forest run, and the
 // result, from the mapped loss area or, after validation, from the sample's estimated area.
-import { type RasterMeta, type StoredFile } from '../../lib/api';
-import { fmt } from '../../lib/stats';
+import { type RasterMeta, type StoredFile } from '@terrax/core/api.ts';
+import { fmt } from '@terrax/core/stats.ts';
 import FileDrop from '../FileDrop';
 import { Notes, Stat } from '../ToolKit';
 

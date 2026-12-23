@@ -1,6 +1,6 @@
 // The local .pmtiles file chosen for the Protomaps map: kept in memory and,
 // when the browser allows, in IndexedDB so it survives a reload.
-import { idbGet, idbSet } from './idb';
+import { idbGet, idbSet } from '@terrax/core/idb.ts';
 
 let current: File | null = null;
 let loaded = false;

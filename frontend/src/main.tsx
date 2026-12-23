@@ -4,7 +4,7 @@ import App from './App';
 import ErrorBoundary from './components/ErrorBoundary';
 import IntroGate from './components/IntroGate';
 import { AccountProvider } from './lib/account';
-import { installErrorReporting } from './lib/errorReport';
+import { installErrorReporting } from '@terrax/core/errorReport.ts';
 import { installChunkRecovery } from './lib/chunks';
 import { PrefsProvider } from './lib/prefs';
 import { ToastProvider } from './lib/toast';

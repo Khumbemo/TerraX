@@ -1,8 +1,8 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { useToast } from '../lib/toast';
-import { idbSet } from '../lib/idb';
+import { idbSet } from '@terrax/core/idb.ts';
 import { usePrefs, type Background, type PanelStyle, type TelemetryView, type Theme } from '../lib/prefs';
-import type { Units } from '../lib/units';
+import type { Units } from '@terrax/core/units.ts';
 import { LANGUAGES, type Lang } from '../lib/i18n';
 import AiKeysSection from './AiKeysSection';
 import GEEGuidance from './GEEGuidance';

@@ -1,6 +1,6 @@
 import type { FeatureCollection } from 'geojson';
-import type { LatLngBounds } from '../geo';
-import type { ResultImage } from '../api';
+import type { LatLngBounds } from '@terrax/core/geo.ts';
+import type { ResultImage } from '@terrax/core/api.ts';
 
 export type ToolId = 'forest' | 'carbon' | 'survey' | 'residential' | 'weather' | 'satellite' | 'landcover' | 'radar' | 'water' | 'canopy' | 'terrain' | 'photo';
 

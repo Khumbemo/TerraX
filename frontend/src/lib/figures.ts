@@ -1,6 +1,6 @@
 // Figures for PDF reports: the tool's result map and the charts on screen,
 // rendered to PNG in the browser (result pictures come from the server).
-import { apiUrl } from './api';
+import { apiUrl } from '@terrax/core/api.ts';
 import type { ToolOutput } from './tools/registry';
 
 export interface ReportFigure {

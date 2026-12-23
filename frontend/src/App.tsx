@@ -15,17 +15,17 @@ import { useAccount } from './lib/account';
 import type { Target } from './components/SettingsModal';
 import ToolHub from './components/ToolHub';
 import { chat, getAiMode, type AiMode, type ChatTurn } from './lib/ai';
-import { downloadText, safeFilename } from './lib/download';
+import { downloadText, safeFilename } from '@terrax/core/download.ts';
 import { NO_LAYERS, addResult, keepsLayers, type LayerState } from './lib/layers';
 import { usePrefs } from './lib/prefs';
 import { buildProject, mergeReports, parseProject, type Project } from './lib/project';
 import { loadReports, saveReports } from './lib/reports';
-import { getJSON, removeItem, setJSON } from './lib/storage';
+import { getJSON, removeItem, setJSON } from '@terrax/core/storage.ts';
 import { useToast } from './lib/toast';
 import { useSite } from './lib/site';
 import { TOOLS, toolInfo, type ToolId, type ToolOutput } from './lib/tools/registry';
-import type { ReportRecord } from './lib/types';
-import type { Boundary } from './lib/zonal';
+import type { ReportRecord } from '@terrax/core/types.ts';
+import type { Boundary } from '@terrax/core/zonal.ts';
 
 // Tools and rarely needed views load on demand to keep the first load small.
 const MapPanel = lazyRetry(() => import('./components/MapPanel'));

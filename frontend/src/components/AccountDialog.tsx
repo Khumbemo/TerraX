@@ -1,6 +1,6 @@
 import { Suspense, useEffect, useState, type FormEvent } from 'react';
 import { lazyRetry } from '../lib/chunks';
-import { apiUrl, request } from '../lib/api';
+import { apiUrl, request } from '@terrax/core/api.ts';
 import { useAccount, type AccountTab } from '../lib/account';
 import type { Project } from '../lib/project';
 import { useToast } from '../lib/toast';

@@ -4,11 +4,11 @@ import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import type { AiMode } from '../lib/ai';
 import { interpret as aiInterpret } from '../lib/ai';
-import { downloadReportPdf, downloadText, safeFilename } from '../lib/download';
+import { downloadReportPdf, downloadText, safeFilename } from '@terrax/core/download.ts';
 import { collectFigures, type ReportFigure } from '../lib/figures';
 import { toolInfo, type ToolOutput } from '../lib/tools/registry';
 import { useToast } from '../lib/toast';
-import type { ReportRecord } from '../lib/types';
+import type { ReportRecord } from '@terrax/core/types.ts';
 
 interface Props {
   output: ToolOutput;

@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { runJob, type StoredFile } from '../../lib/api';
-import { fmt } from '../../lib/stats';
+import { runJob, type StoredFile } from '@terrax/core/api.ts';
+import { fmt } from '@terrax/core/stats.ts';
 import { useToast } from '../../lib/toast';
 import { usePrefs } from '../../lib/prefs';
-import { perHa } from '../../lib/units';
+import { perHa } from '@terrax/core/units.ts';
 import { useJob } from '../../lib/useJob';
 import type { ToolOutput } from '../../lib/tools/registry';
 import FileDrop from '../FileDrop';

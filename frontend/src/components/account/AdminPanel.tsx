@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { request } from '../../lib/api';
+import { request } from '@terrax/core/api.ts';
 import type { AccountUser } from '../../lib/account';
 import { useToast } from '../../lib/toast';
 

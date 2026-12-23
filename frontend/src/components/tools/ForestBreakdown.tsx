@@ -1,6 +1,6 @@
 // The forest-loss result in detail: how the change values are spread (NDVI change, burn severity) and every loss patch.
 import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { fmt } from '../../lib/stats';
+import { fmt } from '@terrax/core/stats.ts';
 
 export interface ChangeHistogram {
   what: string;

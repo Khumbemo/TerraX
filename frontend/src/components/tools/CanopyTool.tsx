@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import type { FeatureCollection } from 'geojson';
-import { runJob, type Download, type RasterMeta, type ResultImage, type StoredFile } from '../../lib/api';
-import type { LatLngBounds } from '../../lib/geo';
-import { fmt } from '../../lib/stats';
+import { runJob, type Download, type RasterMeta, type ResultImage, type StoredFile } from '@terrax/core/api.ts';
+import type { LatLngBounds } from '@terrax/core/geo.ts';
+import { fmt } from '@terrax/core/stats.ts';
 import { useToast } from '../../lib/toast';
 import { useJob } from '../../lib/useJob';
 import type { ToolOutput } from '../../lib/tools/registry';

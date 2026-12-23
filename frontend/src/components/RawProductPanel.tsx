@@ -1,6 +1,6 @@
-import { runJob, type RasterMeta, type StoredFile } from '../lib/api';
+import { runJob, type RasterMeta, type StoredFile } from '@terrax/core/api.ts';
 import { useToast } from '../lib/toast';
-import type { BandMap, QaMaskRef } from '../lib/types';
+import type { BandMap, QaMaskRef } from '@terrax/core/types.ts';
 import { useJob } from '../lib/useJob';
 import FileDrop from './FileDrop';
 import JobStatus from './JobStatus';

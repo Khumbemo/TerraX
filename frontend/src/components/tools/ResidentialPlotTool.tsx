@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { apiUrl, runJob, type Download, type ResultImage, type StoredFile } from '../../lib/api';
-import type { LatLngBounds } from '../../lib/geo';
-import { fmt } from '../../lib/stats';
+import { apiUrl, runJob, type Download, type ResultImage, type StoredFile } from '@terrax/core/api.ts';
+import type { LatLngBounds } from '@terrax/core/geo.ts';
+import { fmt } from '@terrax/core/stats.ts';
 import { useToast } from '../../lib/toast';
 import { useJob } from '../../lib/useJob';
 import type { ToolOutput } from '../../lib/tools/registry';
-import type { Boundary } from '../../lib/zonal';
+import type { Boundary } from '@terrax/core/zonal.ts';
 import FileDrop from '../FileDrop';
 import JobStatus from '../JobStatus';
 import { Downloads, Notes, Stat, useUpload } from '../ToolKit';

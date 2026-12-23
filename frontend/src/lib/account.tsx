@@ -1,7 +1,7 @@
 // Accounts on the TerraX server: who is signed in, how the server handles accounts (TERRAX_AUTH), and the
 // sign-in dialog, opened from the header or whenever the server answers 401.
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { SIGNIN_NEEDED, request } from './api';
+import { SIGNIN_NEEDED, request } from '@terrax/core/api.ts';
 
 export interface AccountUser {
   id: string;

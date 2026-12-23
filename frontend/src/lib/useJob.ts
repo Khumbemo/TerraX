@@ -1,7 +1,7 @@
 // React state for one tool's server work: uploads and jobs, with progress,
 // cancellation and readable errors. Leaving the tool stops the waiting, not the job.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { LEFT, type JobProgress } from './api';
+import { LEFT, type JobProgress } from '@terrax/core/api.ts';
 
 export interface JobState {
   /** What is running ('a', 'run', 'sample' …), or null when idle: the latest of `active`. */

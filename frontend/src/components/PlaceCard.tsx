@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
-import { request } from '../lib/api';
+import { request } from '@terrax/core/api.ts';
 import { countryAt } from '../lib/geoWorker';
 import { usePrefs } from '../lib/prefs';
-import { elevationM, lengthM } from '../lib/units';
+import { elevationM, lengthM } from '@terrax/core/units.ts';
 
 /** What the server knows about a point (services/place.py). */
 export interface PlaceInfo {

@@ -21,6 +21,8 @@
   },
   "include": [
     "src",
+    "packages",
+    "scripts",
     "tests",
     "vite.config.ts",
     "playwright.config.ts"

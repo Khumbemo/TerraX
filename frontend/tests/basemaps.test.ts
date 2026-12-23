@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { DEFAULT_MAP_SETTINGS, MAPS, RESULT_BASE, gibsDefaultDate, mapDef, mapProblem, normaliseMapSettings, resolveBase, tileTemplates, withResultBase } from '../src/lib/basemaps';
+import { DEFAULT_MAP_SETTINGS, MAPS, RESULT_BASE, gibsDefaultDate, mapDef, mapProblem, normaliseMapSettings, resolveBase, tileTemplates, withResultBase } from '@terrax/core/basemaps.ts';
 
 const S = DEFAULT_MAP_SETTINGS;
 const now = new Date('2026-10-02T03:00:00Z');

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { apiUrl, request, type Download } from '../../lib/api';
+import { apiUrl, request, type Download } from '@terrax/core/api.ts';
 import { useToast } from '../../lib/toast';
 
 interface HistoryJob {

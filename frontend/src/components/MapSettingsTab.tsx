@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { MAPS, gibsDefaultDate, MAP_GROUPS } from '../lib/basemaps';
+import { MAPS, gibsDefaultDate, MAP_GROUPS } from '@terrax/core/basemaps.ts';
 import { getLocalPmtiles, loadLocalPmtiles, onLocalPmtilesChange, setLocalPmtiles } from '../lib/pmtiles-store';
 import { usePrefs } from '../lib/prefs';
 import { useToast } from '../lib/toast';

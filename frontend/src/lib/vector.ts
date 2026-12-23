@@ -1,7 +1,7 @@
 // Vector helpers: export survey features as GeoJSON, KML or GPX, turn drawn
 // vertices into a polygon feature, and format areas, lengths and bearings.
 import type { Feature, FeatureCollection, Geometry, MultiPolygon, Polygon, Position } from 'geojson';
-import { fmt } from './stats';
+import { fmt } from '@terrax/core/stats.ts';
 
 function esc(s: string): string {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');

@@ -5,14 +5,14 @@
 import type { GeoJSONSource, LayerSpecification, Map as MlMap, SourceSpecification, StyleSpecification } from 'maplibre-gl';
 import * as maplibregl from '../../lib/maplibre';
 import type { Feature, FeatureCollection, Geometry } from 'geojson';
-import { mapDef, resolveBase, tileTemplates, type MapDef, type MapSettings } from '../../lib/basemaps';
-import { apiUrl, request, type ResultImage } from '../../lib/api';
-import { reportError } from '../../lib/errorReport';
+import { mapDef, resolveBase, tileTemplates, type MapDef, type MapSettings } from '@terrax/core/basemaps.ts';
+import { apiUrl, request, type ResultImage } from '@terrax/core/api.ts';
+import { reportError } from '@terrax/core/errorReport.ts';
 import { MAP_READY } from '../../lib/mapReady';
-import type { LatLngBounds } from '../../lib/geo';
+import type { LatLngBounds } from '@terrax/core/geo.ts';
 import type { ResultLayer } from '../../lib/layers';
 import { getLocalPmtiles, loadLocalPmtiles } from '../../lib/pmtiles-store';
-import type { Boundary } from '../../lib/zonal';
+import type { Boundary } from '@terrax/core/zonal.ts';
 import { DEPTH_CLASSES, FRP_CLASSES, fireHtml, quakeHtml, weatherGlyph, weatherHtml, type QuakeProps, type WeatherPoint } from '../../lib/earth';
 
 export type LayerStatus = { state: 'loading' | 'ok' | 'error'; message?: string };

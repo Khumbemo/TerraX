@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, Cell, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import type { Summary, TableMeta, Trend } from '../lib/api';
-import { fmt, fmtP } from '../lib/stats';
+import type { Summary, TableMeta, Trend } from '@terrax/core/api.ts';
+import { fmt, fmtP } from '@terrax/core/stats.ts';
 import { Notes } from './ToolKit';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { request, type StoredFile } from '../lib/api';
+import { request, type StoredFile } from '@terrax/core/api.ts';
 import { useToast } from '../lib/toast';
 
 interface Props {

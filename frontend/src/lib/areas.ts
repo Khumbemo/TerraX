@@ -1,7 +1,7 @@
 import type { Feature, FeatureCollection, Geometry, MultiPolygon, Polygon, Position } from 'geojson';
-import type { LatLngBounds } from './geo';
+import type { LatLngBounds } from '@terrax/core/geo.ts';
 import type { ToolOutput } from './tools/registry';
-import type { ReportRecord } from './types';
+import type { ReportRecord } from '@terrax/core/types.ts';
 
 /** Most vertices kept for a report's outline; bigger results (thousands of water bodies) keep their bounding box. */
 export const MAX_FOOTPRINT_VERTICES = 2000;

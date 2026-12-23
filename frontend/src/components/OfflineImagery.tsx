@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { formatBytes } from '../lib/report';
+import { formatBytes } from '@terrax/core/report.ts';
 import { offlineStatus, startOfflineDownload, type OfflineStatus } from '../lib/offlineMaps';
 import { useToast } from '../lib/toast';
 

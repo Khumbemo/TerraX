@@ -1,6 +1,6 @@
 // Small pieces shared by the tool panels: server pictures, downloads, upload slots.
 import { useCallback, useState } from 'react';
-import { apiUrl, checkFile, copySample, downloadArtifact, uploadFile, type Download, type FileKind, type StoredFile } from '../lib/api';
+import { apiUrl, checkFile, copySample, downloadArtifact, uploadFile, type Download, type FileKind, type StoredFile } from '@terrax/core/api.ts';
 import { useToast } from '../lib/toast';
 
 /** A picture produced by the server (artifact URL), optionally clickable at pixel level. */

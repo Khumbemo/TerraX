@@ -1,5 +1,5 @@
 // Country lookups and place search in a browser worker, so clicking the map and typing never wait for them.
-import { request } from './api';
+import { request } from '@terrax/core/api.ts';
 import type { PlaceHit, PlaceRow } from './placeIndex';
 
 type Work = { op: 'load'; rows: PlaceRow[]; topology: unknown } | { op: 'country'; lat: number; lon: number } | { op: 'search'; text: string };

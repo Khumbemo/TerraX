@@ -1,5 +1,5 @@
 import React from 'react';
-import { reportError } from '../lib/errorReport';
+import { reportError } from '@terrax/core/errorReport.ts';
 import { isChunkError } from '../lib/chunks';
 
 interface Props {

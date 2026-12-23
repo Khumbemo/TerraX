@@ -1,14 +1,14 @@
 import { useState } from 'react';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { apiUrl, request, type Summary } from '../lib/api';
+import { apiUrl, request, type Summary } from '@terrax/core/api.ts';
 import { VIRIDIS_CSS } from '../lib/colormap';
-import type { LatLngBounds } from '../lib/geo';
+import type { LatLngBounds } from '@terrax/core/geo.ts';
 import { BAND_ROLES, INDICES, indexDef } from '../lib/indices';
 import { QA_KINDS, type QaKind } from '../lib/qa';
-import { formatBytes } from '../lib/report';
-import { fmt } from '../lib/stats';
+import { formatBytes } from '@terrax/core/report.ts';
+import { fmt } from '@terrax/core/stats.ts';
 import { useToast } from '../lib/toast';
-import type { BandMap, BandRole, HistogramBin, QaMaskRef, RasterMode, SpectralIndex } from '../lib/types';
+import type { BandMap, BandRole, HistogramBin, QaMaskRef, RasterMode, SpectralIndex } from '@terrax/core/types.ts';
 import { Notes } from './ToolKit';
 
 /** A raster layer as described by the server (processing/rasterset.py). */

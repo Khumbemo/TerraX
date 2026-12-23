@@ -3,7 +3,7 @@
 // left as "can't tell". Labels are kept in this browser until the accuracy is computed.
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { useEffect, useRef, useState } from 'react';
-import { mapDef } from '../../lib/basemaps';
+import { mapDef } from '@terrax/core/basemaps.ts';
 import * as maplibregl from '../../lib/maplibre';
 
 export interface SampleLocation {

@@ -1,11 +1,11 @@
 // Forest-loss monitoring (backend: terrax/monitors.py, api/monitors.py): watch the analysis boundary for new loss in new
 // Sentinel-2 scenes, with e-mailed alerts. Needs an account, since alerts go to its address.
 import { useCallback, useEffect, useState } from 'react';
-import { apiUrl, request } from '../../lib/api';
+import { apiUrl, request } from '@terrax/core/api.ts';
 import { useAccount } from '../../lib/account';
-import { fmt } from '../../lib/stats';
+import { fmt } from '@terrax/core/stats.ts';
 import { useToast } from '../../lib/toast';
-import type { Boundary } from '../../lib/zonal';
+import type { Boundary } from '@terrax/core/zonal.ts';
 
 interface Alert {
   id: string;

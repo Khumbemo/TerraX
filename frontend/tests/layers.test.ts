@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { FeatureCollection } from "geojson";
-import type { LatLngBounds } from "../src/lib/geo";
+import type { LatLngBounds } from "@terrax/core/geo.ts";
 import {
   NO_LAYERS,
   addResult,

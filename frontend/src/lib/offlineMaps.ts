@@ -1,5 +1,5 @@
 // The offline world imagery this TerraX keeps (backend services/offline_maps.py): NASA Blue Marble, downloaded once.
-import { request } from './api';
+import { request } from '@terrax/core/api.ts';
 
 export const OFFLINE_MAP_ID = 'bluemarble-offline';
 

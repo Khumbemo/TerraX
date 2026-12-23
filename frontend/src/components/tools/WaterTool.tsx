@@ -3,15 +3,15 @@
 // automatic (Otsu) threshold, an inventory of water bodies and, optically, turbidity (NDTI) and chlorophyll (NDCI) indices.
 import { useState } from 'react';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { runJob, type Download, type RasterMeta, type ResultImage, type StoredFile } from '../../lib/api';
-import type { LatLngBounds } from '../../lib/geo';
+import { runJob, type Download, type RasterMeta, type ResultImage, type StoredFile } from '@terrax/core/api.ts';
+import type { LatLngBounds } from '@terrax/core/geo.ts';
 import { usePrefs } from '../../lib/prefs';
-import { fmt } from '../../lib/stats';
+import { fmt } from '@terrax/core/stats.ts';
 import { useToast } from '../../lib/toast';
-import { areaHa } from '../../lib/units';
+import { areaHa } from '@terrax/core/units.ts';
 import { useJob } from '../../lib/useJob';
 import type { ToolOutput } from '../../lib/tools/registry';
-import type { Boundary } from '../../lib/zonal';
+import type { Boundary } from '@terrax/core/zonal.ts';
 import FileDrop from '../FileDrop';
 import JobStatus from '../JobStatus';
 import { ArtifactImage, Downloads, Notes, Stat, useUpload } from '../ToolKit';

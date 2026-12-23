@@ -1,8 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { browserLang, EN, LANG_CODES, loadMessages, RTL, translate, type Lang, type Messages } from './i18n';
-import { getJSON, setJSON } from './storage';
-import type { Units } from './units';
-import { DEFAULT_MAP_SETTINGS, normaliseMapSettings, type MapSettings } from './basemaps';
+import { getJSON, setJSON } from '@terrax/core/storage.ts';
+import type { Units } from '@terrax/core/units.ts';
+import { DEFAULT_MAP_SETTINGS, normaliseMapSettings, type MapSettings } from '@terrax/core/basemaps.ts';
 import { SPACE_IMAGE_IDS, type SpaceImage } from './backgrounds';
 
 export type Theme = 'dark' | 'light' | 'galaxy';

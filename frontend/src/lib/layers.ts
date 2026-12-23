@@ -1,6 +1,6 @@
 import type { FeatureCollection } from "geojson";
-import type { ResultImage } from "./api";
-import type { LatLngBounds } from "./geo";
+import type { ResultImage } from "@terrax/core/api.ts";
+import type { LatLngBounds } from "@terrax/core/geo.ts";
 import { toolInfo, type ToolId, type ToolOutput } from "./tools/registry";
 
 /** A result kept on the map. */

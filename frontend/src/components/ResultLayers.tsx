@@ -6,7 +6,7 @@ import {
   type MouseEvent,
 } from "react";
 import { flushSync } from "react-dom";
-import { resultGone, type ResultImage } from "../lib/api";
+import { resultGone, type ResultImage } from "@terrax/core/api.ts";
 import {
   moveLayer,
   patchLayer,
@@ -17,7 +17,7 @@ import {
   type ResultLayer,
 } from "../lib/layers";
 import { usePrefs } from "../lib/prefs";
-import { fmt } from "../lib/stats";
+import { fmt } from "@terrax/core/stats.ts";
 import { toolInfo } from "../lib/tools/registry";
 
 type Change = (change: (s: LayerState) => LayerState) => void;

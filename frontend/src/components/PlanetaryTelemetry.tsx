@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { feature } from 'topojson-client';
 import land from 'world-atlas/land-110m.json';
 import type { MultiPolygon, Polygon } from 'geojson';
-import { request } from '../lib/api';
+import { request } from '@terrax/core/api.ts';
 import { usePrefs } from '../lib/prefs';
 import SkyTelemetry, { TELEMETRY_VIEWS } from './SkyTelemetry';
 
