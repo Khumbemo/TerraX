@@ -11,7 +11,7 @@ import { areaHa, elevationM, lengthM } from '@terrax/core/units.ts';
 import { useJob } from '@terrax/ui/useJob.ts';
 import type { ToolOutput } from '@terrax/core/output.ts';
 import { getJSON, setJSON } from '@terrax/core/storage.ts';
-import { drawnPolygon, editableVertices, formatAreaM2, formatLength, magneticBearing, toGpx, toKml } from '../../lib/vector';
+import { drawnPolygon, editableVertices, formatAreaM2, formatLength, magneticBearing, toGpx, toKml } from './vector';
 import type { Boundary } from '@terrax/core/zonal.ts';
 import FileDrop from '@terrax/ui/FileDrop.tsx';
 import JobStatus from '@terrax/ui/JobStatus.tsx';

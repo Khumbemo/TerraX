@@ -1,0 +1,17 @@
+{
+  "name": "@terrax/tool-water",
+  "version": "2.0.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "description": "Water & floods: one tool of the TerraX web app.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@terrax/core": "*",
+    "@terrax/ui": "*",
+    "react": "^19.0.1",
+    "recharts": "^3.8.1"
+  }
+}

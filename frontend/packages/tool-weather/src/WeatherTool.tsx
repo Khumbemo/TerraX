@@ -2,7 +2,7 @@ import { lazyRetry } from '@terrax/ui/chunks.ts';
 import DataWorkspace from '@terrax/ui/data/DataWorkspace.tsx';
 import type { ToolProps } from '@terrax/ui/registry.ts';
 
-const LiveDataPanel = lazyRetry(() => import('../LiveDataPanel'));
+const LiveDataPanel = lazyRetry(() => import('./LiveDataPanel'));
 
 const SAMPLES = [
   { file: 'precipitation_data.csv', label: 'Rainfall' },

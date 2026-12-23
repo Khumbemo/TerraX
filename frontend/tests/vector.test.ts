@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { drawnPolygon, editableVertices, formatAreaM2, formatLength, magneticBearing, polygonFeatures, toGpx, toKml } from '../src/lib/vector';
+import { drawnPolygon, editableVertices, formatAreaM2, formatLength, magneticBearing, polygonFeatures, toGpx, toKml } from '../packages/tool-survey/src/vector';
 
 test('vector exports and drawn polygons', () => {
   const fc = drawnPolygon([[25.6, 94.1], [25.6, 94.2], [25.7, 94.2]], 'Plot <A>');

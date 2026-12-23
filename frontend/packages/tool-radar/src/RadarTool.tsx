@@ -11,7 +11,7 @@ import FileDrop from '@terrax/ui/FileDrop.tsx';
 import JobStatus from '@terrax/ui/JobStatus.tsx';
 import { ArtifactImage, Downloads, Notes, Stat, useUpload } from '@terrax/ui/ToolKit.tsx';
 
-const Sentinel1SearchPanel = lazyRetry(() => import('../Sentinel1SearchPanel'));
+const Sentinel1SearchPanel = lazyRetry(() => import('./Sentinel1SearchPanel'));
 
 interface Props {
   onOutput: (out: ToolOutput | null) => void;

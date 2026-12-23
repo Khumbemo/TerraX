@@ -7,8 +7,8 @@ import { tools, type ToolProps } from '@terrax/ui/registry.ts';
 import { useToast } from '@terrax/ui/toast.tsx';
 
 const SentinelSearchPanel = lazyRetry(() => import('@terrax/ui/SentinelSearchPanel.tsx'));
-const RawProductPanel = lazyRetry(() => import('../RawProductPanel'));
-const StackPanel = lazyRetry(() => import('../StackPanel'));
+const RawProductPanel = lazyRetry(() => import('./RawProductPanel'));
+const StackPanel = lazyRetry(() => import('./StackPanel'));
 
 const SAMPLES = [
   { file: 'satellite_4band_synthetic.tif', label: 'Synthetic 4-band scene' },
