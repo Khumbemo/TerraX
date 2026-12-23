@@ -214,3 +214,59 @@ test("ending the session empties the list", async ({ page }) => {
   await expect.poll(() => images(page)).toEqual([]);
   expect(errors).toEqual([]);
 });
+
+test("renaming a land-cover class keeps one layer; classifying again adds one", async ({
+  page,
+}) => {
+  const errors = await start(page);
+  await openTool(page, "Land cover");
+  await page.click('button:has-text("Try synthetic scene")');
+  await expect(page.locator(".tabular-view tbody tr")).toHaveCount(5);
+  await page.click(".map-layers-toggle");
+  await expect(rows(page)).toHaveCount(1);
+  const before = await rows(page).getAttribute("data-key");
+  await page.fill("#landcover-label-1", "River");
+  await expect(rows(page).first().locator(".map-legend")).toContainText(
+    "River",
+  );
+  await expect(rows(page)).toHaveCount(1);
+  expect(await rows(page).getAttribute("data-key")).not.toBe(before);
+  // A second rename follows on from the first one's layer.
+  await page.fill("#landcover-label-2", "Bare rock");
+  await expect(rows(page).first().locator(".map-legend")).toContainText(
+    "Bare rock",
+  );
+  await expect(rows(page)).toHaveCount(1);
+  await page.fill("#landcover-k", "3");
+  await page.click("#landcover-run");
+  await expect(page.locator(".tabular-view tbody tr")).toHaveCount(3);
+  await expect(rows(page)).toHaveCount(2);
+  expect(errors).toEqual([]);
+});
+
+test("a result deleted from the server says so, and can be removed", async ({
+  page,
+}) => {
+  const errors = await start(page);
+  await terrain(page);
+  await page.click(".map-layers-toggle");
+  await expect(rows(page)).toHaveCount(1);
+  await expect(rows(page).getByRole("status")).toHaveCount(0);
+  const key = (await rows(page).getAttribute("data-key"))!;
+  const id = key.split("/")[3];
+  const status = await page.evaluate(
+    (job) =>
+      fetch(`/api/jobs/${job}`, { method: "DELETE" }).then((r) => r.status),
+    id,
+  );
+  expect(status).toBe(204);
+  await rows(page).getByRole("checkbox").first().uncheck();
+  await rows(page).getByRole("checkbox").first().check();
+  await expect(rows(page).getByRole("status")).toHaveText(
+    "No longer on the server. Run it again.",
+  );
+  await open(page, "Terrain");
+  await rows(page).getByRole("button", { name: "Remove" }).click();
+  await expect(page.locator("#result-layers")).toHaveCount(0);
+  expect(errors).toEqual([]);
+});

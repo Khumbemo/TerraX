@@ -255,6 +255,18 @@ interface LegendEntry {
   label: string;
 }
 
+/** Whether the server no longer has a result's picture. The map cannot tell: it skips missing tiles without an error. */
+export async function resultGone(url: string): Promise<boolean> {
+  try {
+    // Past the browser's cache, which may keep the picture for a day; only the status is needed, not the picture.
+    const res = await fetch(apiUrl(url), { credentials: 'include', cache: 'no-store' });
+    res.body?.cancel().catch(() => undefined);
+    return res.status === 404;
+  } catch {
+    return false; // not reached: that says nothing about the result
+  }
+}
+
 export interface ResultImage {
   url: string;
   bounds: LatLngBounds | null;

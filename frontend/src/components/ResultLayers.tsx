@@ -1,6 +1,12 @@
-import { useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type MouseEvent,
+} from "react";
 import { flushSync } from "react-dom";
-import type { ResultImage } from "../lib/api";
+import { resultGone, type ResultImage } from "../lib/api";
 import {
   moveLayer,
   patchLayer,
@@ -70,7 +76,18 @@ function Row({
   const { t } = usePrefs();
   const [open, setOpen] = useState(false);
   const [name, setName] = useState<string | null>(null); // the text while renaming
+  const [gone, setGone] = useState(false);
   const more = useRef<HTMLButtonElement>(null);
+  // Asked when the menu opens (the row appears) and when the layer is switched on.
+  const url = l.visible ? l.image?.url : undefined;
+  useEffect(() => {
+    if (!url) return;
+    let alive = true;
+    resultGone(url).then((g) => alive && setGone(g));
+    return () => {
+      alive = false;
+    };
+  }, [url]);
 
   const save = () => {
     if (name !== null) onLayers((s) => renameLayer(s, l.key, name));
@@ -148,6 +165,11 @@ function Row({
           minute: "2-digit",
         })}
       </div>
+      {gone && l.visible && (
+        <p className="caveat-text" role="status">
+          No longer on the server. Run it again.
+        </p>
+      )}
       {open && (
         <div className="result-actions">
           <button
