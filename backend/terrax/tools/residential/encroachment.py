@@ -180,7 +180,8 @@ def prepare_geo_stack(images: list[dict], boundary: dict, buffer_m: float = 20, 
         rgb = [np.where(ok, bands[b][rr, cc], np.nan).astype(np.float32) for b in idx]
         if inside < width * height:
             notes.append(f"{r.meta.filename} does not cover the whole analysis area; uncovered cells are ignored.")
-        layers.append({"label": img["label"], "date": img.get("date"), "rgb": rgb})
+        size = _native_cell_m(r, epsg, clon, clat) or cell
+        layers.append({"label": img["label"], "date": img.get("date"), "rgb": rgb, "blur": _blur_cells(size / cell) if r.lossy else 0})
     transform = from_bounds(min_e, min_n, max_e, max_n, width, height)
     geoms = []
     for f in boundary["geojson"]["features"]:
@@ -221,7 +222,8 @@ def prepare_photo_stack(photos: list[dict], outline: list[list[float]], ground_w
         sc = np.minimum(a.shape[1] - 1, np.floor((np.arange(width) + 0.5) / width * a.shape[1]).astype(int))
         sub = a[sr][:, sc].astype(np.float32)
         opaque = sub[..., 3] > 127
-        layers.append({"label": p["label"], "date": p.get("date"), "rgb": [np.where(opaque, sub[..., b], np.nan) for b in range(3)]})
+        layers.append({"label": p["label"], "date": p.get("date"), "rgb": [np.where(opaque, sub[..., b], np.nan) for b in range(3)],
+                       "blur": _blur_cells(s * p.get("scale", 1.0)) if p.get("lossy") else 0})
     if len(outline) < 3:
         raise ValueError("Trace the property outline on the current image (at least three corners).")
     prop = _rasterize_rings([[(float(x[0]), float(x[1])) for x in outline]], width, height)
@@ -421,6 +423,14 @@ def _shift_text(info: dict) -> str:
     return f"{ew} and {ns}"
 
 
+#: How far, in pixels of the file, JPG compression is taken to spread an edge.
+JPG_BLUR_PX = 4
+
+
+def _blur_cells(cells_per_pixel: float) -> int:
+    return max(1, math.ceil(JPG_BLUR_PX * cells_per_pixel - 1e-6))
+
+
 def _detect(A: dict, B: dict, sensitivity: float) -> tuple[np.ndarray, np.ndarray, float, np.ndarray]:
     """Where both images have data, the change magnitude, its robust threshold and the changed cells."""
     valid = np.all(np.isfinite(np.stack([*A["rgb"], *B["rgb"]])), axis=0)
@@ -431,7 +441,12 @@ def _detect(A: dict, B: dict, sensitivity: float) -> tuple[np.ndarray, np.ndarra
     med = float(np.median(sample)) if sample.size else 0.0
     mad = float(np.median(np.abs(sample - med))) * 1.4826 if sample.size else 0.0
     threshold = max(2.5, med + sensitivity * max(mad, 0.25))
-    return valid, mag, threshold, valid & (mag > threshold)
+    changed = valid & (mag > threshold)
+    blur = max(A.get("blur", 0), B.get("blur", 0))
+    if blur:
+        # JPG spreads the edge of a change into a faint halo. The edge itself lies where the difference is half its peak.
+        changed &= mag >= 0.5 * ndimage.maximum_filter(mag, 2 * blur + 1)
+    return valid, mag, threshold, changed
 
 
 def compare_layers(stack: dict, i_from: int, i_to: int, p: dict) -> dict:
@@ -589,6 +604,9 @@ def encroachment_markdown(stack: dict, cmp: dict, timeline: list[dict], p: dict)
             cr = [x for x in t["patches"] if x["zone"] == "crossing"]
             lines.append(f"| {t['from']} | {at(t['changedInside'])} | {at(sum(x['areaInside'] for x in cr))} + {at(sum(x['areaJoinedInside'] for x in cr))} |")
         lines.append("")
+    if any(l.get("blur") for l in stack["layers"]):
+        stack = {**stack, "notes": [*stack["notes"], f"At least one image is stored as JPG or WebP, which blurs edges and would make changes measure too large. Around each change, only cells with at least half the "
+                                    f"difference of the strongest cell within {JPG_BLUR_PX} image pixels were counted. A faint change right beside a strong one can therefore measure too small. Strong compression can also leave small, scattered false patches on rough ground such as grass. Uncompressed originals avoid all of this."]}
     lines += ["## Method and limits", "", *[f"- {n}" for n in stack["notes"]],
               f"- Each band of the later image was normalised to the earlier one by a linear fit refitted on unchanged-looking pixels (pseudo-invariant features); change magnitude is the RMS of the robustly standardised residuals. Changed = magnitude above {fmt(cmp['threshold'], 3)} (median + {p['sensitivity']:g} × robust SD, at least 2.5); patches under {at(p['minArea'])} were ignored.",
               f"- Changes closer than {_len_text(p['gap'], stack)} were joined, so an unchanged fence or wall does not split a structure that spans it. Crossing changes that reach no deeper than {_len_text(p['tolerance'], stack)} into the plot are reported separately as likely misalignment.",

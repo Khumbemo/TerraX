@@ -9,6 +9,7 @@ import numpy as np
 from ...config import settings
 from ...processing.render import grid_rgba, ramp_rgba, viridis
 from ...processing.rio import Ground, Raster, grid_to_lonlat_arrays
+from ...processing.stats import fmt
 from ...processing.terrain import ASPECTS, CONTOUR_TOLERANCE, SLOPE_CLASSES, analyze_terrain, contours_geojson, flow_routing, nice_interval, slope_rgba, stream_lines, terrain_markdown
 from .. import tool
 from ..common import DISPLAY_SIDE, begin_tiles, boundary, clean, display_grid, finish_tiles, grid_crs, number, raster, save_npz
@@ -134,8 +135,25 @@ def undeclared_fill(r: Raster) -> float | None:
 FILL_NOTE = "declares no no-data value, but contains"
 
 
+ZERO_NOTE = "are exactly 0 m, while every other height is"
+#: Zeros are pointed out when no other height is lower than this (m); a real coast has every height in between.
+ZERO_GAP_M = 10.0
+
+
+def _zero_note(r: Raster) -> str | None:
+    """A warning when 0 stands alone, far below every other height, as when holes were filled with zeros."""
+    (v,) = r.overview([0])
+    v = v[np.isfinite(v)]
+    zero = v == 0
+    if not zero.any() or zero.all() or float(v[~zero].min()) < ZERO_GAP_M:
+        return None
+    share = 100 * float(zero.mean())
+    return (f"About {fmt(share, 2)} % of the cells in {r.meta.filename} {ZERO_NOTE} at least {fmt(float(v[~zero].min()), 4)} m. These are probably holes filled with zeros. "
+            "They were kept as heights, so slopes, statistics and water flow near them are wrong if they are holes. Set the file's no-data value to 0 and run it again.")
+
+
 def _fill_notes(r: Raster) -> list[str]:
-    return [w for w in r.meta.warnings if FILL_NOTE in w]
+    return [w for w in r.meta.warnings if FILL_NOTE in w or ZERO_NOTE in w]
 
 
 def _dem(ctx: ToolContext, inputs: dict) -> Raster:
@@ -150,6 +168,9 @@ def _dem(ctx: ToolContext, inputs: dict) -> Raster:
         r.meta.nodata = fv
         r.meta.warnings.append(f"{r.meta.filename} {FILL_NOTE} {fv:g}, a standard fill value at least {FILL_GAP_M:,.0f} m below every "
                                f"other height; those cells were treated as no data. If {fv:g} is a real height here, set the file's no-data value to something else.")
+    zeros = _zero_note(r)
+    if zeros:
+        r.meta.warnings.append(zeros)
     return r
 
 

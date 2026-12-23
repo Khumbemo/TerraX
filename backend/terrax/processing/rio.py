@@ -168,6 +168,10 @@ class Grid:
     resample_factor: float
 
 
+def _lossy(ds: rasterio.io.DatasetReader) -> bool:
+    return ds.driver in ("JPEG", "WEBP") or (ds.compression is not None and ds.compression.name in ("jpeg", "webp"))
+
+
 class Raster:
     """An opened GeoTIFF read onto one analysis grid of at most `max_pixels` cells.
 
@@ -190,11 +194,14 @@ class Raster:
         dtype = nodata = None
         #: What the file says each band shows ("red", "green", "blue", "alpha", "gray", "undefined", …).
         self.colors: tuple[str, ...] = ()
+        #: Stored as JPG or WebP, which blur the edges between colours.
+        self.lossy = False
         self._fill: float | None = None  # marks the corners around a turned image, unlike a no-data value of the file itself
         if self.path != source:
             with rasterio.open(source) as src:
                 dtype, nodata = src.dtypes[0], src.nodata
                 self.colors = tuple(c.name for c in src.colorinterp)
+                self.lossy = _lossy(src)
                 if abs(src.transform.b) > 0 or abs(src.transform.d) > 0:
                     warnings.append("The image is on a rotated grid, so it was turned north-up "
                                     f"({'heights interpolated between the four nearest cells' if heights else 'each cell copied from the nearest one, up to half a cell off'}).")
@@ -202,6 +209,7 @@ class Raster:
             if self.path == source:
                 dtype, nodata = ds.dtypes[0], ds.nodata
                 self.colors = tuple(c.name for c in ds.colorinterp)
+                self.lossy = _lossy(ds)
             elif nodata is None and ds.nodata is not None and not math.isnan(ds.nodata):
                 self._fill = float(ds.nodata)
             bbox = pixel = None
