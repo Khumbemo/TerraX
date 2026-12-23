@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { mapState, openLayers, openMap, openTool, start } from './helpers';
+import { mapState, openLayers, openMap, openTool, pinAndCard, start } from './helpers';
 
 test('phone layout has no horizontal scroll', async ({ page }) => {
   const errors = await start(page);
@@ -177,4 +177,40 @@ test.describe('sheets', () => {
     await expect(page.locator('canvas.maplibregl-canvas')).toHaveCount(1);
     expect(errors).toEqual([]);
   });
+});
+
+for (const width of [412, 360]) {
+  test(`phone: the top bar is at most two short rows with every button in reach, ${width} wide`, async ({ page, isMobile }) => {
+    test.skip(!isMobile, 'on phones');
+    await page.setViewportSize({ width, height: 800 });
+    const errors = await start(page, 'Khriesinuo Angami');
+    await openTool(page, 'Terrain'); // the Assistant button is in the bar too
+    expect((await page.locator('.top-navbar').boundingBox())!.height).toBeLessThanOrEqual(100);
+    for (const b of await page.locator('.top-navbar button:visible').all()) {
+      const box = (await b.boundingBox())!;
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width).toBeLessThanOrEqual(width);
+      expect(box.height).toBeGreaterThanOrEqual(24); // WCAG 2.5.8 target size
+    }
+    // No text lies over other text.
+    expect(await page.locator('.brand').evaluate(e => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
+    const boxes = (await Promise.all((await page.locator('.brand, .nav-links button:visible, .nav-right > :visible').all()).map(e => e.boundingBox()))).map(b => b!);
+    for (const [i, a] of boxes.entries())
+      for (const b of boxes.slice(i + 1)) expect(a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y).toBe(true);
+    await page.screenshot({ path: test.info().outputPath('bar.png') });
+    expect(errors).toEqual([]);
+  });
+}
+
+test('phone: the first place search leaves the place in view above its card', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'on phones');
+  const errors = await start(page);
+  await page.fill('#place-search', 'nairobi');
+  await page.press('#place-search', 'Enter');
+  await expect(page.locator('#place-name')).toHaveText('Nairobi');
+  await expect.poll(() => mapState<number>(page, 'm => Math.abs(m.getCenter().lat + 1.28)'), { timeout: 10_000 }).toBeLessThan(5);
+  const { pin, card, map } = await pinAndCard(page, 36.82, -1.28);
+  expect(pin.y).toBeGreaterThan(map.y + 50); // below the search box
+  expect(pin.y).toBeLessThan(card.y);
+  expect(errors).toEqual([]);
 });

@@ -267,7 +267,7 @@ export default function App() {
     setPick(null);
   };
   const onFocused = useCallback(() => setFocus(null), []);
-  const flyTo = (lat: number, lon: number, zoom?: number) => setFocus(f => ({ lat, lon, zoom, n: (f?.n ?? 0) + 1 }));
+  const flyTo = (lat: number, lon: number, zoom?: number, card = false) => setFocus(f => ({ lat, lon, zoom, card, n: (f?.n ?? 0) + 1 }));
   const areas = useMemo(() => areasFromReports(reports), [reports]);
 
   const persistReports = (next: ReportRecord[]) => {
@@ -607,7 +607,7 @@ export default function App() {
                   {!drawPts && (
                     <PlaceSearch
                       onSelect={h => {
-                        flyTo(h.lat, h.lon, h.zoom);
+                        flyTo(h.lat, h.lon, h.zoom, !tool && h.kind !== 'country');
                         // Inside a tool the search only moves the map; on the front page it opens the map view.
                         if (tool) return;
                         setPick(h.kind === 'country' ? null : { lat: h.lat, lon: h.lon });
