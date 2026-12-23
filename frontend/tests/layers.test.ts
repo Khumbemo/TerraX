@@ -5,12 +5,18 @@ import type { LatLngBounds } from "@terrax/core/geo.ts";
 import {
   NO_LAYERS,
   addResult,
+  apart,
+  closeCompare,
+  comparedLayers,
   keepsLayers,
   moveLayer,
   patchLayer,
   removeLayer,
   renameLayer,
   resultKey,
+  setSide,
+  startCompare,
+  swapSides,
   zoomToLayer,
   type LayerState,
 } from "@terrax/map/layers.ts";
@@ -194,4 +200,79 @@ test("signing in keeps the layers; signing out or changing account does not", ()
   assert.equal(keepsLayers("u1", "u1"), true);
   assert.equal(keepsLayers("u1", null), false);
   assert.equal(keepsLayers("u1", "u2"), false);
+});
+
+const C = "/api/jobs/c/artifacts/slope.png?t=1.x";
+/** The pair as names of files' job letters, for short: "a", "b", or null for the base map. */
+const pair = (s: LayerState) =>
+  s.compare &&
+  [s.compare.left, s.compare.right].map((k) => k && k.split("/")[3]);
+/** Results a (on top and shown), b and c, with shapes between them. */
+const three = () =>
+  add(
+    add(add(add(NO_LAYERS, out(C)), out(B)), shapes("plot.kml", at)),
+    out(A),
+  );
+const keyOf = (s: LayerState, job: string) =>
+  s.layers.find((l) => l.key.includes(`/${job}/`))!.key;
+
+test("Compare starts with the top visible result and the next in the list", () => {
+  const s = three();
+  assert.equal(s.compare, null);
+  assert.deepEqual(pair(startCompare(s)), ["a", "b"]);
+  const hidden = patchLayer(s, keyOf(s, "a"), { visible: false });
+  assert.deepEqual(pair(startCompare(hidden)), ["a", "b"]);
+  const last = patchLayer(hidden, keyOf(s, "c"), { visible: true });
+  assert.deepEqual(pair(startCompare(last)), ["c", "a"]);
+  assert.deepEqual(pair(startCompare(add(NO_LAYERS, out(A)))), ["a", null]);
+  assert.equal(
+    startCompare(add(NO_LAYERS, shapes("plot.kml", at))).compare,
+    null,
+  );
+  const { left, right } = comparedLayers(startCompare(s));
+  assert.deepEqual([left?.key, right?.key], [keyOf(s, "a"), keyOf(s, "b")]);
+  assert.deepEqual(comparedLayers(s), {});
+});
+
+test("choosing the other side's result swaps the two", () => {
+  const s = startCompare(three());
+  assert.deepEqual(pair(setSide(s, "left", keyOf(s, "b"))), ["b", "a"]);
+  assert.deepEqual(pair(setSide(s, "right", keyOf(s, "c"))), ["a", "c"]);
+  assert.deepEqual(pair(swapSides(s)), ["b", "a"]);
+  const base = setSide(s, "right", null);
+  assert.deepEqual(pair(base), ["a", null]);
+  assert.deepEqual(pair(setSide(base, "left", null)), [null, "a"]);
+});
+
+test("a new result closes Compare; an update keeps it", () => {
+  const s = startCompare(add(add(NO_LAYERS, out(B)), out(A)));
+  assert.equal(add(s, out(C)).compare, null);
+  assert.deepEqual(pair(add(s, out(A.replace("1.x", "2.y")))), ["a", "b"]);
+  const rerun = add(s, { ...out(C), replaces: keyOf(s, "b") });
+  assert.deepEqual(pair(rerun), ["a", "c"]);
+  assert.equal(comparedLayers(rerun).right?.key, keyOf(rerun, "c"));
+  assert.equal(closeCompare(s).compare, null);
+  const closed = closeCompare(s);
+  assert.equal(closeCompare(closed), closed);
+});
+
+test("removing a compared result leaves the base map on its side, or closes", () => {
+  const s = startCompare(three());
+  const one = removeLayer(s, keyOf(s, "b"));
+  assert.deepEqual(pair(one), ["a", null]);
+  assert.equal(removeLayer(one, keyOf(s, "a")).compare, null);
+  assert.deepEqual(pair(removeLayer(s, keyOf(s, "c"))), ["a", "b"]);
+});
+
+test("results in different places are apart", () => {
+  const s = startCompare(add(add(NO_LAYERS, out(B)), out(A)));
+  assert.equal(apart(s), false);
+  const far = {
+    ...s,
+    layers: s.layers.map((l, i) =>
+      i ? { ...l, bounds: [[10, 10], [11, 11]] as LatLngBounds } : l,
+    ),
+  };
+  assert.equal(apart(far), true);
+  assert.equal(apart(setSide(far, "right", null)), false);
 });
