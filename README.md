@@ -134,6 +134,8 @@ Results with a place on the map stay there when you open another tool or run one
 
 - A new result goes on top and switches the others off, because overlapping colours mix and then match neither legend. Switch on as many as you want.
 - Removing a layer only takes it off the map; the result stays on the server until it expires.
+- **Compare** puts a slider on the map with one result on each side, or a result beside the base map alone. Drag the slider or use the arrow keys on it; both sides move together. A new result or drawing a boundary closes it.
+- Compare shows differences to the eye and does not measure change; the change tools do that. Results without map tiles are only stretched to their bounding box, so do not judge single cells on them.
 - The list is not saved: reloading the page, ending the session or signing out empties it.
 
 ### Base maps and overlays

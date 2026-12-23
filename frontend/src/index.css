@@ -764,14 +764,27 @@ select {
 .result-layers-head .result-layers-title {
   margin: 0;
 }
+.compare-side-tag {
+  width: fit-content;
+  margin: 2px 0;
+  padding: 1px 7px;
+  border: 1px solid var(--accent);
+  border-radius: 4px;
+  font-size: 11px;
+}
 /* Compare: the second map lies in the first one, cut at the divider (MapCompare.tsx sets --cut). Its background is solid:
    until it has drawn, the left result must not show under the right one's name. */
 .maplibregl-canvas-container > .compare-side {
   position: absolute;
-  inset: 0;
+  inset: 0 0 0 var(--cut, 50%);
+  overflow: hidden;
   pointer-events: none;
   background: var(--bg);
-  clip-path: inset(0 0 0 var(--cut, 50%));
+}
+/* The whole map's size, so that both maps match; the box above shows its right part. */
+.compare-side > .maplibregl-map {
+  position: absolute;
+  inset: 0 0 0 calc(-1 * var(--cut, 50%));
 }
 .compare-line,
 .compare-handle,
@@ -786,6 +799,7 @@ select {
   left: var(--cut);
   width: 2px;
   margin-left: -1px;
+  z-index: 800; /* under the search box and the notices */
   background: #fff;
   box-shadow: 0 0 4px rgba(0, 0, 0, 0.8);
   pointer-events: none;
@@ -815,9 +829,10 @@ select {
   background: var(--bg);
   color: var(--text);
   font: 500 12px var(--sans);
-  white-space: nowrap;
+  width: max-content;
+  max-height: 76px;
   overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
   pointer-events: none;
 }
 .compare-name.left {
@@ -844,6 +859,11 @@ select {
   border-radius: 10px;
   background: var(--bg);
 }
+/* Chromium does not paint the second map in a strip above a scrolling panel whose background is fully opaque. */
+.comparing .map-layers-panel,
+.comparing ~ .tool-panel.over {
+  background: color-mix(in srgb, var(--bg) 99%, transparent) !important;
+}
 #compare-bar label {
   display: flex;
   align-items: center;
@@ -859,7 +879,8 @@ select {
   text-align: center;
 }
 .comparing .map-status {
-  bottom: calc(140px + var(--in-bottom, 0px));
+  top: 148px; /* under the names: the bar is at the bottom */
+  bottom: auto;
 }
 #result-layers {
   list-style: none;

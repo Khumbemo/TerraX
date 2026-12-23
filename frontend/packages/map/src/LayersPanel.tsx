@@ -1,4 +1,4 @@
-import type { LayerState, ResultLayer } from './layers';
+import type { ComparePair, LayerState, ResultLayer } from './layers';
 import { DEPTH_CLASSES, FRP_CLASSES, QUAKE_LEVEL_LABELS, QUAKE_WINDOW_LABELS, type EarthStatus, type FireView, type LiveLayers, type QuakeFeed, type WeatherGrid } from './earth';
 import MapChooser from './MapChooser';
 import ResultLayers from './ResultLayers';
@@ -36,6 +36,8 @@ function ClassLegend({ title, items }: { title: string; items: LegendItem[] }) {
 
 interface Props {
   layers: ResultLayer[];
+  compare: ComparePair | null;
+  onCompareStart?: () => void;
   onLayers: (change: (s: LayerState) => LayerState) => void;
   vis: LayerVis;
   onToggle: (layer: keyof LayerVis) => void;
@@ -55,10 +57,10 @@ interface Props {
 }
 
 /** What is on the map: results, base map and overlays, live layers, and their legends. */
-export default function LayersPanel({ layers, onLayers, vis, onToggle, baseName, hasBoundary, areas, live, onLive, earth, quakes, fires, weather, classLayers, legends, showPlates }: Props) {
+export default function LayersPanel({ layers, compare, onCompareStart, onLayers, vis, onToggle, baseName, hasBoundary, areas, live, onLive, earth, quakes, fires, weather, classLayers, legends, showPlates }: Props) {
   return (
     <div id="map-layers-panel" className="map-layers-panel">
-      <ResultLayers layers={layers} onLayers={onLayers} />
+      <ResultLayers layers={layers} compare={compare} onLayers={onLayers} onCompareStart={onCompareStart} />
       <MapChooser idPrefix="layers-map" compact />
       <label className="check">
         <input type="checkbox" checked={vis.tiles} onChange={() => onToggle('tiles')} /> Show base map ({baseName})

@@ -38,6 +38,8 @@ export default function MapCompare({ main, state, layers, onLayers, insets }: Pr
     const el = document.createElement('div');
     el.className = 'compare-side';
     el.setAttribute('aria-hidden', 'true');
+    const view = document.createElement('div');
+    el.append(view);
     main.getCanvas().after(el);
     const fail = (err?: unknown) => {
       if (err) reportError(err, 'MapCompareUnavailable');
@@ -48,7 +50,7 @@ export default function MapCompare({ main, state, layers, onLayers, insets }: Pr
     let stop: () => void;
     try {
       const c = main.getCenter();
-      ctl = new MapController(el, [c.lat, c.lng], main.getZoom(), () => undefined, fail, 'side');
+      ctl = new MapController(view, [c.lat, c.lng], main.getZoom(), () => undefined, fail, 'side');
       stop = ctl.follow(main);
     } catch (err) {
       el.remove();

@@ -69,7 +69,7 @@ test("order, opacity, name and removal change the map", async ({ page }) => {
   const errors = await start(page);
   const [bottom, top] = await bothShown(page);
   await expect(page.locator("#layers-overlap")).toHaveText(
-    "Overlapping colours mix. Switch one off to read the other.",
+    "Overlapping colours mix. Use Compare to read each one.",
   );
   const w = row(page, "Water");
   await open(page, "Water");

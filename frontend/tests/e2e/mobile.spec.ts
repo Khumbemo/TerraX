@@ -152,4 +152,29 @@ test.describe('sheets', () => {
     await expect(page.locator('.tool-panel button:has-text("← All tools")')).toBeFocused();
     expect(errors).toEqual([]);
   });
+
+  test('phone: Compare lowers the sheets and keeps its controls in reach', async ({ page }) => {
+    const errors = await start(page);
+    await openTool(page, 'Terrain');
+    await page.click('button:has-text("Try synthetic DEM")');
+    await expect(page.locator('.report-card')).toContainText('Hypsometric integral');
+    await openLayers(page);
+    await page.click('#compare-start');
+    await expect(page.locator('canvas.maplibregl-canvas')).toHaveCount(2);
+    await expect(page.locator('#map-layers-panel')).toHaveCount(0);
+    await expect(page.locator('#sheet-handle')).toHaveAccessibleName('Tool panel height: low');
+    await sheetShare(page);
+    const open = await openMap(page);
+    for (const part of [page.locator('#compare-bar'), page.getByRole('slider', { name: 'Divider between left and right' })]) {
+      const box = (await part.boundingBox())!;
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width).toBeLessThanOrEqual(open.x + open.width);
+      expect(box.y).toBeGreaterThanOrEqual(open.y);
+      expect(box.y + box.height).toBeLessThanOrEqual(open.y + open.height);
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+    await page.click('#compare-close');
+    await expect(page.locator('canvas.maplibregl-canvas')).toHaveCount(1);
+    expect(errors).toEqual([]);
+  });
 });

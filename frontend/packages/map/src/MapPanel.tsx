@@ -37,6 +37,8 @@ interface Props {
   /** The Layers panel: the app holds it, since it covers part of the map. */
   layersOpen: boolean;
   onLayersOpen: (open: boolean) => void;
+  /** Compare was opened from the Layers panel. */
+  onCompareStart?: () => void;
   /** Drawn over the map: the search box and the place card. */
   children?: ReactNode;
 }
@@ -94,7 +96,7 @@ function usePolled<T>(url: string | null, every: number): Loaded<T> {
   return st;
 }
 
-export default function MapPanel({ target, layers: results, onLayers, boundary = null, draw = null, areas = null, pick = null, onPick, onArea, focus = null, insets = NO_INSETS, layersOpen, onLayersOpen, children }: Props) {
+export default function MapPanel({ target, layers: results, onLayers, boundary = null, draw = null, areas = null, pick = null, onPick, onArea, focus = null, insets = NO_INSETS, layersOpen, onLayersOpen, onCompareStart, children }: Props) {
   const el = useRef<HTMLDivElement>(null);
   const ctl = useRef<MapController | null>(null);
   const [mainMap, setMainMap] = useState<MlMap | null>(null);
@@ -297,6 +299,8 @@ export default function MapPanel({ target, layers: results, onLayers, boundary =
         {layersOpen && (
           <LayersPanel
             layers={layers}
+            compare={compare}
+            onCompareStart={onCompareStart}
             onLayers={onLayers}
             vis={vis}
             onToggle={toggle}
