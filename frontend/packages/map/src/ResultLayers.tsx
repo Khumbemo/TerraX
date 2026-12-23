@@ -266,11 +266,13 @@ export default function ResultLayers({
   compare,
   onLayers,
   onCompareStart,
+  drawing = false,
 }: {
   layers: ResultLayer[];
   compare: ComparePair | null;
   onLayers: Change;
   onCompareStart?: () => void;
+  drawing?: boolean;
 }) {
   if (!layers.length) return null;
   return (
@@ -284,6 +286,8 @@ export default function ResultLayers({
             type="button"
             id="compare-start"
             className="btn btn-small"
+            disabled={drawing}
+            title={drawing ? 'Finish or cancel the drawing first' : undefined}
             onClick={() => {
               onLayers(startCompare);
               onCompareStart?.();

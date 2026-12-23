@@ -19,7 +19,7 @@ import LayersPanel, { type Legends, type Loaded } from './LayersPanel';
 import { MapController, type DrawState, type LayerStatus, type LayerVis, type LiveData, type MapState, type MapView } from './MapController';
 
 /** A place to go to: a flight there, or the exact view a project was saved with. A new `n` is a new request. */
-export type MapFocus = { n: number } & ({ lat: number; lon: number; zoom?: number } | { place: MapPlace });
+export type MapFocus = { n: number } & ({ lat: number; lon: number; zoom?: number; card?: boolean } | { place: MapPlace });
 
 interface Props {
   target: { lat: number; lon: number; name: string };
@@ -222,7 +222,7 @@ export default function MapPanel({ target, layers: results, onLayers, boundary =
   useEffect(() => {
     if (!focus || !ctl.current) return;
     if ('place' in focus) ctl.current.goTo(focus.place);
-    else ctl.current.flyTo(focus.lat, focus.lon, focus.zoom);
+    else ctl.current.flyTo(focus.lat, focus.lon, focus.zoom, focus.card);
     onFocused?.();
     // Only a new request (n) moves the map.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -323,6 +323,7 @@ export default function MapPanel({ target, layers: results, onLayers, boundary =
             layers={layers}
             compare={compare}
             onCompareStart={onCompareStart}
+            drawing={draw !== null}
             onLayers={onLayers}
             vis={vis}
             onToggle={toggle}
