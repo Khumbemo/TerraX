@@ -19,7 +19,7 @@ test('a full sheet counts as a half one, so the map can still frame a result', (
   const o = { narrow: true, width: 412, height: 700, tool: 412, layers: 0 };
   assert.equal(stageInsets({ ...o, stop: 'half' }).bottom, 350);
   assert.equal(stageInsets({ ...o, stop: 'full' }).bottom, 350);
-  assert.equal(stageInsets({ ...o, stop: 'low' }).bottom, 72);
+  assert.equal(stageInsets({ ...o, stop: 'low' }).bottom, 88);
 });
 
 test('at least 160 px each way stay open, whatever the window', () => {

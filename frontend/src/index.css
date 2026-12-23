@@ -2926,6 +2926,87 @@ details[open] > summary {
   background: var(--bg);
 }
 
+/* On phones and narrow windows (also in ui/useNarrow.ts) the tool and the layers are sheets along the bottom. */
+@media (max-width: 900px) {
+  .tool-panel.over.sheet:not([hidden]) {
+    left: 0;
+    right: 0;
+    top: auto;
+    bottom: 0;
+    width: auto;
+    gap: 0;
+    border-top: 1px solid var(--line-strong);
+    border-radius: 14px 14px 0 0;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    transition: height 0.2s ease;
+  }
+  .tool-panel.sheet-low {
+    height: 88px; /* LOW_PX in lib/workspace.ts */
+    overflow: hidden !important;
+  }
+  .tool-panel.sheet-half {
+    height: 50%;
+  }
+  .tool-panel.sheet-full {
+    height: 100%;
+  }
+  .tool-panel.over.dragging {
+    transition: none;
+    user-select: none;
+  }
+  .tool-panel.sheet > :not(#sheet-handle) {
+    border-left: 0;
+    border-right: 0;
+    border-radius: 0;
+  }
+  #sheet-handle {
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    height: 44px;
+    margin-bottom: -26px; /* over the padding of the tool's head */
+    border: 0;
+    background: linear-gradient(var(--bg) 70%, transparent);
+    cursor: ns-resize;
+    touch-action: none;
+  }
+  #sheet-handle::before {
+    content: '';
+    display: block;
+    width: 44px;
+    height: 5px;
+    margin: -12px auto 0;
+    border-radius: 3px;
+    background: var(--muted);
+  }
+  .map-stage.over .map-layers {
+    left: 0;
+    right: 0;
+    bottom: 0;
+    max-width: none;
+  }
+  .map-stage.over .map-layers > :not(.map-layers-panel) {
+    margin-right: 10px;
+  }
+  .map-stage.over .map-layers-panel {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    width: auto !important;
+    height: auto;
+    max-height: 70%;
+    border-width: 1px 0 0;
+    border-radius: 14px 14px 0 0;
+    padding: 14px 16px calc(14px + env(safe-area-inset-bottom, 0px));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tool-panel.over.sheet:not([hidden]) {
+    transition: none;
+  }
+}
+
 /* The assistant over the whole screen. */
 .chat-overlay {
   position: fixed;

@@ -142,7 +142,7 @@ export default function App() {
     seen.observe(el);
     return () => seen.disconnect();
   }, [over]);
-  const toolShown = over && tool !== null && toolOpen;
+  const toolShown = over && tool !== null && (narrow || toolOpen);
   const insets = useMemo(
     () =>
       stageSize
@@ -163,6 +163,15 @@ export default function App() {
   const toggleMapFull = () => {
     if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
     else void mapStage.current?.requestFullscreen?.().catch(() => notify('This browser did not allow full screen.', 'error'));
+  };
+
+  /** Starts (a list of points) or ends (null) drawing. A full sheet makes room for the map, with the drawing bar in view. */
+  const setDrawing = (pts: [number, number][] | null) => {
+    if (pts && !drawPts) {
+      setStop(s => (s === 'full' ? 'half' : s));
+      if (narrow) stage.current?.querySelector('.tool-panel')?.scrollTo({ top: 0 });
+    }
+    setDrawPts(pts);
   };
 
   const setBoundary = (b: Boundary | null) => {
@@ -584,7 +593,7 @@ export default function App() {
               {!tool || !info ? (
                 !mapView && <ToolHub onOpen={openTool} />
               ) : (
-                <ToolPanel over={over} open={toolOpen} onOpen={setToolOpen}>
+                <ToolPanel over={over} narrow={narrow} open={toolOpen} onOpen={setToolOpen} stop={stop} onStop={setStop} covered={layersOpen}>
                 <ErrorBoundary area={info.name} inline key={tool}>
                   <section className="tool-workspace" aria-label={info.name}>
                     <div className="tool-workspace-head">
@@ -626,7 +635,7 @@ export default function App() {
                         boundary={boundary}
                         onBoundary={setBoundary}
                         drawPoints={drawPts}
-                        onDraw={setDrawPts}
+                        onDraw={setDrawing}
                         target={place ?? target}
                         openFetch={place != null}
                         onOpenTool={openTool}

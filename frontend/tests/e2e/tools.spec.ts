@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
 import { geotiffU16 } from '../fixtures/geotiff-builder';
-import { backToTools, chat, mapState, openTool, resultLayerIds, shapefileZip, start } from './helpers';
+import { backToTools, chat, closeLayers, mapState, openLayers, openTool, resultLayerIds, shapefileZip, start } from './helpers';
 
 test('tool hub lists every tool', async ({ page }) => {
   const errors = await start(page);
@@ -38,12 +38,12 @@ test('forest loss: synthetic sample gives areas and a report', async ({ page }) 
   await expect.poll(readTiles).toMatchObject({ type: 'raster', min: 0 });
   await expect.poll(() => resultLayerIds(page, ':image-outline-line').then(ids => ids.length > 0)).toBe(true);
   await expect(page.locator('#map-cell-size')).toHaveText('Result cells: 30 m');
-  await page.click('.map-layers-toggle');
+  await openLayers(page);
   const legend = page.locator('#map-layers-panel .map-legend');
   await expect(legend).toContainText('Forest loss');
   await expect(legend).toContainText('Patch outline');
   await expect(legend).not.toContainText('Stable forest');
-  await page.click('.map-layers-toggle');
+  await closeLayers(page);
   await expect.poll(() => tilesLoaded.length).toBeGreaterThan(0);
   expect(errors).toEqual([]);
 });

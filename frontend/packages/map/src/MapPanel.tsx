@@ -92,6 +92,7 @@ function usePolled<T>(url: string | null, every: number): Loaded<T> {
 export default function MapPanel({ target, layers: results, onLayers, boundary = null, draw = null, areas = null, pick = null, onPick, onArea, focus = null, insets = NO_INSETS, layersOpen, onLayersOpen, children }: Props) {
   const el = useRef<HTMLDivElement>(null);
   const ctl = useRef<MapController | null>(null);
+  const toggleRef = useRef<HTMLButtonElement>(null);
   const { theme, units, map: chosenMap } = usePrefs();
   // Satellite under a result unless the user picked a base map (basemaps.withResultBase).
   const { layers, zoom } = results;
@@ -258,8 +259,15 @@ export default function MapPanel({ target, layers: results, onLayers, boundary =
         </div>
       )}
       {children}
-      <div className="map-layers">
-        <button type="button" className="map-layers-toggle" aria-expanded={layersOpen} aria-controls="map-layers-panel" onClick={() => onLayersOpen(!layersOpen)}>
+      <div
+        className="map-layers"
+        onKeyDown={e => {
+          if (e.key !== 'Escape' || !layersOpen) return;
+          onLayersOpen(false);
+          toggleRef.current?.focus();
+        }}
+      >
+        <button ref={toggleRef} type="button" className="map-layers-toggle" aria-expanded={layersOpen} aria-controls="map-layers-panel" onClick={() => onLayersOpen(!layersOpen)}>
           Layers
         </button>
         {topImage?.tiles?.cellM && (

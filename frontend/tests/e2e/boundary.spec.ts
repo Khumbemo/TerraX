@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { backToTools, mapState, openTool, start } from './helpers';
+import { backToTools, openLayers, openMap, mapState, openTool, start } from './helpers';
 
 test('analysis boundary clips the forest analysis and can be cleared', async ({ page }) => {
   const errors = await start(page);
@@ -51,14 +51,17 @@ test('draw, edit and export a plot on the map', async ({ page }) => {
   await page.click('#draw-start');
   const map = page.locator('.maplibregl-canvas');
   await expect(map).toHaveCSS('cursor', 'crosshair');
-  await map.click({ position: { x: 80, y: 120 } });
-  await map.click({ position: { x: 220, y: 110 } });
-  await map.click({ position: { x: 300, y: 300 } });
+  // The tool lies over the left of the map, so the clicks are measured from the part it leaves open.
+  const open = await openMap(page);
+  const add = (x: number, y: number) => page.mouse.click(open.x + x, open.y + y);
+  await add(80, 120);
+  await add(220, 110);
+  await add(300, 300);
   await expect(page.locator('.draw-bar')).toContainText('3 so far');
   await page.click('.draw-bar button:has-text("Undo")');
   await expect(page.locator('.draw-bar')).toContainText('2 so far');
   await expect(page.locator('#draw-finish')).toBeDisabled();
-  await map.click({ position: { x: 200, y: 300 } });
+  await add(200, 300);
   await page.click('#draw-finish');
   await expect(page.locator('.draw-bar')).toHaveCount(0);
   const card = page.locator('.feature-card').first();
@@ -97,7 +100,7 @@ test('map layers panel: result overlay, opacity and legend', async ({ page }) =>
   await expect(page.locator('.report-card')).toContainText('Hypsometric integral');
   const overlay = () => mapState<{ shown: boolean; opacity: number } | null>(page, `m => { const l = (m.getStyle()?.layers ?? []).find(x => x.id.startsWith('tx-res:') && x.id.endsWith(':image-r')); return l ? { shown: true, opacity: m.getPaintProperty(l.id, 'raster-opacity') } : { shown: false, opacity: 0 }; }`);
   await expect.poll(async () => (await overlay())?.shown).toBe(true);
-  await page.click('.map-layers-toggle');
+  await openLayers(page);
   const panel = page.locator('#map-layers-panel');
   await expect(panel).toContainText('Slope classes');
   await expect(panel.locator('.map-legend')).toContainText('Steep (15–30°)');

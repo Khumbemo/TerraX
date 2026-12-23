@@ -92,7 +92,7 @@ test('the layers panel is beside the map, and whether it is open is remembered',
 test('map credits and pop-ups stay in the open part', async ({ page }) => {
   await page.route('**/api/live/earth/weather?**', route => route.fulfill({ json: fx.weather }));
   const errors = await start(page);
-  await openTool(page, 'Terrain');
+  await runTerrain(page); // the satellite map under a result has credits to show
   await openLayers(page);
   const layers = (await page.locator('#map-layers-panel').boundingBox())!;
   const credits = (await page.locator('.maplibregl-ctrl-attrib-button').boundingBox())!;
@@ -116,5 +116,24 @@ test('the assistant still covers the whole screen from a tool', async ({ page })
   await page.locator('#dataset-chat .chat-history').click();
   await expect(page.locator('#dataset-chat-full')).toBeVisible();
   expect(await page.evaluate(() => Boolean(document.elementFromPoint(window.innerWidth / 2, 28)?.closest('.chat-overlay')))).toBe(true);
+  expect(errors).toEqual([]);
+});
+
+test('turning a tablet keeps the work', async ({ page }) => {
+  let jobs = 0;
+  page.on('request', r => {
+    if (r.method() === 'POST' && new URL(r.url()).pathname === '/api/jobs') jobs++;
+  });
+  await page.setViewportSize({ width: 1180, height: 820 });
+  const errors = await start(page);
+  await runTerrain(page);
+  await expect(page.locator('#sheet-handle')).toHaveCount(0);
+  await page.setViewportSize({ width: 820, height: 1180 });
+  await expect(page.locator('#sheet-handle')).toBeVisible();
+  await expect(page.locator('.report-card')).toContainText('Hypsometric integral');
+  await page.setViewportSize({ width: 1180, height: 820 });
+  await expect(page.locator('#sheet-handle')).toHaveCount(0);
+  await expect(page.locator('.report-card')).toContainText('Hypsometric integral');
+  expect(jobs).toBe(1);
   expect(errors).toEqual([]);
 });
