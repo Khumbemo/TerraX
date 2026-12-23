@@ -239,7 +239,7 @@ def system() -> dict[str, Any]:
         "config": [
             {"name": "Accounts", "value": {"off": "off (guests only)", "optional": "optional (guests and accounts)", "required": "required (everyone signs in)"}.get(s.auth_mode, s.auth_mode), "env": "TERRAX_AUTH"},
             {"name": "Sign-up", "value": site.signup(), "env": "TERRAX_SIGNUP, or the Site settings section"},
-            {"name": "Analyses run on", "value": {"celery": "Celery workers", "threads": f"background threads ({s.job_threads})", "inline": "the request itself"}.get(job_mode(), job_mode()), "env": "REDIS_URL / TERRAX_JOB_THREADS"},
+            {"name": "Analyses run on", "value": {"celery": "Celery workers", "threads": f"this server, {s.job_threads} at a time", "inline": "the request itself"}.get(job_mode(), job_mode()), "env": "REDIS_URL / TERRAX_JOB_THREADS"},
             {"name": "Database type", "value": "PostgreSQL" if s.database_url.startswith("postgresql") else "SQLite in the storage folder", "env": "DATABASE_URL"},
             {"name": "Uploads and results", "value": f"bucket {s.s3_bucket}" if s.s3_bucket else "the storage folder on this machine", "env": "TERRAX_S3_BUCKET"},
             {"name": "Guests' work kept", "value": f"{s.retention_hours:g} hours", "env": "TERRAX_RETENTION_HOURS"},

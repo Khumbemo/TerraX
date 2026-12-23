@@ -49,7 +49,8 @@ class Stopped(Exception):
 
 def enabled() -> bool:
     """Whether jobs, uploads and previews get their own process here."""
-    return not settings().eager and not _inside
+    s = settings()
+    return s.job_isolation and not s.eager and not _inside
 
 
 @lru_cache(maxsize=1)
@@ -158,6 +159,8 @@ def call(fn: Callable[..., Any], *args: Any, timeout_s: float, stop: Callable[[]
     here, there = ctx.Pipe(duplex=False)
     p = ctx.Process(target=_child, args=(there, dict(os.environ), fn, args), daemon=True)
     started = time.monotonic()
+    if mp.current_process().daemon:  # a Celery prefork worker, which Python would refuse a process of its own
+        mp.current_process().daemon = False  # safe here: _end_with_caller ends ours when the worker goes
     p.start()
     there.close()  # this side's copy: the pipe then ends with the process
     next_stop = started

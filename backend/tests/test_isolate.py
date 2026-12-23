@@ -89,3 +89,25 @@ def test_the_process_ends_with_its_caller(tmp_path):
 def test_the_automatic_memory_limit_is_below_the_machines_memory():
     mb = isolate.memory_limit_mb()
     assert 0 < mb < os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") / 1024**2
+
+
+def test_a_celery_prefork_worker_can_start_one(monkeypatch):
+    """Celery marks its worker processes "daemonic", and Python refuses those children of their own."""
+    import multiprocessing as mp
+
+    monkeypatch.setitem(mp.current_process()._config, "daemon", True)
+    assert isolate.call(jobs.double, 4, timeout_s=30) == 8
+
+
+def test_the_celery_worker_uses_threads_and_starts_its_helper(monkeypatch):
+    from celery.concurrency.prefork import TaskPool as Prefork
+    from celery.concurrency.thread import TaskPool as Threads
+
+    from terrax import tasks
+
+    started = []
+    monkeypatch.setattr(tasks, "_worker_start", lambda: started.append(1))
+    assert tasks.celery_app.conf.worker_pool == "threads"
+    for pool, n in ((Threads, 1), (Prefork, 1)):  # prefork processes start their own, on worker_process_init
+        tasks._worker_ready(sender=type("Consumer", (), {"pool": pool.__new__(pool)})())
+        assert len(started) == n

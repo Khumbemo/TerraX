@@ -5,7 +5,7 @@ import { useToast } from '../../lib/toast';
 interface HistoryJob {
   id: string;
   tool: string;
-  state: 'queued' | 'running' | 'done' | 'error';
+  state: 'queued' | 'running' | 'done' | 'error' | 'cancelled';
   message: string;
   name: string;
   created: number;

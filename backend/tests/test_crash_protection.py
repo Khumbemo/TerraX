@@ -207,3 +207,20 @@ def test_others_are_answered_while_an_upload_is_read(monkeypatch):
             return other.status_code, still_reading, (await up).status_code
 
     assert asyncio.run(run()) == (200, True, 201)
+
+
+def test_isolation_can_be_turned_off(client, monkeypatch):
+    from terrax import isolate, tasks
+
+    monkeypatch.setenv("TERRAX_EAGER", "false")
+    monkeypatch.setenv("TERRAX_JOB_THREADS", "1")
+    monkeypatch.setenv("TERRAX_JOB_ISOLATION", "false")
+    monkeypatch.setattr(isolate, "call", lambda *_a, **_k: pytest.fail("a process was started"))
+    held, go = threading.Event(), threading.Event()
+    monkeypatch.setattr(tasks, "_run", lambda jid, run=tasks._run: (held.set(), go.wait(20), run(jid))[-1])
+    first, waiting = _start(client), _start(client)
+    assert held.wait(20)
+    client.post(f"/api/jobs/{waiting}/cancel")
+    go.set()
+    assert _wait(client, first)["state"] in ("done", "error")
+    assert _wait(client, waiting)["state"] == "cancelled"

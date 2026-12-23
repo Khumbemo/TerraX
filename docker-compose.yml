@@ -54,7 +54,7 @@ services:
 
   worker:
     <<: *backend
-    # Each worker process runs one job at a time, using TERRAX_TILE_THREADS cores for large rasters,
+    # Up to TERRAX_WORKER_CONCURRENCY jobs run at a time, each in its own process on TERRAX_TILE_THREADS cores,
     # so CPU use is about concurrency × threads. Add machines with: docker compose up --scale worker=3
     command: ["celery", "-A", "terrax.tasks", "worker", "--loglevel=INFO", "--concurrency=${TERRAX_WORKER_CONCURRENCY:-2}"]
     healthcheck:

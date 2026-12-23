@@ -17,7 +17,7 @@ from functools import lru_cache
 
 from celery import Celery
 from celery.exceptions import SoftTimeLimitExceeded
-from celery.signals import worker_process_init
+from celery.signals import worker_process_init, worker_ready
 
 from . import isolate, storage
 from .config import settings
@@ -33,11 +33,12 @@ celery_app.conf.update(
     result_serializer="json",
     task_acks_late=True,  # a job is re-queued if its worker dies mid-run
     worker_prefetch_multiplier=1,  # long jobs: one at a time per worker process
-    # A job's own process is ended after job_minutes - 1 (_run_isolated); these stop a worker that no longer does that.
+    # A worker's slots only wait for the jobs' own processes, so threads do, and all share one helper (isolate.py).
+    worker_pool="threads",
+    # A job's process is ended after job_minutes - 1 (_run_isolated). For a prefork pool, these also stop a worker
+    # process that no longer does that.
     task_time_limit=60 * _s.job_minutes + 60,
     task_soft_time_limit=60 * _s.job_minutes,
-    # Heavy rasters can leave a worker process large; it is replaced after the job (Celery counts KiB).
-    worker_max_memory_per_child=_s.worker_max_memory_mb * 1024 or None,
     result_expires=3600,
     broker_connection_retry_on_startup=True,
     # Hourly: expired uploads and results, a database backup when TERRAX_BACKUP_HOURS have passed since the last, and
@@ -56,13 +57,13 @@ def run_job(job_id: str) -> dict:
     """
     storage.claim(job_id)
     try:
-        if not isolate.enabled():
-            storage.fetch_job(job_id)  # a worker on another machine than the API gets the request from the bucket
-            return _run(job_id)
         if storage.stop_requested(job_id):  # cancelled or deleted while it waited
             return storage.record_stop(job_id)
-        storage.fetch_job(job_id)
-        return _run_isolated(job_id)
+        storage.fetch_job(job_id)  # a worker on another machine than the API gets the request from the bucket
+        if isolate.enabled():
+            return _run_isolated(job_id)
+        status = _run(job_id)
+        return storage.record_stop(job_id) if storage.stop_requested(job_id) else status
     finally:
         storage.release(job_id)
 
@@ -217,12 +218,18 @@ def stale_task() -> list[str]:
     return storage.fail_stale(queued_too=False)
 
 
-@worker_process_init.connect
+@worker_process_init.connect  # with a prefork pool, in each of its processes
 def _worker_start(**_kwargs) -> None:
     configure_logging()
     init_sentry("worker")
     start_heartbeat()
     isolate.warm_up()
+
+
+@worker_ready.connect
+def _worker_ready(sender=None, **_kwargs) -> None:
+    if type(getattr(sender, "pool", None)).__module__.endswith("concurrency.thread"):
+        _worker_start()
 
 
 _heartbeat_started = threading.Event()

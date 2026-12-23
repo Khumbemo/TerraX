@@ -1,6 +1,6 @@
 # TerraX in one container, for hosts that run a single service (Hugging Face
 # Spaces, Render): the FastAPI server serves the built web app itself and runs
-# jobs on background threads, so no nginx, Redis or Celery is needed.
+# jobs next to the API, so no nginx, Redis or Celery is needed.
 # For a full deployment with separate workers use docker-compose.yml instead.
 #   docker build -t terrax . && docker run -p 7860:7860 terrax
 FROM node:22-slim AS web

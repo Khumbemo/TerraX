@@ -190,7 +190,7 @@ export function checkFile<M>(f: StoredFile, kinds: FileKind[], what: string): St
 interface JobStatus<T> {
   id: string;
   tool: string;
-  state: 'queued' | 'running' | 'done' | 'error';
+  state: 'queued' | 'running' | 'done' | 'error' | 'cancelled';
   progress: number;
   message: string;
   result?: T;
@@ -216,9 +216,13 @@ const sleep = (ms: number, signal?: AbortSignal) =>
     signal?.addEventListener('abort', onAbort, { once: true });
   });
 
+/** Abort reason for leaving a tool while its job runs: the job goes on and its result is in the history. */
+export const LEFT = new DOMException('Left the tool', 'AbortError');
+
 /**
  * Starts a job and polls until it finishes. Rejects with the server's
- * message when the analysis fails.
+ * message when the analysis fails. Aborting the signal (Cancel, or newer
+ * work in its place) also stops the job on the server, except with LEFT.
  */
 export async function runJob<T>(
   tool: string,
@@ -226,14 +230,23 @@ export async function runJob<T>(
   params: Record<string, unknown> = {},
   opts: { onProgress?: (p: JobProgress) => void; signal?: AbortSignal } = {},
 ): Promise<T> {
-  let st = await request<JobStatus<T>>('/api/jobs', { method: 'POST', json: { tool, inputs, params }, signal: opts.signal });
+  const { signal } = opts;
+  if (signal?.aborted) throw new DOMException('Cancelled', 'AbortError');
+  // Not abortable: a job whose id never arrived could not be cancelled.
+  let st = await request<JobStatus<T>>('/api/jobs', { method: 'POST', json: { tool, inputs, params } });
   let wait = 300;
-  while (st.state === 'queued' || st.state === 'running') {
-    opts.onProgress?.({ state: st.state, progress: st.progress, message: st.message });
-    await sleep(wait, opts.signal);
-    wait = Math.min(1500, wait * 1.4);
-    st = await request<JobStatus<T>>(`/api/jobs/${st.id}`, { signal: opts.signal });
+  try {
+    while (st.state === 'queued' || st.state === 'running') {
+      opts.onProgress?.({ state: st.state, progress: st.progress, message: st.message });
+      await sleep(wait, signal);
+      wait = Math.min(1500, wait * 1.4);
+      st = await request<JobStatus<T>>(`/api/jobs/${st.id}`, { signal });
+    }
+  } catch (err) {
+    if (signal?.aborted && signal.reason !== LEFT) request(`/api/jobs/${st.id}/cancel`, { method: 'POST' }).catch(() => undefined);
+    throw err;
   }
+  if (st.state === 'cancelled') throw new Error('This analysis was cancelled.');
   if (st.state === 'error') throw new Error(st.message || 'The analysis failed.');
   opts.onProgress?.({ state: 'done', progress: 1, message: 'Done' });
   return st.result as T;
