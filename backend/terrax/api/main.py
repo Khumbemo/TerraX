@@ -23,13 +23,14 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from fastapi import Depends, FastAPI, File, HTTPException, Query, Request, UploadFile
+from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 
-from .. import __version__, auth, db, objectstore, ratelimit, site, storage
+from .. import __version__, auth, db, isolate, objectstore, ratelimit, site, storage
 from ..agents.llm import server_configured
 from ..auth import Principal, principal
 from ..config import settings
@@ -265,8 +266,9 @@ async def upload(request: Request, file: UploadFile = File(...), p: Principal = 
         Path(tmp.name).unlink(missing_ok=True)
         raise HTTPException(400, f"{file.filename or 'The file'} is empty (0 bytes). Check that it saved completely and upload it again.")
     try:
-        _check_quota(p, size)
-        f = storage.save_file(file.filename or "upload", Path(tmp.name), owner=p.owner)
+        # Off the event loop: reading a large file must not hold up everyone else's requests.
+        await run_in_threadpool(_check_quota, p, size)
+        f = await run_in_threadpool(storage.save_file, file.filename or "upload", Path(tmp.name), owner=p.owner)
     finally:
         Path(tmp.name).unlink(missing_ok=True)
     metrics.count("uploads")
@@ -410,6 +412,14 @@ def job(job_id: str, p: Principal = Depends(principal)) -> dict:
     return _status_with_result(job_id)
 
 
+@app.post("/api/jobs/{job_id}/cancel", status_code=204)
+def cancel_job(job_id: str, p: Principal = Depends(principal)) -> Response:
+    """Stops a waiting or running job; one that has finished stays as it is."""
+    auth.own_job(p, job_id)
+    storage.cancel_job(job_id)
+    return Response(status_code=204)
+
+
 @app.delete("/api/jobs/{job_id}", status_code=204)
 def delete_job(job_id: str, p: Principal = Depends(principal)) -> Response:
     with db.connect() as c:
@@ -498,3 +508,4 @@ if (_static := settings().static_dir) is not None:
     mount_web_app(app, _static)
 if job_mode() == "threads":
     start_purge_thread()
+isolate.warm_up()

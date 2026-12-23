@@ -49,9 +49,12 @@ inline and inside an isolated process); `memory_limit_mb() -> int`; `warm_up() -
 
 ### Task 3: uploads, previews and monitor checks
 
-**Files:** `storage.save_file`, `api/rasters.py`, `monitors.py`, `tasks.py`.
+**Files:** `storage.save_file`, `api/main.py`, `api/rasters.py`, `monitors.py`, `tasks.py`.
 
-- [ ] Tests: an upload whose reading crashes is stored as unreadable with a message; a crashing preview answers 422; a
+Found while planning: `async def upload` reads the finished upload on the server's event loop, so every other request waits
+for it. It moves to a thread.
+
+- [ ] Tests: other requests are answered while an upload is being read; an upload whose reading crashes is stored as unreadable with a message; a crashing preview answers 422; a
   crashing monitor check is recorded on the monitor and the next check is scheduled.
 - [ ] Run (fail), implement, run (pass), commit.
 

@@ -135,10 +135,25 @@ def bytes_used(owner: str) -> int:
         return int(c.execute(select(func.coalesce(func.sum(db.files.c.size), 0)).where(db.files.c.owner == owner, db.files.c.purged.is_(False))).scalar_one())
 
 
+def _describe(path: Path) -> tuple[str, dict[str, Any]]:
+    """What a new file contains, read in its own process: a file that crashes the reader is stored as unreadable."""
+    from . import isolate
+    from .inspect import describe
+
+    try:
+        return isolate.maybe(describe, path, timeout_s=DESCRIBE_S)
+    except isolate.Stopped as err:
+        why = {"memory": "the server ran out of memory", "time": f"it took longer than {DESCRIBE_S // 60} minutes"}.get(err.reason, "the program reading it crashed")
+        return "other", {"error": f"{path.name} could not be read: {why}. The file may be damaged."}
+
+
+#: Longest time to read a new file's description, seconds.
+DESCRIBE_S = 600
+
+
 def save_file(name: str, data_or_path: bytes | Path, sample: bool = False, owner: str = "") -> StoredFile:
     """Stores bytes (or copies a bundled file) for an owner and describes what it contains."""
     from . import db
-    from .inspect import describe
 
     fid = new_id()
     name = safe_name(name)
@@ -149,7 +164,7 @@ def save_file(name: str, data_or_path: bytes | Path, sample: bool = False, owner
         shutil.copyfile(data_or_path, dest)
     else:
         dest.write_bytes(data_or_path)
-    kind, meta = describe(dest)
+    kind, meta = _describe(dest)
     f = StoredFile(id=fid, name=name, size=dest.stat().st_size, kind=kind, created=time.time(), meta=meta, sample=sample)
     write_json(folder / "meta.json", f.public() | {"owner": owner})
     if objectstore.enabled():
@@ -220,7 +235,8 @@ _DB_FIELDS = ("state", "message", "seconds", "name")
 
 
 #: Finished job states: the status and result no longer change.
-FINAL = ("done", "error")
+FINAL = ("done", "error", "cancelled")
+CANCELLED = "Cancelled."
 #: With a bucket, progress-only status changes are copied there at most this often per job, seconds.
 STATUS_EVERY_S = 3.0
 _status_sent: dict[str, float] = {}
@@ -328,9 +344,54 @@ def update_job(jid: str, **changes: Any) -> dict[str, Any]:
 
         if "message" in mirror:
             mirror["message"] = str(mirror["message"])[:2000]
+        q = update(db.jobs).where(db.jobs.c.id == jid)
+        if mirror.get("state") != "cancelled":  # a cancel that arrives while the job starts or finishes stands
+            q = q.where(db.jobs.c.state != "cancelled")
         with db.connect() as c:
-            c.execute(update(db.jobs).where(db.jobs.c.id == jid).values(updated=status["updated"], **mirror))
+            c.execute(q.values(updated=status["updated"], **mirror))
     return status
+
+
+def cancel_job(jid: str) -> bool:
+    """Asks for an unfinished job to be stopped; the process watching it does so within about a second, on whichever
+    machine it runs. False when the job had already finished."""
+    from sqlalchemy import update
+
+    from . import db
+
+    with db.connect() as c:
+        return c.execute(update(db.jobs).where(db.jobs.c.id == jid, db.jobs.c.state.not_in(FINAL))
+                         .values(state="cancelled", message=CANCELLED, updated=time.time())).rowcount > 0
+
+
+def stop_requested(jid: str) -> bool:
+    """Whether a job was cancelled or deleted. A database that does not answer is no reason to stop one."""
+    from sqlalchemy import select
+
+    from . import db
+
+    try:
+        with db.connect() as c:
+            r = c.execute(select(db.jobs.c.state, db.jobs.c.purged).where(db.jobs.c.id == jid)).first()
+    except Exception:
+        return False
+    return r is None or bool(r.purged) or r.state == "cancelled"
+
+
+def record_stop(jid: str) -> dict[str, Any]:
+    """After a job's process has ended on request: its status says cancelled, or a deleted job's folder goes."""
+    from sqlalchemy import select
+
+    from . import db
+
+    with db.connect() as c:
+        known = c.execute(select(db.jobs.c.id).where(db.jobs.c.id == jid, db.jobs.c.purged.is_(False))).first()
+    if known is None:  # what it wrote after the deletion
+        shutil.rmtree(job_dir(jid), ignore_errors=True)
+        if objectstore.enabled():
+            objectstore.delete_tree(f"jobs/{jid}")
+        return {"id": jid, "state": "cancelled", "message": CANCELLED}
+    return update_job(jid, state="cancelled", message=CANCELLED)
 
 
 def job_status(jid: str) -> dict[str, Any]:
