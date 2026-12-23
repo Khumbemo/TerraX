@@ -188,16 +188,20 @@ class Raster:
         limit = max_pixels or settings().grid_pixels
         warnings: list[str] = []
         dtype = nodata = None
+        #: What the file says each band shows ("red", "green", "blue", "alpha", "gray", "undefined", …).
+        self.colors: tuple[str, ...] = ()
         self._fill: float | None = None  # marks the corners around a turned image, unlike a no-data value of the file itself
         if self.path != source:
             with rasterio.open(source) as src:
                 dtype, nodata = src.dtypes[0], src.nodata
+                self.colors = tuple(c.name for c in src.colorinterp)
                 if abs(src.transform.b) > 0 or abs(src.transform.d) > 0:
                     warnings.append("The image is on a rotated grid, so it was turned north-up "
                                     f"({'heights interpolated between the four nearest cells' if heights else 'each cell copied from the nearest one, up to half a cell off'}).")
         with self._open() as ds:
             if self.path == source:
                 dtype, nodata = ds.dtypes[0], ds.nodata
+                self.colors = tuple(c.name for c in ds.colorinterp)
             elif nodata is None and ds.nodata is not None and not math.isnan(ds.nodata):
                 self._fill = float(ds.nodata)
             bbox = pixel = None
