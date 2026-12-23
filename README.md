@@ -193,10 +193,12 @@ Settings are environment variables (see `backend/.env.example`):
 - `REDIS_URL`
 - `TERRAX_STORAGE`
 - `TERRAX_EAGER`: run each job inside its request (tests, development)
-- `TERRAX_JOB_THREADS`: run jobs on this many background threads, with no Redis (one-container hosting)
+- `TERRAX_JOB_THREADS`: run this many jobs at a time next to the API, with no Redis (one-container hosting)
 - `TERRAX_STATIC`: folder with the built web app, so the API serves it itself
 - `TERRAX_MAX_PIXELS`, `TERRAX_DEM_PIXELS`, `TERRAX_TILE_THREADS`, `TERRAX_GRID_PIXELS` and `TERRAX_TILES_MIN_SIDE`: resolution, parallelism and map tiles for large rasters (see **Large rasters**)
-- `TERRAX_WORKER_CONCURRENCY`, `TERRAX_JOB_MINUTES` and `TERRAX_WORKER_MAX_MEMORY_MB`: Celery workers
+- `TERRAX_WORKER_CONCURRENCY`: jobs at a time per Celery worker container
+- `TERRAX_JOB_MINUTES` and `TERRAX_JOB_MEMORY_MB`: limits for one job (see **Large rasters**)
+- `TERRAX_JOB_ISOLATION`: `false` runs jobs without processes of their own, for hosts with very little memory (see **Crashed and cancelled jobs**)
 - `TERRAX_AI_KEY`, `TERRAX_AI_PROVIDER`, `TERRAX_AI_MODEL`, `TERRAX_AI_BASE_URL`, `TERRAX_AI_ALLOW_PRIVATE`, `TERRAX_AI_PER_KEY_PER_MINUTE` and `TERRAX_AI_SERVER_PER_MINUTE` (see **AI**); `GEMINI_API_KEY` and `GEMINI_MODEL` are still read
 - `TERRAX_CORS`
 - `TERRAX_MAX_UPLOAD_MB`
@@ -234,10 +236,10 @@ Contours run on the DEM budget (Numba marching squares, simplified to a quarter 
 For heavy workloads:
 
 - **Memory per job:** about 10 bytes per pixel plus the strips in flight, so roughly 1 GB at 100 MP. Land cover needs more, about 1.8 GB for 36 MP with 4 bands, and hydrology about 100 bytes per DEM pixel.
-- **CPU:** each worker process runs one job at a time on `TERRAX_TILE_THREADS` cores, so total CPU use is `TERRAX_WORKER_CONCURRENCY` × threads per container. Scale out with `docker compose up --scale worker=N`.
+- **CPU:** each job runs on `TERRAX_TILE_THREADS` cores, so total CPU use is `TERRAX_WORKER_CONCURRENCY` × threads per container. Scale out with `docker compose up --scale worker=N`.
 - **Limits:**
   - `TERRAX_JOB_MINUTES` stops runaway jobs (default 60 minutes).
-  - `TERRAX_WORKER_MAX_MEMORY_MB` replaces a worker process that a big job left large.
+  - `TERRAX_JOB_MEMORY_MB` stops a job that uses more memory (default 80 % of the machine's or container's). It replaces `TERRAX_WORKER_MAX_MEMORY_MB`, which is no longer read.
   - A job that hits either limit reports what to change instead of failing silently.
 
 ## Accounts, access and data
@@ -370,6 +372,7 @@ A signed-in user can watch an area (the analysis boundary, up to 14 km across) f
   - `python -m terrax.manage backup` makes one now, `backups` lists them, and `restore NAME --yes` replaces every row with a backup's in one transaction. Backups from older schema revisions restore; a newer one is refused. On PostgreSQL the id sequences are moved past the restored rows.
   - With `TERRAX_BACKUP_RESTORE_EMPTY=true`, a server that starts with an empty database restores the newest backup itself. This suits SQLite on a host whose disk is wiped on restart, with backups in a bucket.
   - With that setting, while the backups cannot be read (the bucket is unreachable or the credentials are wrong), the database does not open: every request fails, and no backup is made. This is deliberate: serving an empty database would lose the accounts, and backups of it would rotate the good ones away. Each request tries again, so once the bucket answers, the next one restores as usual.
+- **Crashed and cancelled jobs.** Every job runs in its own process, as do reading an upload, drawing a preview and checking a monitor (`terrax/isolate.py`). A crash, too much memory, the time limit or **Cancel** ends that process only: the job says what happened, and the server and other jobs go on. Closing a tool does not cancel its job; the result is in the history. A helper process keeps the tools loaded so that a job starts at once; with it, the one-container version uses about 370 MB when idle instead of 190 MB. `TERRAX_JOB_ISOLATION=false` turns all this off, as `render.yaml` does for Render's 512 MB free plan.
 - **Interrupted jobs.** Every minute, the process running or queueing a job touches its database row. A job whose row has not changed for 5 minutes is marked failed, with a message to run it again, instead of showing "running" for ever. This happens when its server restarted or crashed mid-run. With Celery, only running jobs are checked: queued ones wait in Redis, which outlives a restart.
 
 ## Monitoring
@@ -442,7 +445,7 @@ TerraX needs its Python server, so a static host such as GitHub Pages or Netlify
 
 ### One container: Hugging Face Spaces or Render
 
-The root `Dockerfile` builds a single container for hosts that run one service. In it, the FastAPI server serves the web app itself (`TERRAX_STATIC`) and runs analyses on background threads (`TERRAX_JOB_THREADS`), so nginx, Redis and Celery are not needed.
+The root `Dockerfile` builds a single container for hosts that run one service. In it, the FastAPI server serves the web app itself (`TERRAX_STATIC`) and runs analyses in processes of their own (`TERRAX_JOB_THREADS` at a time), so nginx, Redis and Celery are not needed.
 
 **Hugging Face Spaces.** Hugging Face now needs a PRO subscription to host a Docker Space on its CPU tier: in November 2026, creating one on a free account was refused with "Static Spaces are free for everyone, but hosting Gradio and Docker Spaces on free cpu-basic requires a PRO subscription." (HTTP 402). Check huggingface.co/pro for the current terms.
 

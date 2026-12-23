@@ -418,6 +418,7 @@ export default function AdminPanel() {
                 <option value="running">running</option>
                 <option value="done">done</option>
                 <option value="error">failed</option>
+                <option value="cancelled">cancelled</option>
               </select>
             </label>
             <label className="param">

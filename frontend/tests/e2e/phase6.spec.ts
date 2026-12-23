@@ -120,6 +120,9 @@ test('installed app works offline after one visit', async ({ page, context }) =>
   await expect(page.locator('.tool-card').first()).toBeVisible();
   await openTool(page, 'Land cover'); // a lazily loaded tool, never opened online
   await backToTools(page);
+  // Place search runs in a browser worker, whose file is kept offline too (the countries are; the towns come from the server).
+  await page.locator('#place-search').fill('india');
+  await expect(page.locator('#place-search-list')).toContainText('Country');
   await context.setOffline(false);
   expect(errors).toEqual([]);
 });

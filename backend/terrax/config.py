@@ -73,8 +73,11 @@ class Settings:
     tile_threads: int = field(default_factory=lambda: max(1, int(os.environ.get("TERRAX_TILE_THREADS", "0")) or min(4, os.cpu_count() or 1)))
     #: Hard time limit for one job, minutes (the job is told to stop a minute earlier).
     job_minutes: int = field(default_factory=lambda: max(2, int(os.environ.get("TERRAX_JOB_MINUTES", "60"))))
-    #: Restart a Celery worker process after a job leaves it above this much memory, MB (0 = never).
-    worker_max_memory_mb: int = field(default_factory=lambda: int(os.environ.get("TERRAX_WORKER_MAX_MEMORY_MB", "0")))
+    #: Give every job, upload reading and preview its own process (terrax/isolate.py). Off saves about 180 MB on a very
+    #: small host, where a crash then ends the server and Cancel takes effect only for waiting jobs.
+    job_isolation: bool = field(default_factory=lambda: _bool("TERRAX_JOB_ISOLATION", True))
+    #: Memory one job may use, MB; above it the job is stopped (0 = 80 % of the machine's or container's; see terrax/isolate.py).
+    job_memory_mb: int = field(default_factory=lambda: max(0, int(os.environ.get("TERRAX_JOB_MEMORY_MB", "0"))))
     #: Largest request body other than an upload (JSON: projects, jobs, …), bytes.
     max_body: int = field(default_factory=lambda: max(1, int(os.environ.get("TERRAX_MAX_BODY_MB", "32"))) * 1024 * 1024)
     #: Largest accepted upload, bytes.

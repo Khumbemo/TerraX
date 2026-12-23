@@ -2,8 +2,8 @@
 
 Workers start with ``celery -A terrax.tasks worker``. Without Redis, the API can
 run jobs itself: TERRAX_EAGER=true runs each one inside its request (tests,
-development) and TERRAX_JOB_THREADS=n runs them on n background threads
-(one-container hosting).
+development) and TERRAX_JOB_THREADS=n runs n at a time next to it (one-container
+hosting). Except inline, every job has its own process (terrax/isolate.py).
 """
 
 from __future__ import annotations
@@ -17,9 +17,9 @@ from functools import lru_cache
 
 from celery import Celery
 from celery.exceptions import SoftTimeLimitExceeded
-from celery.signals import worker_process_init
+from celery.signals import worker_process_init, worker_ready
 
-from . import storage
+from . import isolate, storage
 from .config import settings
 from .monitoring import configure_logging, init_sentry, purge_errors, record_exception
 
@@ -33,10 +33,12 @@ celery_app.conf.update(
     result_serializer="json",
     task_acks_late=True,  # a job is re-queued if its worker dies mid-run
     worker_prefetch_multiplier=1,  # long jobs: one at a time per worker process
-    task_time_limit=60 * _s.job_minutes,
-    task_soft_time_limit=60 * (_s.job_minutes - 1),
-    # Heavy rasters can leave a worker process large; it is replaced after the job (Celery counts KiB).
-    worker_max_memory_per_child=_s.worker_max_memory_mb * 1024 or None,
+    # A worker's slots only wait for the jobs' own processes, so threads do, and all share one helper (isolate.py).
+    worker_pool="threads",
+    # A job's process is ended after job_minutes - 1 (_run_isolated). For a prefork pool, these also stop a worker
+    # process that no longer does that.
+    task_time_limit=60 * _s.job_minutes + 60,
+    task_soft_time_limit=60 * _s.job_minutes,
     result_expires=3600,
     broker_connection_retry_on_startup=True,
     # Hourly: expired uploads and results, a database backup when TERRAX_BACKUP_HOURS have passed since the last, and
@@ -48,13 +50,75 @@ celery_app.conf.update(
 
 
 def run_job(job_id: str) -> dict:
-    """Runs one job to completion and records the outcome in its status file."""
+    """Runs one job to completion and records the outcome in its status file.
+
+    Unless jobs run inline, the work happens in the job's own process and this one only watches it: a crash, too much
+    memory, the time limit or a cancel ends that process and nothing else (terrax/isolate.py).
+    """
     storage.claim(job_id)
     try:
+        if storage.stop_requested(job_id):  # cancelled or deleted while it waited
+            return storage.record_stop(job_id)
         storage.fetch_job(job_id)  # a worker on another machine than the API gets the request from the bucket
-        return _run(job_id)
+        if isolate.enabled():
+            return _run_isolated(job_id)
+        status = _run(job_id)
+        return storage.record_stop(job_id) if storage.stop_requested(job_id) else status
     finally:
         storage.release(job_id)
+
+
+def _run_isolated(job_id: str) -> dict:
+    s = settings()
+    try:
+        isolate.call(_run_here, job_id, timeout_s=60 * (s.job_minutes - 1), stop=lambda: storage.stop_requested(job_id))
+    except isolate.Stopped as err:
+        return _record_end(job_id, err)
+    except Exception as err:  # _run records its own failures, so this is the recording that failed
+        if storage.stop_requested(job_id):  # its folder went with the deleted job
+            return storage.record_stop(job_id)
+        log.exception("job %s could not be recorded", job_id)
+        msg = f"The analysis failed unexpectedly ({type(err).__name__}: {err})."
+        return storage.update_job(job_id, state="error", message=msg, error=msg)
+    if storage.stop_requested(job_id):  # cancelled in its last moments
+        return storage.record_stop(job_id)
+    return storage.job_status(job_id)
+
+
+def _run_here(job_id: str) -> None:
+    """In the job's own process: its status and result go to storage, so nothing large is sent back."""
+    storage.claim(job_id)
+    configure_logging()
+    init_sentry("worker")
+    _run(job_id)
+
+
+def _record_end(job_id: str, err: isolate.Stopped) -> dict:
+    if err.reason == "cancelled" or storage.stop_requested(job_id):
+        return storage.record_stop(job_id)
+    status = storage.job_status(job_id)
+    if status["state"] in storage.FINAL:  # it had finished and recorded its result before its process ended
+        return status
+    if err.reason == "memory":
+        msg = MEMORY_TEXT
+    elif err.reason == "time":
+        msg = _time_text()
+    else:
+        msg = ("The analysis crashed and was stopped; TerraX and other analyses are not affected. "
+               "Check that the input files open in other software, or try a smaller area.")
+    tool = storage.job_request(job_id).get("tool")
+    log.error("job %s (%s) ended: %s", job_id, tool, err, extra={"job_id": job_id, "tool": tool})
+    record_exception("worker", err, path=f"job:{tool}:{job_id}", owner=storage.job_owner(job_id))
+    return storage.update_job(job_id, state="error", message=msg, error=msg)
+
+
+MEMORY_TEXT = ("The server ran out of memory for this analysis. Try a smaller area or a coarser export, "
+               "or lower TERRAX_MAX_PIXELS / TERRAX_TILE_THREADS, or run it on a machine with more memory (TERRAX_JOB_MEMORY_MB sets the limit).")
+
+
+def _time_text() -> str:
+    return (f"The analysis took longer than the {settings().job_minutes}-minute limit and was stopped. "
+            "Try a smaller area (an analysis boundary) or a coarser export, or raise TERRAX_JOB_MINUTES on the server.")
 
 
 def _run(job_id: str) -> dict:
@@ -79,13 +143,9 @@ def _run(job_id: str) -> dict:
     except ValueError as err:  # data problems raised by the processing modules
         return storage.update_job(job_id, state="error", message=str(err), error=str(err))
     except SoftTimeLimitExceeded:
-        msg = (f"The analysis took longer than the {settings().job_minutes}-minute limit and was stopped. "
-               "Try a smaller area (an analysis boundary) or a coarser export, or raise TERRAX_JOB_MINUTES on the server.")
-        return storage.update_job(job_id, state="error", message=msg, error=msg)
+        return storage.update_job(job_id, state="error", message=_time_text(), error=_time_text())
     except MemoryError:
-        msg = ("The server ran out of memory for this raster. Try a smaller area or a coarser export, "
-               "or lower TERRAX_MAX_PIXELS / TERRAX_TILE_THREADS, or run the workers on a machine with more memory.")
-        return storage.update_job(job_id, state="error", message=msg, error=msg)
+        return storage.update_job(job_id, state="error", message=MEMORY_TEXT, error=MEMORY_TEXT)
     except Exception as err:  # record any failure so the UI stops waiting
         log.exception("job %s failed", job_id, extra={"job_id": job_id, "tool": req.get("tool")})
         record_exception("worker", err, path=f"job:{req.get('tool')}:{job_id}", owner=str(req.get("owner") or ""))
@@ -120,25 +180,34 @@ def backup_task() -> dict | None:
 def monitors_task() -> int:
     from .monitors import check_due
 
-    return check_due()
+    return check_due(run=check_monitor)
 
 
 @celery_app.task(name="terrax.monitor_check")
 def monitor_check_task(monitor_id: str) -> dict:
-    from .monitors import check
+    return check_monitor(monitor_id)
 
-    return check(monitor_id)
+
+def check_monitor(monitor_id: str, now: float | None = None) -> dict:
+    """One check of a monitor, in its own process like a job: a scene that crashes the reader is noted on the monitor."""
+    from . import monitors
+
+    try:
+        return isolate.maybe(monitors.check, monitor_id, now, timeout_s=60 * (settings().job_minutes - 1))
+    except isolate.Stopped as err:
+        log.error("monitor %s check ended: %s", monitor_id, err)
+        record_exception("worker", err, path=f"monitor:{monitor_id}")
+        why = {"memory": "it ran out of memory", "time": "it took too long"}.get(err.reason, "it crashed")
+        return monitors.note_failure(monitor_id, why, now)
 
 
 def submit_monitor_check(monitor_id: str) -> None:
-    """Checks one monitor now: inline in eager mode, on a job thread, or on a Celery worker."""
-    from .monitors import check
-
+    """Checks one monitor now: inline in eager mode, next to the API, or on a Celery worker."""
     s = settings()
     if s.eager:
-        check(monitor_id)
+        check_monitor(monitor_id)
     elif s.job_threads > 0:
-        _job_pool(s.job_threads).submit(check, monitor_id)
+        _job_pool(s.job_threads).submit(check_monitor, monitor_id)
     else:
         monitor_check_task.delay(monitor_id)
 
@@ -149,11 +218,18 @@ def stale_task() -> list[str]:
     return storage.fail_stale(queued_too=False)
 
 
-@worker_process_init.connect
+@worker_process_init.connect  # with a prefork pool, in each of its processes
 def _worker_start(**_kwargs) -> None:
     configure_logging()
     init_sentry("worker")
     start_heartbeat()
+    isolate.warm_up()
+
+
+@worker_ready.connect
+def _worker_ready(sender=None, **_kwargs) -> None:
+    if type(getattr(sender, "pool", None)).__module__.endswith("concurrency.thread"):
+        _worker_start()
 
 
 _heartbeat_started = threading.Event()
@@ -232,7 +308,7 @@ def start_purge_thread(every_s: float = 3600.0, tick_s: float = 60.0) -> None:
         try:
             from .monitors import check_due
 
-            check_due()
+            check_due(run=check_monitor)
         except Exception:
             log.exception("checking monitors failed")
 

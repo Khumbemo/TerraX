@@ -39,6 +39,7 @@ import logging
 import shutil
 import time
 import uuid
+from collections.abc import Callable
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -388,9 +389,21 @@ def check(mid: str, now: float | None = None) -> dict[str, Any]:
             status, alerts = _check_scenes(m, now)
     except Exception as err:  # recorded on the monitor; the next check tries again
         log.exception("monitor %s check failed", mid)
-        status = f"The last check failed ({type(err).__name__}: {err}). TerraX tries again at the next check."
+        return note_failure(mid, f"{type(err).__name__}: {err}", now)
     change(mid, status=status[:500], last_checked=now, next_check=now + m["settings"]["checkHours"] * 3600)
     return {"status": status, "alerts": alerts}
+
+
+def note_failure(mid: str, why: str, now: float | None = None) -> dict[str, Any]:
+    """Records a check that did not finish; the next one is due after the usual time."""
+    now = now or time.time()
+    status = f"The last check failed ({why}). TerraX tries again at the next check."
+    try:
+        hours = get(mid)["settings"]["checkHours"]
+    except KeyError:  # removed while it was checked
+        return {"status": status, "alerts": []}
+    change(mid, status=status[:500], last_checked=now, next_check=now + hours * 3600)
+    return {"status": status, "alerts": []}
 
 
 def _check_scenes(m: dict[str, Any], now: float) -> tuple[str, list[dict[str, Any]]]:
@@ -550,9 +563,10 @@ def _alert(m: dict[str, Any], first: str, confirmed: str, area_ha: float, patche
     return alert_public(row)
 
 
-def check_due(now: float | None = None) -> int:
-    """Checks every active monitor whose time has come (the hourly task); returns how many were checked."""
+def check_due(now: float | None = None, run: Callable[[str, float | None], Any] | None = None) -> int:
+    """Checks every active monitor whose time has come (the hourly task), with `run` (default: check, in this process);
+    returns how many were checked."""
     ids = due(now)
     for mid in ids:
-        check(mid, now)
+        (run or check)(mid, now)
     return len(ids)

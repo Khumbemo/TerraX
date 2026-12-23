@@ -1,5 +1,21 @@
 import react from '@vitejs/plugin-react';
-import { defineConfig, loadEnv } from 'vite';
+import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { defineConfig, loadEnv, type Plugin } from 'vite';
+
+/** Vite leaves browser workers out of its asset manifest; listed there, the service worker keeps them for offline use. */
+function listWorkers(): Plugin {
+  return {
+    name: 'terrax-list-workers',
+    apply: 'build',
+    writeBundle(o) {
+      const path = join(o.dir!, 'asset-manifest.json');
+      const manifest = JSON.parse(readFileSync(path, 'utf8')) as Record<string, { file: string }>;
+      for (const f of readdirSync(join(o.dir!, 'assets'))) if (/worker-[\w-]+\.js$/.test(f)) manifest[`worker:${f}`] = { file: `assets/${f}` };
+      writeFileSync(path, JSON.stringify(manifest, null, 2));
+    },
+  };
+}
 
 // The Python API (FastAPI) serves /api. In development Vite proxies it, so the
 // browser talks to one origin; in production nginx does the same (see the
@@ -10,7 +26,7 @@ export default defineConfig(({ mode }) => {
   const proxy = { '/api': { target: api, changeOrigin: false, ws: false } };
   return {
     base: './',
-    plugins: [react()],
+    plugins: [react(), listWorkers()],
     // A new number for every build: the service worker is registered with it, so each release installs a fresh worker
     // that drops the previous release's cached files.
     define: { __TERRAX_BUILD__: JSON.stringify(Date.now().toString(36)) },

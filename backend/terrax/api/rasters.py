@@ -3,13 +3,15 @@
 from __future__ import annotations
 
 import math
+from collections.abc import Callable
+from typing import Any
 
 import numpy as np
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import Response
 from pydantic import BaseModel
 
-from .. import auth, ratelimit, storage
+from .. import auth, isolate, ratelimit, storage
 from ..auth import Principal, principal
 from ..config import settings
 from ..processing.render import PREVIEW_MAX_SIDE, composite_rgba, png_bytes
@@ -18,6 +20,19 @@ from ..signing import sign_urls
 
 router = APIRouter()
 media = APIRouter()
+
+
+#: Longest time for a preview or a pixel, seconds.
+PREVIEW_S = 120
+
+
+def _preview(fn: Callable[..., Any], *args: Any) -> Any:
+    """Reads a stored image in its own process, so a damaged one fails its preview and not the server."""
+    try:
+        return isolate.maybe(fn, *args, timeout_s=PREVIEW_S)
+    except isolate.Stopped as err:
+        why = {"memory": "the server ran out of memory", "time": "it took too long"}.get(err.reason, "the image may be damaged")
+        raise HTTPException(422, f"This image could not be read: {why}.") from None
 
 
 def _raster(file_id: str, max_pixels: int | None = None) -> Raster:
@@ -34,6 +49,11 @@ def composite(file_id: str, request: Request, bands: str = Query(..., descriptio
 
     if not (t and check("file", file_id, t)):
         auth.own_file(principal(request), file_id)
+    png = _preview(_composite, file_id, bands, lo, hi, qaBand, qaKind)
+    return Response(png, media_type="image/png", headers={"Cache-Control": "private, max-age=3600"})
+
+
+def _composite(file_id: str, bands: str, lo: float, hi: float, qa_band: int | None, qa_kind: str | None) -> bytes:
     r = _raster(file_id)
     try:
         idx = [int(b) for b in bands.split(",")]
@@ -45,12 +65,12 @@ def composite(file_id: str, request: Request, bands: str = Query(..., descriptio
         raise HTTPException(400, "Set the stretch as two percentiles between 0 and 100, low below high (for example 2 and 98).")
     # A preview needs only a decimated read, not the whole bands.
     grids = r.overview(idx, max_side=PREVIEW_MAX_SIDE)
-    if qaBand is not None and qaKind in ("scl", "landsat") and 0 <= qaBand < r.meta.bands:
-        bad = qa_masked(qaKind, r.overview([qaBand], max_side=PREVIEW_MAX_SIDE)[0])
+    if qa_band is not None and qa_kind in ("scl", "landsat") and 0 <= qa_band < r.meta.bands:
+        bad = qa_masked(qa_kind, r.overview([qa_band], max_side=PREVIEW_MAX_SIDE)[0])
         for g in grids:
             g[bad] = np.nan
     rgba, _ = composite_rgba(grids, (lo / 100, hi / 100))
-    return Response(png_bytes(rgba), media_type="image/png", headers={"Cache-Control": "private, max-age=3600"})
+    return png_bytes(rgba)
 
 
 @router.get("/api/rasters/{file_id}/pixel")
@@ -59,6 +79,10 @@ def pixel(file_id: str, col: float, row: float, width: int, height: int, request
     """Values of every band at a point given in preview-grid coordinates (width × height), read from the full-resolution file."""
     ratelimit.check("interactive", p.owner, auth.client_ip(request))
     auth.own_file(p, file_id)
+    return _preview(_pixel, file_id, col, row, width, height, qaBand, qaKind)
+
+
+def _pixel(file_id: str, col: float, row: float, width: int, height: int, qa_band: int | None, qa_kind: str | None) -> dict:
     r = _raster(file_id)
     W, H = r.meta.width, r.meta.height
     gc = int(min(W - 1, max(0, col / width * W)))
@@ -72,9 +96,9 @@ def pixel(file_id: str, col: float, row: float, width: int, height: int, request
         if ll:
             lon, lat = ll(gc + 0.5, gr + 0.5)
     masked = None
-    if qaBand is not None and qaKind in ("scl", "landsat") and 0 <= qaBand < r.meta.bands:
-        q = values[qaBand]
-        masked = bool(qa_masked(qaKind, np.array([np.nan if q is None else q]))[0])
+    if qa_band is not None and qa_kind in ("scl", "landsat") and 0 <= qa_band < r.meta.bands:
+        q = values[qa_band]
+        masked = bool(qa_masked(qa_kind, np.array([np.nan if q is None else q]))[0])
     return {"col": gc, "row": gr, "values": values, "bandNames": r.meta.band_names, "lat": lat, "lon": lon, "masked": masked}
 
 

@@ -1,7 +1,7 @@
 // React state for one tool's server work: uploads and jobs, with progress,
-// cancellation on unmount and readable errors.
+// cancellation and readable errors. Leaving the tool stops the waiting, not the job.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { type JobProgress } from './api';
+import { LEFT, type JobProgress } from './api';
 
 export interface JobState {
   /** What is running ('a', 'run', 'sample' …), or null when idle: the latest of `active`. */
@@ -35,7 +35,7 @@ export function useJob() {
     setState({ busy: list.length ? list[list.length - 1].label : null, progress, active: list.map(r => r.label) });
   };
 
-  useEffect(() => () => running.current.forEach(r => r.ctrl.abort()), []);
+  useEffect(() => () => running.current.forEach(r => r.ctrl.abort(LEFT)), []);
 
   /**
    * Runs `work` under a label. Resolves with its value, or with null when it

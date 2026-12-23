@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import type { FeatureCollection, Geometry } from 'geojson';
 import { request } from '../lib/api';
+import { countryAt } from '../lib/geoWorker';
 import { usePrefs } from '../lib/prefs';
 import { elevationM, lengthM } from '../lib/units';
 
@@ -26,21 +26,6 @@ interface Props {
   onBoundary: (lat: number, lon: number) => void;
 }
 
-// Natural Earth 1:50m countries (world-atlas, public domain), loaded once, for the country name at a point.
-let countriesPromise: Promise<{ features: { name: string; geometry: Geometry }[]; contains: (g: Geometry, p: [number, number]) => boolean }> | null = null;
-function countries() {
-  if (!countriesPromise)
-    countriesPromise = Promise.all([import('world-atlas/countries-50m.json'), import('topojson-client'), import('d3-geo')]).then(([topo, { feature }, { geoContains }]) => {
-      const t = topo.default as unknown as Parameters<typeof feature>[0] & { objects: { countries: never } };
-      const fc = feature(t, t.objects.countries) as unknown as FeatureCollection<Geometry, { name?: string }>;
-      return {
-        features: fc.features.map(f => ({ name: f.properties?.name ?? '', geometry: f.geometry })),
-        contains: (g: Geometry, p: [number, number]) => geoContains(g, p),
-      };
-    });
-  return countriesPromise;
-}
-
 const hhmm = (iso: string | null) => (iso ? `${iso.slice(11, 16)} UTC` : '—');
 
 /** The card shown where the map was clicked: coordinates, nearest places, climate zone, biome, the sun, and what to do here. */
@@ -64,8 +49,8 @@ export default function PlaceCard({ at, onClose, onWeather, onSatellite, onTarge
     request<PlaceInfo>(`/api/maps/place?lat=${at.lat.toFixed(5)}&lon=${at.lon.toFixed(5)}`)
       .then(r => alive && setInfo(r))
       .catch(err => alive && setError(err instanceof Error ? err.message : 'Could not read this place.'));
-    countries()
-      .then(c => alive && setCountry(c.features.find(f => c.contains(f.geometry, [at.lon, at.lat]))?.name ?? null))
+    countryAt(at.lat, at.lon)
+      .then(c => alive && setCountry(c))
       .catch(() => alive && setCountry(null));
     return () => {
       alive = false;
