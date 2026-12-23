@@ -1,6 +1,6 @@
 # Stacked result layers and swipe compare
 
-Status: approved 2026-12-22. Nothing is built yet.
+Status: approved 2026-12-22. Stacked layers are built; Compare has its plan (`plans/2026-12-23-swipe-compare.md`).
 
 Planning and review turned up five corrections, listed at the end.
 
@@ -159,3 +159,21 @@ Reading the code for the plan changed four details:
 5. **Shapes with the same name count as the same result only where they overlap.** Every first drawing in Land survey is called "Drawn plot", so the name alone would let a second plot take over the first one's layer. Plots in different places are separate layers. If a later result had switched a plot off, measuring it again shows it on top.
 
 Until Compare is built, the overlap line reads: "Overlapping colours mix. Switch one off to read the other."
+
+## Corrections from planning Compare (2026-12-23)
+
+The map now fills the window with the panels over it, and a trial on the running app settled how the two maps fit together.
+Items marked **(my call)** are proposals.
+
+1. **The second map sits inside the first**, just above its drawing surface and below its markers, pop-ups and buttons. It
+   takes no input: every drag, click and key goes to the first map, and the second follows. In the trial both agreed to
+   the pixel in every frame, at about 1.4 ms per frame.
+2. **The slider covers the part of the map that no panel covers**, so opening a panel never hides it.
+3. **On a phone, starting Compare closes the Layers sheet and lowers the tool sheet (my call).**
+4. **A new result closes Compare and is shown as usual (my call).** An update of a compared result keeps it open.
+5. **While comparing, the on/off boxes in the Layers panel are disabled (my call)**, because each side shows exactly one
+   result. The two compared results show their side, opacity and legend.
+6. **Choosing the result that is already on the other side swaps the two (my call)**, so both sides never show the same.
+7. **Each side's name also gives its cell size (my call)**, since the single "Result cells" label cannot serve two results.
+8. Results made only of shapes are not drawn while comparing, except the analysis boundary, which is on both sides.
+9. If the browser cannot draw a second map, Compare closes and says so.

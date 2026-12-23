@@ -21,14 +21,22 @@ export interface ResultLayer {
   geojson: FeatureCollection | null;
 }
 
+/** Keys of the results on each side; null is the base map alone. Never null on both sides. */
+export interface ComparePair {
+  left: string | null;
+  right: string | null;
+}
+
 export interface LayerState {
   /** The first is the top of the map. */
   layers: ResultLayer[];
   /** Where the map should go: a new array each time it should move. */
   zoom: LatLngBounds | null;
+  /** The two results being compared; null while Compare is closed. */
+  compare: ComparePair | null;
 }
 
-export const NO_LAYERS: LayerState = { layers: [], zoom: null };
+export const NO_LAYERS: LayerState = { layers: [], zoom: null, compare: null };
 const MAX_NAME = 80;
 
 const boundsOf = (out: ToolOutput): LatLngBounds | null =>
@@ -56,7 +64,19 @@ export function resultKey(out: ToolOutput): string | null {
   return rest ? `${path}?${rest}` : path;
 }
 
-/** Adds a result on top and switches the others off, or updates the layer it already has (or replaces) in its place. */
+/** The pair with one result's key changed (null: the result is gone); closed when no result is left in it. */
+function swapKey(
+  c: ComparePair | null,
+  from: string,
+  to: string | null,
+): ComparePair | null {
+  if (!c) return null;
+  const left = c.left === from ? to : c.left;
+  const right = c.right === from ? to : c.right;
+  return left === null && right === null ? null : { left, right };
+}
+
+/** Adds a result on top, switches the others off and closes Compare, or updates the layer it already has (or replaces) in its place. */
 export function addResult(
   s: LayerState,
   out: ToolOutput,
@@ -92,6 +112,7 @@ export function addResult(
     return {
       layers: [again, ...hidden.filter((l) => l.key !== old.key)],
       zoom: bounds,
+      compare: null,
     };
   }
   if (old) {
@@ -99,6 +120,7 @@ export function addResult(
     return {
       layers: s.layers.map((l) => (l === old ? next : l)),
       zoom: sameBounds(old.bounds, bounds) ? s.zoom : bounds,
+      compare: swapKey(s.compare, old.key, next.key),
     };
   }
   let unique = key;
@@ -117,6 +139,7 @@ export function addResult(
   return {
     layers: [layer, ...hidden],
     zoom: bounds,
+    compare: null,
   };
 }
 
@@ -157,12 +180,72 @@ export function moveLayer(s: LayerState, key: string, by: -1 | 1): LayerState {
 
 export function removeLayer(s: LayerState, key: string): LayerState {
   const layers = s.layers.filter((l) => l.key !== key);
-  return layers.length ? { ...s, layers } : NO_LAYERS;
+  return layers.length
+    ? { ...s, layers, compare: swapKey(s.compare, key, null) }
+    : NO_LAYERS;
 }
 
 export function zoomToLayer(s: LayerState, key: string): LayerState {
   const l = s.layers.find((x) => x.key === key);
   return l ? { ...s, zoom: [[...l.bounds[0]], [...l.bounds[1]]] } : s;
+}
+
+/** Opens Compare: the top visible picture on the left, the next one in the list (or the base map) on the right. */
+export function startCompare(s: LayerState): LayerState {
+  const pictures = s.layers.filter((l) => l.image);
+  if (!pictures.length) return s;
+  const i = Math.max(
+    0,
+    pictures.findIndex((l) => l.visible),
+  );
+  const next = pictures[(i + 1) % pictures.length];
+  return {
+    ...s,
+    compare: {
+      left: pictures[i].key,
+      right: next === pictures[i] ? null : next.key,
+    },
+  };
+}
+
+/** Chooses what one side shows; what the other side already shows swaps the two. */
+export function setSide(
+  s: LayerState,
+  side: "left" | "right",
+  key: string | null,
+): LayerState {
+  if (!s.compare) return s;
+  const other = side === "left" ? "right" : "left";
+  if (s.compare[other] === key) return swapSides(s);
+  return { ...s, compare: { ...s.compare, [side]: key } };
+}
+
+export function swapSides(s: LayerState): LayerState {
+  if (!s.compare) return s;
+  const { left, right } = s.compare;
+  return { ...s, compare: { left: right, right: left } };
+}
+
+export const closeCompare = (s: LayerState): LayerState =>
+  s.compare ? { ...s, compare: null } : s;
+
+/** The results being compared; none for a side with the base map. */
+export function comparedLayers(s: LayerState): {
+  left?: ResultLayer;
+  right?: ResultLayer;
+} {
+  if (!s.compare) return {};
+  const { left, right } = s.compare;
+  return {
+    left: s.layers.find((l) => l.key === left),
+    right: s.layers.find((l) => l.key === right),
+  };
+}
+
+/** Whether both sides are results in different places, so that one half looks empty. */
+export function apart(s: LayerState): boolean {
+  const { left, right } = comparedLayers(s);
+  return Boolean(left && right && !overlap(left.bounds, right.bounds));
 }
 
 /** Whether the list outlives a change of account: a guest's work moves into the account they sign in to. */

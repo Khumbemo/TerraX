@@ -17,7 +17,7 @@ import ToolHub from './components/ToolHub';
 import ToolPanel from './components/ToolPanel';
 import { chat, getAiMode, type AiMode, type ChatTurn } from './lib/ai';
 import { downloadText, safeFilename } from '@terrax/core/download.ts';
-import { NO_LAYERS, addResult, keepsLayers, type LayerState } from '@terrax/map/layers.ts';
+import { NO_LAYERS, addResult, closeCompare, keepsLayers, type LayerState } from '@terrax/map/layers.ts';
 import { usePrefs } from '@terrax/ui/prefs.tsx';
 import { buildProject, mergeReports, parseProject, type Project } from './lib/project';
 import { loadReports, saveReports } from './lib/reports';
@@ -172,6 +172,18 @@ export default function App() {
       if (narrow) stage.current?.querySelector('.tool-panel')?.scrollTo({ top: 0 });
     }
     setDrawPts(pts);
+  };
+
+  // Drawing needs clicks on the map as it is, so it closes Compare.
+  const drawing = drawPts !== null;
+  useEffect(() => {
+    if (drawing) setLayers(closeCompare);
+  }, [drawing]);
+  /** Compare takes the map: the place card closes, and on phones both sheets make room. */
+  const onCompareStart = () => {
+    setPick(null);
+    if (!docked) setLayersMenu(false);
+    if (narrow) setStop('low');
   };
 
   const setBoundary = (b: Boundary | null) => {
@@ -535,6 +547,7 @@ export default function App() {
                   insets={insets}
                   layersOpen={layersOpen}
                   onLayersOpen={setLayersOpen}
+                  onCompareStart={onCompareStart}
                   onPick={
                     tool
                       ? undefined

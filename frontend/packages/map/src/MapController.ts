@@ -16,6 +16,10 @@ import { getLocalPmtiles, loadLocalPmtiles } from './pmtiles-store';
 import type { Boundary } from '@terrax/core/zonal.ts';
 import { DEPTH_CLASSES, FRP_CLASSES, fireHtml, quakeHtml, weatherGlyph, weatherHtml, type QuakeProps, type WeatherPoint } from './earth';
 
+/** The page's map, or the right half of Compare: a picture that follows the first map, without input, buttons, pop-ups or
+ *  markers (the first map draws those above both). */
+export type MapRole = 'main' | 'side';
+
 export type LayerStatus = { state: 'loading' | 'ok' | 'error'; message?: string };
 
 export interface DrawState {
@@ -277,40 +281,27 @@ export class MapController {
     private readonly onStatus: (s: Record<string, LayerStatus>) => void,
     /** The browser took the map's graphics (WebGL) context and did not give it back: the map must be made anew. */
     private readonly onLost: () => void = () => undefined,
+    private readonly role: MapRole = 'main',
   ) {
     this.map = new maplibregl.Map({
       container,
       style: this.emptyStyle(true),
       center: [center[1], center[0]],
       zoom,
-      attributionControl: { compact: true },
+      attributionControl: role === 'main' ? { compact: true } : false,
+      interactive: role === 'main',
       renderWorldCopies: true,
       maxPitch: 60,
       cooperativeGestures: false,
     });
-    // A handle for debugging and end-to-end tests.
-    (window as unknown as { __terraxMap?: MlMap }).__terraxMap = this.map;
-    this.map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'top-left');
-    // MapLibre opens the credits box by itself on wide maps, where it covers the bottom of the map. Close it the first
-    // time it opens; the ⓘ button still shows the credits.
-    const attrib = container.querySelector('.maplibregl-ctrl-attrib');
-    if (attrib) {
-      const watch = new MutationObserver(() => {
-        if (!attrib.classList.contains('maplibregl-compact-show')) return;
-        attrib.classList.remove('maplibregl-compact-show');
-        attrib.removeAttribute('open');
-        watch.disconnect();
-      });
-      watch.observe(attrib, { attributes: true, attributeFilter: ['class'] });
-    }
-    this.map.addControl(new maplibregl.ScaleControl({ unit: 'metric' }), 'bottom-left');
+    if (role === 'main') this.addControls(container);
+    else (window as unknown as { __terraxCompareMap?: MlMap }).__terraxCompareMap = this.map;
     this.map.on('style.load', () => {
       // A newly loaded style has none of our layers (even a late one from a previous base map), so rebuild them all.
       this.clearSlots();
       this.styleReady = true;
       this.render();
     });
-    this.map.on('click', e => this.onClick(e));
     // Back online: try a vector style that failed again.
     this.onOnline = () => {
       if (!this.failedStyle || !this.state) return;
@@ -318,11 +309,6 @@ export class MapController {
       this.update(this.state);
     };
     window.addEventListener('online', this.onOnline);
-    this.map.on('moveend', () => this.onMove());
-    this.map.on('load', () => {
-      this.emitView();
-      window.dispatchEvent(new Event(MAP_READY)); // decorative downloads wait for this (SpaceBackground)
-    });
     this.map.on('error', e => this.onError(e as unknown as { sourceId?: string; error?: Error }));
     this.map.on('sourcedata', e => {
       const ev = e as unknown as { sourceId?: string; tile?: unknown };
@@ -341,6 +327,50 @@ export class MapController {
     });
     canvas.addEventListener('webglcontextrestored', () => clearTimeout(this.lostTimer));
     this.drawTimer = window.setTimeout(() => this.checkDrawn(), DRAW_CHECK_MS);
+  }
+
+  private addControls(container: HTMLElement) {
+    // A handle for debugging and end-to-end tests.
+    (window as unknown as { __terraxMap?: MlMap }).__terraxMap = this.map;
+    this.map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'top-left');
+    // MapLibre opens the credits box by itself on wide maps, where it covers the bottom of the map. Close it the first
+    // time it opens; the ⓘ button still shows the credits.
+    const attrib = container.querySelector('.maplibregl-ctrl-attrib');
+    if (attrib) {
+      const watch = new MutationObserver(() => {
+        if (!attrib.classList.contains('maplibregl-compact-show')) return;
+        attrib.classList.remove('maplibregl-compact-show');
+        attrib.removeAttribute('open');
+        watch.disconnect();
+      });
+      watch.observe(attrib, { attributes: true, attributeFilter: ['class'] });
+    }
+    this.map.addControl(new maplibregl.ScaleControl({ unit: 'metric' }), 'bottom-left');
+    this.map.on('click', e => this.onClick(e));
+    this.map.on('moveend', () => this.onMove());
+    this.map.on('load', () => {
+      this.emitView();
+      window.dispatchEvent(new Event(MAP_READY)); // decorative downloads wait for this (SpaceBackground)
+    });
+  }
+
+  /** Shows the same view as another map in the same frame. Returns the function that stops it. */
+  follow(main: MlMap): () => void {
+    const view = () => {
+      if (this.destroyed) return;
+      this.map.jumpTo({ center: main.getCenter(), zoom: main.getZoom(), bearing: main.getBearing(), pitch: main.getPitch(), padding: main.getPadding() });
+    };
+    const resize = () => {
+      if (this.destroyed) return;
+      this.map.resize();
+      view();
+    };
+    const draw = () => !this.destroyed && this.map.redraw();
+    // Finer rivers and borders load when the first map comes to rest, not on each step.
+    const rest = () => !this.destroyed && this.onMove();
+    const subs = [main.on('move', view), main.on('resize', resize), main.on('render', draw), main.on('moveend', rest)];
+    view();
+    return () => subs.forEach(s => s.unsubscribe());
   }
 
   private checkDrawn() {
@@ -364,13 +394,15 @@ export class MapController {
     clearTimeout(this.drawTimer);
     clearTimeout(this.lostTimer);
     window.removeEventListener('online', this.onOnline);
-    for (const sid of this.tries.keys()) tileReporters.delete(sid);
+    for (const sid of this.tries.keys()) tileReporters.delete(this.reportName(sid));
     for (const s of this.slots.values()) s.dispose?.();
     this.markers.forEach(m => m.remove());
     this.pickMarker?.remove();
     this.weatherMarkers.forEach(m => m.remove());
     for (const list of this.placeMarkers.values()) list.forEach(m => m.remove());
     this.map.remove();
+    const w = window as unknown as { __terraxCompareMap?: MlMap };
+    if (w.__terraxCompareMap === this.map) delete w.__terraxCompareMap;
   }
 
   private emptyStyle(dark: boolean): StyleSpecification {
@@ -401,6 +433,7 @@ export class MapController {
       this.loadStyle(base, dark);
     } else this.render();
 
+    if (this.role === 'side') return; // the first map moves both (follow)
     const frame = next.zoom && next.zoom !== this.lastBounds;
     this.cover(next.insets ?? NO_INSETS, Boolean(frame));
     if (next.zoom && frame) {
@@ -552,6 +585,7 @@ export class MapController {
       if (first) for (const id of this.slots.get('outlines')?.ids ?? []) this.map.moveLayer(id, first);
     }
     for (const [id, s] of Object.entries(this.status)) if (s.state === 'error' && !order.some(n => n === `ov:${id}`) && id !== base.id) delete this.status[id];
+    if (this.role === 'side') return;
     this.drawMarkers(st.draw);
     this.updatePick(st.pick ?? null);
     this.updateWeather(st.live?.weather ?? null);
@@ -754,6 +788,11 @@ export class MapController {
     }
   }
 
+  /** Both maps have sources of the same name: their tile results must not be mixed up. */
+  private reportName(sid: string) {
+    return this.role === 'side' ? `side:${sid}` : sid;
+  }
+
   private tries = new Map<string, TileTry>();
 
   private addRaster(name: string, key: string, sid: string, def: MapDef, alts: string[][], i: number, opacity: number) {
@@ -762,7 +801,7 @@ export class MapController {
     this.put(
       name,
       `${key}#${i}`,
-      { [sid]: { type: 'raster', tiles: viaTxr(sid, alts[i]), tileSize: def.tileSize ?? 256, maxzoom: Math.min(22, maxzoom), attribution: def.id === 'custom-xyz' ? s.customXyz.attribution : def.kind === 'wms' ? s.customWms.attribution : def.attribution } },
+      { [sid]: { type: 'raster', tiles: viaTxr(this.reportName(sid), alts[i]), tileSize: def.tileSize ?? 256, maxzoom: Math.min(22, maxzoom), attribution: def.id === 'custom-xyz' ? s.customXyz.attribution : def.kind === 'wms' ? s.customWms.attribution : def.attribution } },
       [{ id: `${sid}-r`, type: 'raster', source: sid, paint: { 'raster-opacity': opacity, 'raster-fade-duration': 150 } }],
     );
     this.slots.get(name)!.key = key;
@@ -770,7 +809,7 @@ export class MapController {
     const t: TileTry = { alts, i, ok: 0, bad: 0, name, def, opacity, key, txr: true };
     this.tries.set(sid, t);
     ensureTxr();
-    tileReporters.set(sid, (id, ok) => (ok ? this.tileLoaded(id, true) : this.onError({ sourceId: id }, true)));
+    tileReporters.set(this.reportName(sid), (_, ok) => (ok ? this.tileLoaded(sid, true) : this.onError({ sourceId: sid }, true)));
     this.setStatus(def.id, { state: 'loading' });
   }
 
@@ -896,7 +935,7 @@ export class MapController {
         this.placeMarkers.set(
           name,
           fc.features
-            .filter(f => f.properties?.kind === 'label')
+            .filter(f => this.role === 'main' && f.properties?.kind === 'label')
             .map(f => {
               const el = document.createElement('div');
               el.className = `grid-label ${dark ? 'dark' : 'light'}`;
@@ -1010,6 +1049,7 @@ export class MapController {
 
   /** City labels as HTML markers, filtered by Natural Earth's min_zoom and placed without overlaps. */
   private updatePlaces() {
+    if (this.role === 'side') return;
     const names = [...this.slots.entries()].filter(([n]) => {
       const id = n.startsWith('ov:') ? n.slice(3) : n === 'base' ? resolveBase(this.state!.settings, this.state!.theme).id : '';
       const d = mapDef(id);

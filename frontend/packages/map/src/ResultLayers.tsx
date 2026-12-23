@@ -12,7 +12,9 @@ import {
   patchLayer,
   removeLayer,
   renameLayer,
+  startCompare,
   zoomToLayer,
+  type ComparePair,
   type LayerState,
   type ResultLayer,
 } from "./layers";
@@ -66,11 +68,13 @@ function Row({
   layer: l,
   first,
   last,
+  compare,
   onLayers,
 }: {
   layer: ResultLayer;
   first: boolean;
   last: boolean;
+  compare: ComparePair | null;
   onLayers: Change;
 }) {
   const { t } = usePrefs();
@@ -78,8 +82,16 @@ function Row({
   const [name, setName] = useState<string | null>(null); // the text while renaming
   const [gone, setGone] = useState(false);
   const more = useRef<HTMLButtonElement>(null);
-  // Asked when the menu opens (the row appears) and when the layer is switched on.
-  const url = l.visible ? l.image?.url : undefined;
+  // Compare shows its two results, whatever is switched on in the list.
+  const side =
+    compare?.left === l.key
+      ? "Left side"
+      : compare?.right === l.key
+        ? "Right side"
+        : null;
+  const shown = compare ? side !== null : l.visible;
+  // Asked when the menu opens (the row appears) and when the layer is shown.
+  const url = shown ? l.image?.url : undefined;
   useEffect(() => {
     if (!url) return;
     let alive = true;
@@ -129,6 +141,7 @@ function Row({
             <input
               type="checkbox"
               checked={l.visible}
+              disabled={compare !== null}
               onChange={() =>
                 onLayers((s) => patchLayer(s, l.key, { visible: !l.visible }))
               }
@@ -165,7 +178,8 @@ function Row({
           minute: "2-digit",
         })}
       </div>
-      {gone && l.visible && (
+      {side && <span className="compare-side-tag">{side}</span>}
+      {gone && shown && (
         <p className="caveat-text" role="status">
           No longer on the server. Run it again.
         </p>
@@ -207,7 +221,7 @@ function Row({
           </button>
         </div>
       )}
-      {l.visible && (
+      {shown && (
         <>
           {l.image && (
             <label className="range-row">
@@ -247,17 +261,36 @@ function Row({
 /** The results kept on the map, the top one first. */
 export default function ResultLayers({
   layers,
+  compare,
   onLayers,
+  onCompareStart,
 }: {
   layers: ResultLayer[];
+  compare: ComparePair | null;
   onLayers: Change;
+  onCompareStart?: () => void;
 }) {
   if (!layers.length) return null;
   return (
     <section aria-labelledby="result-layers-title">
-      <h3 id="result-layers-title" className="result-layers-title">
-        Results
-      </h3>
+      <div className="result-layers-head">
+        <h3 id="result-layers-title" className="result-layers-title">
+          Results
+        </h3>
+        {!compare && layers.some((l) => l.image) && (
+          <button
+            type="button"
+            id="compare-start"
+            className="btn btn-small"
+            onClick={() => {
+              onLayers(startCompare);
+              onCompareStart?.();
+            }}
+          >
+            Compare
+          </button>
+        )}
+      </div>
       <ul id="result-layers">
         {layers.map((l, i) => (
           <Row
@@ -265,13 +298,19 @@ export default function ResultLayers({
             layer={l}
             first={i === 0}
             last={i === layers.length - 1}
+            compare={compare}
             onLayers={onLayers}
           />
         ))}
       </ul>
-      {layers.filter((l) => l.visible && l.image).length > 1 && (
+      {compare && (
+        <p className="field-hint" id="result-layers-compare">
+          Close Compare to switch results on and off.
+        </p>
+      )}
+      {!compare && layers.filter((l) => l.visible && l.image).length > 1 && (
         <p className="field-hint" id="layers-overlap">
-          Overlapping colours mix. Switch one off to read the other.
+          Overlapping colours mix. Use Compare to read each one.
         </p>
       )}
     </section>

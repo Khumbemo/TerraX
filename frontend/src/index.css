@@ -755,6 +755,133 @@ select {
   margin: 0 0 4px;
   font-size: 12px;
 }
+.result-layers-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 4px;
+}
+.result-layers-head .result-layers-title {
+  margin: 0;
+}
+.compare-side-tag {
+  width: fit-content;
+  margin: 2px 0;
+  padding: 1px 7px;
+  border: 1px solid var(--accent);
+  border-radius: 4px;
+  font-size: 11px;
+}
+/* Compare: the second map lies in the first one, cut at the divider (MapCompare.tsx sets --cut). Its background is solid:
+   until it has drawn, the left result must not show under the right one's name. */
+.maplibregl-canvas-container > .compare-side {
+  position: absolute;
+  inset: 0 0 0 var(--cut, 50%);
+  overflow: hidden;
+  pointer-events: none;
+  background: var(--bg);
+}
+/* The whole map's size, so that both maps match; the box above shows its right part. */
+.compare-side > .maplibregl-map {
+  position: absolute;
+  inset: 0 0 0 calc(-1 * var(--cut, 50%));
+}
+.compare-line,
+.compare-handle,
+.compare-name,
+#compare-bar {
+  position: absolute;
+  z-index: 900;
+}
+.compare-line {
+  top: 0;
+  bottom: 0;
+  left: var(--cut);
+  width: 2px;
+  margin-left: -1px;
+  z-index: 800; /* under the search box and the notices */
+  background: #fff;
+  box-shadow: 0 0 4px rgba(0, 0, 0, 0.8);
+  pointer-events: none;
+}
+.compare-handle {
+  left: var(--cut);
+  top: calc((100% - var(--in-bottom, 0px)) / 2);
+  width: 44px;
+  height: 44px;
+  margin: -22px 0 0 -22px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: 2px solid #0f172a;
+  background: #fff;
+  color: #0f172a;
+  font-size: 14px;
+  cursor: ew-resize;
+  touch-action: none;
+  user-select: none;
+}
+.compare-name {
+  top: 112px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--text);
+  font: 500 12px var(--sans);
+  width: max-content;
+  max-height: 76px;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+.compare-name.left {
+  right: calc(100% - var(--cut) + 8px);
+  max-width: max(0px, calc(var(--cut) - var(--in-left, 0px) - 16px));
+}
+.compare-name.right {
+  left: calc(var(--cut) + 8px);
+  max-width: max(0px, calc(100% - var(--cut) - var(--in-right, 0px) - 16px));
+}
+#compare-bar {
+  left: calc(10px + var(--in-left, 0px));
+  right: calc(10px + var(--in-right, 0px));
+  bottom: calc(40px + var(--in-bottom, 0px));
+  width: fit-content;
+  margin: 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  background: var(--bg);
+}
+/* Chromium does not paint the second map in a strip above a scrolling panel whose background is fully opaque. */
+.comparing .map-layers-panel,
+.comparing ~ .tool-panel.over {
+  background: color-mix(in srgb, var(--bg) 99%, transparent) !important;
+}
+#compare-bar label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+}
+#compare-bar select {
+  width: 130px;
+}
+#compare-bar .field-hint {
+  flex-basis: 100%;
+  margin: 0;
+  text-align: center;
+}
+.comparing .map-status {
+  top: 148px; /* under the names: the bar is at the bottom */
+  bottom: auto;
+}
 #result-layers {
   list-style: none;
   margin: 0;
