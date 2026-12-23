@@ -76,7 +76,7 @@ export function comparedLayers(s: LayerState): { left?: ResultLayer; right?: Res
 export function apart(s: LayerState): boolean;
 ```
 
-- [ ] **Step 1: Write the failing tests** (layers A, B, C with pictures, A on top; S has shapes only)
+- [x] **Step 1: Write the failing tests** (layers A, B, C with pictures, A on top; S has shapes only)
 
 ```ts
 test('Compare starts with the top visible result and the next in the list', …)
@@ -92,11 +92,11 @@ test('results in different places are apart', …)
   // boxes [[25,94],[26,95]] and [[10,10],[11,11]] → true; same box → false; one side null → false
 ```
 
-- [ ] **Step 2:** Run `npm test`. Expected: the five fail (functions missing), all others pass.
-- [ ] **Step 3: Implement.** "Next in the list" wraps to the first other picture. `NO_LAYERS` gets `compare: null`.
+- [x] **Step 2:** Run `npm test`. Expected: the five fail (functions missing), all others pass.
+- [x] **Step 3: Implement.** "Next in the list" wraps to the first other picture. `NO_LAYERS` gets `compare: null`.
       `patchLayer`, `moveLayer`, `renameLayer` and `zoomToLayer` keep the pair. Reuse the existing `overlap`.
-- [ ] **Step 4:** Run `npm test` and `npm run lint`. Expected: pass.
-- [ ] **Step 5:** Commit "Keep which two results are compared".
+- [x] **Step 4:** Run `npm test` and `npm run lint`. Expected: pass.
+- [x] **Step 5:** Commit "Keep which two results are compared".
 
 ### Task 2: A second map that follows the first
 
@@ -121,7 +121,7 @@ interface Props {
 }
 ```
 
-- [ ] **Step 1: Write the failing browser tests** in `compare.spec.ts`. Helper `compare(page)`: runs Terrain, then Water & floods
+- [x] **Step 1: Write the failing browser tests** in `compare.spec.ts`. Helper `compare(page)`: runs Terrain, then Water & floods
       with their synthetic samples (as `layers.spec.ts` does), and presses `#compare-start` in the Layers panel. Helper
       `sideState(page, expr)`: `mapState` for `__terraxCompareMap`.
 
@@ -138,22 +138,22 @@ test('the right side is covered until its map is drawn', …)
   // hold the second map's style request: the element at the right half has an opaque background colour, not the left result
 ```
 
-- [ ] **Step 2:** Run the spec. Expected: FAIL, `#compare-start` not found.
-- [ ] **Step 3: Implement the side role.** `interactive: false`, no attribution, buttons or scale; no test handle on
+- [x] **Step 2:** Run the spec. Expected: FAIL, `#compare-start` not found.
+- [x] **Step 3: Implement the side role.** `interactive: false`, no attribution, buttons or scale; no test handle on
       `__terraxMap`, no `MAP_READY` event, no click handler; skips framing, padding, pop-ups and all HTML markers (drawing, picked
       point, weather, place and grid labels), which the first map draws above both. Tile report names get a per-map prefix
       in `viaTxr`, `tileReporters` and `tries`; source ids stay as they are, since tests read them.
-- [ ] **Step 4: Implement `follow`:** `jumpTo` with centre, zoom, bearing, pitch and padding on `move` and `resize` and once at the
+- [x] **Step 4: Implement `follow`:** `jumpTo` with centre, zoom, bearing, pitch and padding on `move` and `resize` and once at the
       start; `redraw()` on the first map's `render`.
-- [ ] **Step 5: Implement `MapCompare`** with a fixed cut in the middle: element `.compare-side`
+- [x] **Step 5: Implement `MapCompare`** with a fixed cut in the middle: element `.compare-side`
       (`position: absolute; inset: 0; pointer-events: none; background: var(--bg); clip-path: inset(0 0 0 var(--cut))`,
       `aria-hidden`). `MapPanel` keys it by `mapEpoch`, so it is made anew when the first map is.
-- [ ] **Step 6: `MapPanel`:** while comparing, each map gets its side's result alone, as visible, with its own opacity and
+- [x] **Step 6: `MapPanel`:** while comparing, each map gets its side's result alone, as visible, with its own opacity and
       shapes; everything else in `MapState` is the same for both. The satellite base map is used on both. `onPick` is not passed on.
       The "Result cells" label is hidden.
-- [ ] **Step 7:** Add the `#compare-start` button ("Compare") beside the "Results" title; it is absent without a picture layer. Add a plain
+- [x] **Step 7:** Add the `#compare-start` button ("Compare") beside the "Results" title; it is absent without a picture layer. Add a plain
       `#compare-close` ("Close").
-- [ ] **Step 8:** Run `compare`, `layers`, `maps`, `place` and `workspace` specs. Expected: pass. Commit "A second map shows the right side".
+- [x] **Step 8:** Run `compare`, `layers`, `maps`, `place` and `workspace` specs. Expected: pass. Commit "A second map shows the right side".
 
 ### Task 3: The slider and the bar
 
@@ -162,7 +162,7 @@ test('the right side is covered until its map is drawn', …)
 **Interfaces — Produces:** `cutAt(share: number, width: number, insets: Insets): number` in `MapCompare.tsx` — pixels from the map's left
 edge, `insets.left + share × (width − insets.left − insets.right)`; share is kept between 0.02 and 0.98.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```ts
 test('the slider is dragged or moved with the arrow keys', …)
@@ -177,13 +177,13 @@ test('results in different places are explained', …)
   // text: "These two results are in different places. Use Zoom to in Layers to see each one."
 ```
 
-- [ ] **Step 2:** Run. Expected: FAIL on the missing slider.
-- [ ] **Step 3: Implement.** Handle 44 × 44 px, `role="slider"`, step 2, pointer capture; only the handle takes input, so the map can
+- [x] **Step 2:** Run. Expected: FAIL on the missing slider.
+- [x] **Step 3: Implement.** Handle 44 × 44 px, `role="slider"`, step 2, pointer capture; only the handle takes input, so the map can
       be dragged beside the line. The names hang on the line, right-aligned left of it and left-aligned right of it, below the
       search box, each cut off with "…" within its own side. The bar `#compare-bar` lies at the bottom of the open part above the
       scale and credits: two selects, Swap, Close; it wraps on phones. `.map-status` moves above the bar while comparing.
       Opening puts the focus on the handle; closing puts it on the Layers button.
-- [ ] **Step 4:** Run the spec and `npm run lint`. Expected: pass. Commit "Slider, names and choice of the two sides".
+- [x] **Step 4:** Run the spec and `npm run lint`. Expected: pass. Commit "Slider, names and choice of the two sides".
 
 ### Task 4: The rest of the app while comparing
 
@@ -191,7 +191,7 @@ test('results in different places are explained', …)
 
 **Interfaces — Produces:** `MapPanel` prop `onCompareStart?: () => void`, called after Compare opens.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```ts
 test('the Layers panel follows Compare', …)
@@ -205,19 +205,19 @@ test('Compare closes when the browser gives no second map', …)       // getCon
 test('phone: Compare lowers the sheets', …)                          // mobile project: Layers sheet closed, tool sheet low, bar and handle in view, no sideways scroll
 ```
 
-- [ ] **Step 2:** Run. Expected: FAIL.
-- [ ] **Step 3: Implement.** The overlap hint becomes "Overlapping colours mix. Use Compare to read each one." (spec; the text in
+- [x] **Step 2:** Run. Expected: FAIL.
+- [x] **Step 3: Implement.** The overlap hint becomes "Overlapping colours mix. Use Compare to read each one." (spec; the text in
       `layers.spec.ts:72` changes with it). `App.tsx` closes Compare when `drawPts` becomes non-null, and in `onCompareStart` closes the place
       card and, when narrow, the Layers sheet, and sets the tool sheet to `low`. A constructor error or `onLost` of the second map
       closes Compare with the toast "Compare closed: this browser could not draw a second map."
-- [ ] **Step 4:** Run `compare`, `layers`, `mobile`, `boundary` and `earth` specs. Expected: pass. Commit "Layers, drawing and phones while comparing".
+- [x] **Step 4:** Run `compare`, `layers`, `mobile`, `boundary` and `earth` specs. Expected: pass. Commit "Layers, drawing and phones while comparing".
 
 ### Task 5: Guide and full check
 
-- [ ] **Step 1:** README: under "Results as layers" say how to compare, that the two sides show differences to the eye and do not
+- [x] **Step 1:** README: under "Results as layers" say how to compare, that the two sides show differences to the eye and do not
       measure change, and that pictures without tiles are approximate at their edges.
-- [ ] **Step 2:** Screenshots at 1440 × 900, 1201 × 800, 1000 × 800 and Pixel 7, dark and light; look at each: the bar covers neither the
+- [x] **Step 2:** Screenshots at 1440 × 900, 1201 × 800, 1000 × 800 and Pixel 7, dark and light; look at each: the bar covers neither the
       scale nor the credits, and both names can be read.
-- [ ] **Step 3:** `npm run lint`, `npm test`, `npm run build` (main script ≤ 551.2 kB), the full browser suite (120 today plus the new ones) and
+- [x] **Step 3:** `npm run lint`, `npm test`, `npm run build` (main script ≤ 551.2 kB), the full browser suite (120 today plus the new ones) and
       the server tests. Expected: all pass.
-- [ ] **Step 4:** Commit, then the final review against the Review Focus above.
+- [x] **Step 4:** Commit, then the final review against the Review Focus above.
