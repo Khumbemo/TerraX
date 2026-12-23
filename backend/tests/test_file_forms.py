@@ -98,6 +98,17 @@ def test_the_corners_added_around_a_rotated_image_are_no_data(tmp_path, dtype):
     assert src.read_bytes() == before  # the upload itself is left alone
 
 
+def test_the_turned_copy_is_kept_out_of_a_persons_own_folder(tmp_path):
+    from terrax.processing.rio import Raster
+
+    mine = tmp_path / "my data"
+    mine.mkdir()
+    src = tif(mine / "r.tif", np.ones((N, N)), "EPSG:32646", ROTATED)
+    r = Raster(src)
+    assert [p.name for p in mine.iterdir()] == ["r.tif"]
+    assert r.path != src and np.isfinite(r.read_bands([0])[0].data).any()
+
+
 def test_a_bottom_up_file_is_read_the_right_way_up(tmp_path):
     from terrax.processing.rio import Raster
 
