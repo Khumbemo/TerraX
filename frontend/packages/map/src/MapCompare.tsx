@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react';
 import type { Map as MlMap } from 'maplibre-gl';
 import { cellSize } from '@terrax/core/units.ts';
 import type { Insets } from '@terrax/core/insets.ts';
@@ -38,6 +38,7 @@ export default function MapCompare({ main, state, layers, onLayers, insets }: Pr
     const el = document.createElement('div');
     el.className = 'compare-side';
     el.setAttribute('aria-hidden', 'true');
+    el.style.setProperty('--cut', root.current!.style.getPropertyValue('--cut')); // later changes: the layout effect below
     const view = document.createElement('div');
     el.append(view);
     main.getCanvas().after(el);
@@ -73,7 +74,8 @@ export default function MapCompare({ main, state, layers, onLayers, insets }: Pr
 
   const open = Math.max(1, width - insets.left - insets.right);
   const cut = insets.left + (open * share) / 100;
-  useEffect(() => {
+  // In the same step as the handle, which would otherwise run ahead of the picture's edge.
+  useLayoutEffect(() => {
     side.current?.el.style.setProperty('--cut', `${cut}px`);
   }, [cut, main]);
 
