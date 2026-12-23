@@ -108,20 +108,55 @@ test("a result without a position adds nothing", () => {
   );
 });
 
-test("shapes with the same name in another place move the map", () => {
-  const s = add(NO_LAYERS, shapes("plot", at));
-  const t = add(
-    s,
-    shapes("plot", [
-      [10, 70],
-      [11, 71],
-    ]),
-  );
-  assert.equal(t.layers.length, 1);
-  assert.deepEqual(t.zoom, [
+test("a plot with the same name in another place is a new layer, and the first keeps its name", () => {
+  const far: LatLngBounds = [
     [10, 70],
     [11, 71],
-  ]);
+  ];
+  let s = add(NO_LAYERS, shapes("Drawn plot", at));
+  s = renameLayer(s, s.layers[0].key, "North plot");
+  s = add(add(s, out(A)), shapes("Drawn plot", far));
+  assert.deepEqual(
+    s.layers.map((l) => [l.name, l.visible]),
+    [
+      ["Land survey", true],
+      ["Slope classes", false],
+      ["North plot", false],
+    ],
+  );
+  assert.equal(new Set(s.layers.map((l) => l.key)).size, 3);
+  assert.deepEqual(s.zoom, far);
+  // Each is still updated on its own.
+  const again = add(s, shapes("Drawn plot", far));
+  assert.equal(again.layers.length, 3);
+  assert.equal(again.zoom, s.zoom);
+});
+
+test("shapes measured again after another result are shown on top, with their name", () => {
+  let s = add(NO_LAYERS, shapes("plot.kml", at));
+  s = renameLayer(s, s.layers[0].key, "North plot");
+  s = add(add(s, out(A)), shapes("plot.kml", at));
+  assert.deepEqual(
+    s.layers.map((l) => [l.name, l.visible]),
+    [
+      ["North plot", true],
+      ["Slope classes", false],
+    ],
+  );
+});
+
+test("shapes the user switched off stay off when their settings change", () => {
+  let s = add(NO_LAYERS, shapes("plot.kml", at));
+  s = patchLayer(s, s.layers[0].key, { visible: false });
+  s = add(
+    s,
+    shapes("plot.kml", [
+      [25, 94],
+      [26, 95.1],
+    ]),
+  );
+  assert.equal(s.layers.length, 1);
+  assert.equal(s.layers[0].visible, false);
 });
 
 test("names: trimmed, cut at 80 characters, and never empty", () => {

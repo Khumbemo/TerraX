@@ -2,7 +2,7 @@
 
 Status: approved 2026-12-22. Nothing is built yet.
 
-Planning turned up four corrections, listed at the end.
+Planning and review turned up five corrections, listed at the end.
 
 Items marked **(my call)** were not asked for or decided in conversation. They are proposals to accept or change.
 
@@ -156,5 +156,6 @@ Reading the code for the plan changed four details:
 2. **Three more test files name the old map layers** (`upgrades`, `tools`, `residential`). Only the layer lookups in them change; what they check stays the same.
 3. **Shapes keep their own switch.** Today you can hide a result's outlines or contours and keep its picture. Each layer keeps that as "Shapes" or "Raster footprint".
 4. **A shapes-only result that comes back in a different place moves the map**, because a different file can have the same name.
+5. **Shapes with the same name count as the same result only where they overlap.** Every first drawing in Land survey is called "Drawn plot", so the name alone would let a second plot take over the first one's layer. Plots in different places are separate layers. If a later result had switched a plot off, measuring it again shows it on top.
 
 Until Compare is built, the overlap line reads: "Overlapping colours mix. Switch one off to read the other."

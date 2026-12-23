@@ -35,6 +35,12 @@ const boundsOf = (out: ToolOutput): LatLngBounds | null =>
 const sameBounds = (a: LatLngBounds, b: LatLngBounds) =>
   a.flat().join() === b.flat().join();
 
+const overlap = (a: LatLngBounds, b: LatLngBounds) =>
+  a[0][0] <= b[1][0] &&
+  b[0][0] <= a[1][0] &&
+  a[0][1] <= b[1][1] &&
+  b[0][1] <= a[1][1];
+
 /** What identifies a result: its picture's address without the signed token, or the tool and file for shapes alone.
  *  Null: the result has no place on the map. */
 export function resultKey(out: ToolOutput): string | null {
@@ -61,22 +67,45 @@ export function addResult(
   const bounds: LatLngBounds = [[...at[0]], [...at[1]]];
   const image = out.map?.image?.bounds ? out.map.image : null;
   const fresh = {
-    key,
     source: out.name,
     bounds,
     image,
     geojson: out.map?.geojson ?? null,
   };
-  const old =
-    s.layers.find((l) => l.key === key) ??
-    s.layers.find((l) => l.key === out.replaces);
-  if (old)
+  // Shapes alone have only a tool and a file name to go by, and names repeat (every first drawing is "Drawn plot"):
+  // they are the same result only where they overlap.
+  const old = image
+    ? (s.layers.find((l) => l.key === key) ??
+      s.layers.find((l) => l.key === out.replaces))
+    : s.layers.find(
+        (l) =>
+          !l.image &&
+          l.tool === out.tool &&
+          l.source === out.name &&
+          overlap(l.bounds, bounds),
+      );
+  const hidden = s.layers.map((l) => ({ ...l, visible: false }));
+  if (old && !image && !old.visible && s.layers[0] !== old) {
+    // Switched off by a later result, not by the user: measured again, it is shown on top like a new one.
+    const again = { ...old, ...fresh, key: old.key, visible: true };
     return {
-      layers: s.layers.map((l) => (l === old ? { ...l, ...fresh } : l)),
+      layers: [again, ...hidden.filter((l) => l.key !== old.key)],
+      zoom: bounds,
+    };
+  }
+  if (old) {
+    const next = { ...old, ...fresh, key: image ? key : old.key };
+    return {
+      layers: s.layers.map((l) => (l === old ? next : l)),
       zoom: sameBounds(old.bounds, bounds) ? s.zoom : bounds,
     };
+  }
+  let unique = key;
+  for (let n = 2; s.layers.some((l) => l.key === unique); n++)
+    unique = `${key}#${n}`;
   const layer: ResultLayer = {
     ...fresh,
+    key: unique,
     name: image?.label ?? toolInfo(out.tool).name,
     tool: out.tool,
     createdAt: now.toISOString(),
@@ -85,7 +114,7 @@ export function addResult(
     shapes: true,
   };
   return {
-    layers: [layer, ...s.layers.map((l) => ({ ...l, visible: false }))],
+    layers: [layer, ...hidden],
     zoom: bounds,
   };
 }
