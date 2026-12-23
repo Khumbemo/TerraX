@@ -755,6 +755,112 @@ select {
   margin: 0 0 4px;
   font-size: 12px;
 }
+.result-layers-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 4px;
+}
+.result-layers-head .result-layers-title {
+  margin: 0;
+}
+/* Compare: the second map lies in the first one, cut at the divider (MapCompare.tsx sets --cut). Its background is solid:
+   until it has drawn, the left result must not show under the right one's name. */
+.maplibregl-canvas-container > .compare-side {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: var(--bg);
+  clip-path: inset(0 0 0 var(--cut, 50%));
+}
+.compare-line,
+.compare-handle,
+.compare-name,
+#compare-bar {
+  position: absolute;
+  z-index: 900;
+}
+.compare-line {
+  top: 0;
+  bottom: 0;
+  left: var(--cut);
+  width: 2px;
+  margin-left: -1px;
+  background: #fff;
+  box-shadow: 0 0 4px rgba(0, 0, 0, 0.8);
+  pointer-events: none;
+}
+.compare-handle {
+  left: var(--cut);
+  top: calc((100% - var(--in-bottom, 0px)) / 2);
+  width: 44px;
+  height: 44px;
+  margin: -22px 0 0 -22px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: 2px solid #0f172a;
+  background: #fff;
+  color: #0f172a;
+  font-size: 14px;
+  cursor: ew-resize;
+  touch-action: none;
+  user-select: none;
+}
+.compare-name {
+  top: 112px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--text);
+  font: 500 12px var(--sans);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+.compare-name.left {
+  right: calc(100% - var(--cut) + 8px);
+  max-width: max(0px, calc(var(--cut) - var(--in-left, 0px) - 16px));
+}
+.compare-name.right {
+  left: calc(var(--cut) + 8px);
+  max-width: max(0px, calc(100% - var(--cut) - var(--in-right, 0px) - 16px));
+}
+#compare-bar {
+  left: calc(10px + var(--in-left, 0px));
+  right: calc(10px + var(--in-right, 0px));
+  bottom: calc(40px + var(--in-bottom, 0px));
+  width: fit-content;
+  margin: 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  background: var(--bg);
+}
+#compare-bar label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+}
+#compare-bar select {
+  width: 130px;
+}
+#compare-bar .field-hint {
+  flex-basis: 100%;
+  margin: 0;
+  text-align: center;
+}
+.comparing .map-status {
+  bottom: calc(140px + var(--in-bottom, 0px));
+}
 #result-layers {
   list-style: none;
   margin: 0;

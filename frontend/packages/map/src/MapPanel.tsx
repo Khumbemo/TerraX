@@ -3,7 +3,9 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNod
 import type { FeatureCollection } from 'geojson';
 import { mapDef, resolveBase, withResultBase } from '@terrax/core/basemaps.ts';
 import { request } from '@terrax/core/api.ts';
-import type { LayerState } from './layers';
+import type { Map as MlMap } from 'maplibre-gl';
+import { comparedLayers, type LayerState, type ResultLayer } from './layers';
+import MapCompare from './MapCompare';
 import { onLocalPmtilesChange } from './pmtiles-store';
 import { usePrefs } from '@terrax/ui/prefs.tsx';
 import { cellSize } from '@terrax/core/units.ts';
@@ -13,7 +15,7 @@ import { DEFAULT_LIVE, fireCollection, viewKey, type EarthStatus, type FireView,
 import { reportError } from '@terrax/core/errorReport.ts';
 import { OFFLINE_MAP_ID, offlineStatus, type OfflineStatus } from './offlineMaps';
 import LayersPanel, { type Legends, type Loaded } from './LayersPanel';
-import { MapController, type DrawState, type LayerStatus, type LayerVis, type LiveData, type MapView } from './MapController';
+import { MapController, type DrawState, type LayerStatus, type LayerVis, type LiveData, type MapState, type MapView } from './MapController';
 
 interface Props {
   target: { lat: number; lon: number; name: string };
@@ -44,6 +46,9 @@ const loadLegends = () => (legendsPromise ??= request<Legends>('/api/maps/catalo
   legendsPromise = null;
   throw err;
 }));
+
+/** One side of Compare: its result alone, whether or not it is switched on in the list. */
+const alone = (l?: ResultLayer): ResultLayer[] => (l ? [{ ...l, visible: true }] : []);
 
 const START_ZOOM = 10;
 const LIVE_KEY = 'terrax.liveLayers';
@@ -92,12 +97,13 @@ function usePolled<T>(url: string | null, every: number): Loaded<T> {
 export default function MapPanel({ target, layers: results, onLayers, boundary = null, draw = null, areas = null, pick = null, onPick, onArea, focus = null, insets = NO_INSETS, layersOpen, onLayersOpen, children }: Props) {
   const el = useRef<HTMLDivElement>(null);
   const ctl = useRef<MapController | null>(null);
+  const [mainMap, setMainMap] = useState<MlMap | null>(null);
   const toggleRef = useRef<HTMLButtonElement>(null);
   const { theme, units, map: chosenMap } = usePrefs();
   // Satellite under a result unless the user picked a base map (basemaps.withResultBase).
-  const { layers, zoom } = results;
+  const { layers, zoom, compare } = results;
   const topImage = layers.find(l => l.visible && l.image)?.image ?? null;
-  const hasResult = topImage !== null;
+  const hasResult = topImage !== null || compare !== null;
   const mapSettings = useMemo(() => withResultBase(chosenMap, hasResult), [chosenMap, hasResult]);
   const [status, setStatus] = useState<Record<string, LayerStatus>>({});
   const [vis, setVis] = useState<LayerVis>({ tiles: true, outlines: true, boundary: true, areas: true });
@@ -160,6 +166,7 @@ export default function MapPanel({ target, layers: results, onLayers, boundary =
           setMapEpoch(e => e + 1);
         } else setStalled(true);
       });
+      setMainMap(ctl.current.map);
     } catch (err) {
       setEngineError(err instanceof Error ? err.message : String(err));
       reportError(err, 'MapWebGLUnavailable');
@@ -167,18 +174,29 @@ export default function MapPanel({ target, layers: results, onLayers, boundary =
     return () => {
       ctl.current?.destroy();
       ctl.current = null;
+      setMainMap(null);
     };
     // The map is created once (and again only after losing its graphics); the target only sets where it starts.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mapEpoch]);
 
-  useEffect(() => {
-    ctl.current?.update({ settings: mapSettings, theme, vis, layers, zoom, boundary, draw, pmtilesVersion, areas, pick, live: liveData, insets });
-  }, [mapSettings, theme, vis, layers, zoom, boundary, draw, pmtilesVersion, areas, pick, liveData, insets, mapEpoch]);
+  // While comparing, each map draws its side's result alone; everything else is on both.
+  const sides = useMemo(() => {
+    if (!compare) return null;
+    const { left, right } = comparedLayers(results);
+    return { left: alone(left), right: alone(right) };
+  }, [results, compare]);
+  const common = useMemo<MapState>(
+    () => ({ settings: mapSettings, theme, vis, layers: [], zoom, boundary, draw, pmtilesVersion, areas, pick, live: liveData, insets }),
+    [mapSettings, theme, vis, zoom, boundary, draw, pmtilesVersion, areas, pick, liveData, insets],
+  );
+  const drawn = sides?.left ?? layers;
+  useEffect(() => ctl.current?.update({ ...common, layers: drawn }), [common, drawn, mapEpoch]);
+  const rightState = useMemo<MapState | null>(() => sides && { ...common, layers: sides.right }, [common, sides]);
 
   useEffect(() => {
-    if (ctl.current) ctl.current.handlers = { onPick, onArea, onView: setView };
-  }, [onPick, onArea, mapEpoch]);
+    if (ctl.current) ctl.current.handlers = { onPick: compare ? undefined : onPick, onArea, onView: setView };
+  }, [onPick, onArea, compare, mapEpoch]);
 
   useEffect(() => {
     if (focus) ctl.current?.flyTo(focus.lat, focus.lon, focus.zoom);
@@ -213,7 +231,7 @@ export default function MapPanel({ target, layers: results, onLayers, boundary =
   const covered = { '--in-left': `${insets.left}px`, '--in-right': `${insets.right}px`, '--in-bottom': `${insets.bottom}px` } as CSSProperties;
 
   return (
-    <div className="map-container" style={covered}>
+    <div className={`map-container${rightState ? ' comparing' : ''}`} style={covered}>
       <div ref={el} className="map-canvas" data-testid="map" />
       {offlineMissing && (
         <div className="map-status" role="status" id="offline-imagery-missing">
@@ -258,6 +276,7 @@ export default function MapPanel({ target, layers: results, onLayers, boundary =
           </button>
         </div>
       )}
+      {rightState && mainMap && <MapCompare main={mainMap} state={rightState} layers={results} onLayers={onLayers} insets={insets} />}
       {children}
       <div
         className="map-layers"
@@ -270,7 +289,7 @@ export default function MapPanel({ target, layers: results, onLayers, boundary =
         <button ref={toggleRef} type="button" className="map-layers-toggle" aria-expanded={layersOpen} aria-controls="map-layers-panel" onClick={() => onLayersOpen(!layersOpen)}>
           Layers
         </button>
-        {topImage?.tiles?.cellM && (
+        {!compare && topImage?.tiles?.cellM && (
           <span id="map-cell-size" className="map-cell-size" title="Each square of the result is one analysed cell, so its edges step by this much. Finer detail needs finer input images.">
             Result cells: {cellSize(topImage.tiles.cellM, units)}
           </span>

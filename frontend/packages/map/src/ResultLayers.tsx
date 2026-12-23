@@ -12,6 +12,7 @@ import {
   patchLayer,
   removeLayer,
   renameLayer,
+  startCompare,
   zoomToLayer,
   type LayerState,
   type ResultLayer,
@@ -255,9 +256,21 @@ export default function ResultLayers({
   if (!layers.length) return null;
   return (
     <section aria-labelledby="result-layers-title">
-      <h3 id="result-layers-title" className="result-layers-title">
-        Results
-      </h3>
+      <div className="result-layers-head">
+        <h3 id="result-layers-title" className="result-layers-title">
+          Results
+        </h3>
+        {layers.some((l) => l.image) && (
+          <button
+            type="button"
+            id="compare-start"
+            className="btn btn-small"
+            onClick={() => onLayers(startCompare)}
+          >
+            Compare
+          </button>
+        )}
+      </div>
       <ul id="result-layers">
         {layers.map((l, i) => (
           <Row
