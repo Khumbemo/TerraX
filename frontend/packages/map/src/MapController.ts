@@ -2,6 +2,7 @@
 // world maps (tiles and vectors from the TerraX API), result layers, polygon
 // drawing and point identification. MapPanel.tsx owns one controller and
 // passes it the current React state with update().
+import { NO_INSETS, type Insets } from '@terrax/core/insets.ts';
 import type { GeoJSONSource, LayerSpecification, Map as MlMap, SourceSpecification, StyleSpecification } from 'maplibre-gl';
 import * as maplibregl from './maplibre';
 import type { Feature, FeatureCollection, Geometry } from 'geojson';
@@ -51,6 +52,8 @@ export interface MapState {
   pick?: { lat: number; lon: number } | null;
   /** Live Earth layers (lib/earth.ts): null hides one. */
   live?: LiveData;
+  /** The edges of the map that lie under panels. */
+  insets?: Insets;
 }
 
 export interface LiveData {
@@ -398,7 +401,9 @@ export class MapController {
       this.loadStyle(base, dark);
     } else this.render();
 
-    if (next.zoom && next.zoom !== this.lastBounds) {
+    const frame = next.zoom && next.zoom !== this.lastBounds;
+    this.cover(next.insets ?? NO_INSETS, Boolean(frame));
+    if (next.zoom && frame) {
       this.lastBounds = next.zoom;
       const [[s, w], [n, e]] = next.zoom;
       this.map.fitBounds([[w, s], [e, n]], { padding: 32, maxZoom: 14, duration: prev ? 800 : 0 });
@@ -635,6 +640,16 @@ export class MapController {
       });
       this.weatherMarkers.push(new maplibregl.Marker({ element: el }).setLngLat([p.lon, p.lat]).addTo(this.map));
     }
+  }
+
+  /** Keeps the covered edges free: the map's centre is the centre of the open part. Setting them stops a running flight,
+   *  so they wait for its end unless a new result is framed now. */
+  private cover(insets: Insets, now: boolean) {
+    this.popup?.setPadding(insets);
+    const p = this.map.getPadding();
+    if (p.left === insets.left && p.right === insets.right && p.top === insets.top && p.bottom === insets.bottom) return;
+    if (now || !this.map.isMoving()) this.map.setPadding(insets);
+    else this.map.once('moveend', () => !this.destroyed && this.cover(this.state?.insets ?? NO_INSETS, false));
   }
 
   /** Moves the view to a point (place search, place card). */
@@ -1213,7 +1228,7 @@ export class MapController {
   }
 
   private showPopup(at: maplibregl.LngLatLike, html: string, kind: string) {
-    if (!this.popup) this.popup = new maplibregl.Popup({ className: 'class-popup', maxWidth: '280px', closeOnClick: true });
+    if (!this.popup) this.popup = new maplibregl.Popup({ className: 'class-popup', maxWidth: '280px', closeOnClick: true, padding: { ...(this.state?.insets ?? NO_INSETS) } });
     (this.popup as unknown as { _kind?: string })._kind = kind;
     this.popup.setLngLat(at).setHTML(html).addTo(this.map);
   }

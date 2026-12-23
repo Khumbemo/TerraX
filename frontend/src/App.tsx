@@ -2,7 +2,7 @@
  * @license
  * SPDX-License-Identifier: Apache-2.0
  */
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { lazyRetry } from '@terrax/ui/chunks.ts';
 import ChatPanel, { type ChatReply } from './components/ChatPanel';
 import ErrorBoundary from '@terrax/ui/ErrorBoundary.tsx';
@@ -14,6 +14,7 @@ import SessionGate from './components/SessionGate';
 import { useAccount } from '@terrax/ui/account.tsx';
 import type { Target } from './components/SettingsModal';
 import ToolHub from './components/ToolHub';
+import ToolPanel from './components/ToolPanel';
 import { chat, getAiMode, type AiMode, type ChatTurn } from './lib/ai';
 import { downloadText, safeFilename } from '@terrax/core/download.ts';
 import { NO_LAYERS, addResult, keepsLayers, type LayerState } from '@terrax/map/layers.ts';
@@ -22,6 +23,9 @@ import { buildProject, mergeReports, parseProject, type Project } from './lib/pr
 import { loadReports, saveReports } from './lib/reports';
 import { getJSON, removeItem, setJSON } from '@terrax/core/storage.ts';
 import { useToast } from '@terrax/ui/toast.tsx';
+import { useMedia, useNarrow } from '@terrax/ui/useNarrow.ts';
+import { NO_INSETS } from '@terrax/core/insets.ts';
+import { LAYERS_COVER, stageInsets, toolCover, type Stop } from './lib/workspace';
 import { useSite } from './lib/site';
 import type { ToolId, ToolOutput } from '@terrax/core/output.ts';
 import { hasTool, toolInfo, tools } from '@terrax/ui/registry.ts';
@@ -107,6 +111,45 @@ export default function App() {
   const [mapView, setMapView] = useState(false);
   const [mapFull, setMapFull] = useState(false);
   const mapStage = useRef<HTMLDivElement>(null);
+  const info = tools().find(t => t.id === tool) ?? null;
+  // Tools that work on tables, not places: no map, the tool takes the full width.
+  const noMap = info?.map === false;
+  // With a tool that uses the map, or in the map view, the map fills the workspace and the panels lie over it.
+  const over = session !== null && view === 'explore' && (tool ? !noMap : mapView);
+  const narrow = useNarrow();
+  const wide = useMedia('(min-width: 1201px)');
+  const [toolOpen, setToolOpen] = useState(true);
+  const [stop, setStop] = useState<Stop>('half');
+  // Beside the map the Layers panel is open or closed as last chosen in this browser; elsewhere it is a menu, closed at first.
+  const docked = over && !narrow;
+  const [layersDocked, setLayersDocked] = useState<boolean | null>(() => getJSON('layersPanel', null));
+  const [layersMenu, setLayersMenu] = useState(false);
+  const layersOpen = docked ? (layersDocked ?? wide) : layersMenu;
+  const setLayersOpen = (open: boolean) => {
+    if (!docked) return setLayersMenu(open);
+    setLayersDocked(open);
+    setJSON('layersPanel', open);
+  };
+  useEffect(() => setLayersMenu(false), [over, view, session, tool]);
+  const stage = useRef<HTMLDivElement>(null);
+  const [stageSize, setStageSize] = useState<{ width: number; height: number } | null>(null);
+  useLayoutEffect(() => {
+    const el = stage.current;
+    if (!over || !el) return setStageSize(null);
+    const measure = () => setStageSize({ width: el.clientWidth, height: el.clientHeight });
+    measure();
+    const seen = new ResizeObserver(measure);
+    seen.observe(el);
+    return () => seen.disconnect();
+  }, [over]);
+  const toolShown = over && tool !== null && toolOpen;
+  const insets = useMemo(
+    () =>
+      stageSize
+        ? stageInsets({ narrow, ...stageSize, tool: toolShown ? toolCover(stageSize.width) : 0, layers: layersOpen ? LAYERS_COVER : 0, stop })
+        : NO_INSETS,
+    [stageSize, narrow, toolShown, layersOpen, stop],
+  );
   useEffect(() => {
     const sync = () => setMapFull(document.fullscreenElement != null && document.fullscreenElement === mapStage.current);
     document.addEventListener('fullscreenchange', sync);
@@ -179,6 +222,8 @@ export default function App() {
   const openTool = (id: ToolId | null) => {
     if (id) leaveMapView();
     setTool(id);
+    setToolOpen(true);
+    setStop('half');
     setDrawPts(null);
     setOutput(null);
     setView('explore');
@@ -320,13 +365,10 @@ export default function App() {
       </>
     );
 
-  const info = tools().find(t => t.id === tool) ?? null;
-  // Tools that work on tables, not places: no map, the tool takes the full width.
-  const noMap = info?.map === false;
   const place = info?.takesPlace ? toolPlace : null;
 
   return (
-    <div className="terrax-app">
+    <div className={`terrax-app${over ? ' staged' : ''}`}>
       <SpaceBackground target={target} />
       <header className="top-navbar">
         <div className="brand">
@@ -468,6 +510,7 @@ export default function App() {
                   </button>
                 </div>
               )}
+              <div className={`map-stage${over ? ' over' : ''}`} ref={stage}>
               {!noMap && (
               <ErrorBoundary area="Map" inline>
                 <Suspense fallback={<div className="map-container map-loading" aria-busy="true" />}>
@@ -480,6 +523,9 @@ export default function App() {
                   areas={areas}
                   pick={tool ? null : pick}
                   focus={focus}
+                  insets={insets}
+                  layersOpen={layersOpen}
+                  onLayersOpen={setLayersOpen}
                   onPick={
                     tool
                       ? undefined
@@ -538,6 +584,7 @@ export default function App() {
               {!tool || !info ? (
                 !mapView && <ToolHub onOpen={openTool} />
               ) : (
+                <ToolPanel over={over} open={toolOpen} onOpen={setToolOpen}>
                 <ErrorBoundary area={info.name} inline key={tool}>
                   <section className="tool-workspace" aria-label={info.name}>
                     <div className="tool-workspace-head">
@@ -548,11 +595,18 @@ export default function App() {
                         <div className="eyebrow">{t(`tool.${info.id}.group`, info.group)}</div>
                         <h2 data-name={info.name}>{t(`tool.${info.id}.name`, info.name)}</h2>
                       </div>
-                      {output?.summary != null && (
-                        <button type="button" className="btn btn-small push-right" onClick={exportSummary}>
-                          Export summary (JSON)
-                        </button>
-                      )}
+                      <div className="button-row push-right">
+                        {output?.summary != null && (
+                          <button type="button" className="btn btn-small" onClick={exportSummary}>
+                            Export summary (JSON)
+                          </button>
+                        )}
+                        {docked && (
+                          <button type="button" id="tool-panel-hide" className="btn btn-small" title="Hide the tool" aria-label="Hide the tool" onClick={() => setToolOpen(false)}>
+                            «
+                          </button>
+                        )}
+                      </div>
                     </div>
                     {boundary && info.boundaryNote && (
                       <div className="boundary-banner" role="status">
@@ -597,7 +651,9 @@ export default function App() {
                     </>
                   )}
                 </ErrorBoundary>
+                </ToolPanel>
               )}
+              </div>
             </>
           )}
         </div>

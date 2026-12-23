@@ -7,6 +7,10 @@ const STOPS: Stop[] = ['low', 'half', 'full'];
 
 /** Height of the low sheet in pixels (also --sheet-low in index.css). */
 export const LOW_PX = 72;
+/** Pixels the tool panel covers from the left, with its margin (index.css: .tool-panel.over). */
+export const toolCover = (width: number) => 12 + Math.min(600, Math.max(420, width * 0.4)) + 4;
+/** Pixels the Layers panel covers from the right, with its margin (index.css: .map-stage.over .map-layers-panel). */
+export const LAYERS_COVER = 312;
 /** Always left open each way. The map keeps a 32 px margin around a result, and refuses to frame one without room. */
 const OPEN_PX = 160;
 
