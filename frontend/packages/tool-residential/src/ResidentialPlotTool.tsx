@@ -258,13 +258,13 @@ export default function ResidentialPlotTool({ onOutput, boundary, onBoundary }: 
               Property boundary: <strong>{boundary.name}</strong> ({(boundary.areaM2 / 10_000).toFixed(3)} ha). Change it in Land survey or load another file here.
             </span>
           ) : (
-            <span className="field-hint">No property boundary yet: load one (GeoJSON, KML, GPX, zipped shapefile) or draw it in Land survey.</span>
+            <span className="field-hint">No property boundary yet: load one (GeoJSON, KML, GPX, GeoPackage, zipped shapefile) or draw it in Land survey.</span>
           )}
         </div>
       )}
       <div className="drop-pair">
         {mode === 'geo' && (
-          <FileDrop id="plot-boundary" compact label="Property boundary" accept=".geojson,.json,.kml,.gpx,.zip,.csv" hint="GeoJSON · KML · GPX · CSV · zipped Shapefile" loaded={boundary?.name} busy={job.active.includes('boundary')} onFile={f => boundaryFrom(f)} />
+          <FileDrop id="plot-boundary" compact label="Property boundary" accept=".geojson,.json,.kml,.kmz,.gpx,.gpkg,.zip,.csv,.xlsx" hint="GeoJSON · KML/KMZ · GPX · GeoPackage · CSV or Excel · zipped Shapefile" loaded={boundary?.name} busy={job.active.includes('boundary')} onFile={f => boundaryFrom(f)} />
         )}
         <FileDrop
           id="plot-images"

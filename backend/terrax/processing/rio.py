@@ -9,12 +9,14 @@ import math
 import os
 import tempfile
 import uuid
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 
 import numpy as np
 import rasterio
 from rasterio.enums import Resampling
+from rasterio.errors import RasterioIOError
 from rasterio.transform import Affine, from_bounds
 from rasterio.warp import transform_bounds
 from rasterio.windows import Window
@@ -178,7 +180,11 @@ class Raster:
     def __init__(self, path: Path, filename: str | None = None, max_pixels: int | None = None, heights: bool = False):
         source = Path(path)
         #: The file the pixels are read from: the upload, or its north-up copy.
-        self.path = north_up(source, heights)
+        self.filename = filename or source.name
+        try:
+            self.path = north_up(source, heights)
+        except RasterioIOError:
+            raise ValueError(self._damaged()) from None
         limit = max_pixels or settings().grid_pixels
         warnings: list[str] = []
         dtype = nodata = None
@@ -189,7 +195,7 @@ class Raster:
                 if abs(src.transform.b) > 0 or abs(src.transform.d) > 0:
                     warnings.append("The image is on a rotated grid, so it was turned north-up "
                                     f"({'heights interpolated between the four nearest cells' if heights else 'each cell copied from the nearest one, up to half a cell off'}).")
-        with rasterio.open(self.path) as ds:
+        with self._open() as ds:
             if self.path == source:
                 dtype, nodata = ds.dtypes[0], ds.nodata
             elif nodata is None and ds.nodata is not None and not math.isnan(ds.nodata):
@@ -229,11 +235,22 @@ class Raster:
                 warnings.append(f"The {ds.width}×{ds.height} raster was resampled to {self.gw}×{self.gh} (nearest neighbour) for analysis.")
             self.crs = crs
             self.meta = Meta(
-                filename=filename or source.name, size_bytes=source.stat().st_size, width=ds.width, height=ds.height, bands=ds.count,
+                filename=self.filename, size_bytes=source.stat().st_size, width=ds.width, height=ds.height, bands=ds.count,
                 nodata=None if nodata is None or math.isnan(nodata) else float(nodata),
                 bbox=bbox, epsg=epsg, geographic=geographic or epsg == 4326, crs_wkt=crs.to_wkt() if crs else None, latlng_bounds=latlng,
                 pixel_size=pixel, band_names=[d or f"Band {i + 1}" for i, d in enumerate(ds.descriptions)], dtype=dtype or ds.dtypes[0], warnings=warnings,
             )
+
+    def _damaged(self) -> str:
+        return f"{self.filename} is incomplete or damaged: part of the image could not be read. Download or export it again, then upload it again."
+
+    @contextmanager
+    def _open(self):
+        try:
+            with rasterio.open(self.path) as ds:
+                yield ds
+        except RasterioIOError:
+            raise ValueError(self._damaged()) from None
 
     @property
     def transform(self):
@@ -267,7 +284,7 @@ class Raster:
         """Reads 0-based bands onto the whole analysis grid as float32 with NaN for no data."""
         self._check_bands(indices)
         out = []
-        with rasterio.open(self.path) as ds:
+        with self._open() as ds:
             for i in indices:
                 a = self._clean(ds.read(i + 1, out_shape=(self.gh, self.gw), resampling=Resampling.nearest, masked=False))
                 out.append(Grid(self.gw, self.gh, a, self.resample_factor))
@@ -275,7 +292,7 @@ class Raster:
 
     def pixel(self, col: int, row: int) -> list[float | None]:
         """Every band's value at one full-resolution pixel (None for no data)."""
-        with rasterio.open(self.path) as ds:
+        with self._open() as ds:
             v = self._clean(ds.read(window=Window(col, row, 1, 1), masked=False)).reshape(-1)
         return [None if not np.isfinite(x) else float(x) for x in v]
 
@@ -284,7 +301,7 @@ class Raster:
         self._check_bands(indices)
         k = max(1.0, max(self.meta.width, self.meta.height) / max_side)
         shape = (max(1, round(self.meta.height / k)), max(1, round(self.meta.width / k)))
-        with rasterio.open(self.path) as ds:
+        with self._open() as ds:
             return [self._clean(ds.read(i + 1, out_shape=shape, resampling=Resampling.nearest, masked=False)) for i in indices]
 
     def read_window(self, indices: list[int], col0: int, row0: int, col1: int, row1: int, max_pixels: int | None = None) -> tuple[list[np.ndarray], int]:
@@ -301,7 +318,7 @@ class Raster:
         limit = max_pixels or settings().max_pixels
         w, h = col1 - col0, row1 - row0
         step = max(1, math.ceil(math.sqrt(w * h / limit))) if w * h > limit else 1
-        with rasterio.open(self.path) as ds:
+        with self._open() as ds:
             if step == 1:
                 return [self._clean(ds.read(i + 1, window=Window(col0, row0, w, h), masked=False)) for i in indices], 1
             # Strips of whole step-aligned rows at full resolution, keeping every step-th row and column.
@@ -323,7 +340,7 @@ class Raster:
         self._check_bands(indices)
         sy = self.meta.height / self.gh
         window = Window(0, r0 * sy, self.meta.width, (r1 - r0) * sy)
-        with rasterio.open(self.path) as ds:
+        with self._open() as ds:
             return [self._clean(ds.read(i + 1, window=window, out_shape=(r1 - r0, self.gw), resampling=Resampling.nearest, masked=False)) for i in indices]
 
 
@@ -341,11 +358,12 @@ def same_grid(a: Meta, b: Meta) -> bool:
     return all(abs(x - y) <= tol for x, y in zip(a.bbox, b.bbox, strict=True)) and a.epsg == b.epsg
 
 
-def warp_to_grid(src: Path, target: Path, out: Path, nearest: bool = False) -> bool:
+def warp_to_grid(src: Path, target: Path, out: Path, nearest: bool = False, void: float | None = None) -> bool:
     """Resamples `src` onto `target`'s grid (CRS, extent, pixel size) as a new GeoTIFF, block by block, with bilinear
     interpolation, or nearest neighbour when `nearest` (for bands that must keep their exact values: class or bit-flag
     masks, dB); the data type is kept (so Landsat digital numbers stay recognisable). False when there is nothing
-    to resample: either file lacks a CRS, or the result has no data (the images do not overlap)."""
+    to resample: either file lacks a CRS, or the result has no data (the images do not overlap). `void` is a no-data value the
+    file holds but does not declare."""
     import rasterio
     from rasterio.enums import Resampling
     from rasterio.vrt import WarpedVRT
@@ -356,11 +374,12 @@ def warp_to_grid(src: Path, target: Path, out: Path, nearest: bool = False) -> b
         if crs is None or s.crs is None:
             return False
         floating = np.dtype(s.dtypes[0]).kind == "f"
-        nodata = float("nan") if floating else (s.nodata if s.nodata is not None else 0)
+        nodata = float("nan") if floating else s.nodata if s.nodata is not None else 0 if void is None else void
         profile = {"driver": "GTiff", "dtype": s.dtypes[0], "count": s.count, "crs": crs, "transform": transform, "width": width, "height": height,
                    "nodata": nodata, "tiled": True, "blockxsize": 256, "blockysize": 256, "compress": "deflate"}
         found = False
-        with WarpedVRT(s, crs=crs, transform=transform, width=width, height=height, resampling=Resampling.nearest if nearest else Resampling.bilinear, nodata=nodata) as vrt, \
+        with WarpedVRT(s, crs=crs, transform=transform, width=width, height=height, resampling=Resampling.nearest if nearest else Resampling.bilinear,
+                        src_nodata=s.nodata if void is None else void, nodata=nodata) as vrt, \
                 rasterio.open(out, "w", **profile) as d:
             for _, win in d.block_windows(1):
                 block = vrt.read(window=win)

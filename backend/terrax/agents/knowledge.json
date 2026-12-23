@@ -827,7 +827,7 @@
    "phrases": [
     "which (file|format)|what (file|format)|supported format|can i upload|how (do|can) i (upload|load|add)"
    ],
-   "answer": "Each tool has its own upload box (drag and drop or click):\n\n- **GeoTIFF** (.tif): Forest loss, Satellite imagery, Terrain, climate grids\n- **Tables** (.csv, .tsv, .xlsx): Weather & climate, index time series\n- **Vectors** (.geojson, .kml, .gpx, CSV lat/lon, zipped shapefile): Land survey\n- **Photos** (.jpg, .png, .webp): Space & aerial photos\n\nFiles are uploaded to the TerraX server, which runs the analysis. Legacy .xls and .kmz need converting first (save as .xlsx; unzip the .kml).",
+   "answer": "Each tool has its own upload box (drag and drop or click):\n\n- **GeoTIFF** (.tif): Forest loss, Satellite imagery, Terrain, climate grids\n- **Tables** (.csv, .tsv, .xlsx): Weather & climate, index time series, tree inventories\n- **Vectors** (.geojson, .kml, .kmz, .gpx, .gpkg, CSV or Excel lat/lon, zipped shapefile): Land survey\n- **Photos** (.jpg, .png, .webp): Space & aerial photos\n\nFiles are uploaded to the TerraX server, which runs the analysis. Legacy .xls needs converting first (save as .xlsx).",
    "suggestions": [
     "How do I measure a plot?",
     "How do I estimate forest loss?",
@@ -1016,7 +1016,7 @@
     "(does ?n.?t|not|won.?t|can.?t|cannot|unable to|fails? to|failed to) (work|load|open|read|upload|import)|error|rejected|different grids|invalid|failed|broken|stuck"
    ],
    "phraseBoost": 6,
-   "answer": "Common fixes:\n\n- **“Different grids”** (Forest loss): export both dates with the same region, `scale` and `crs`.\n- **“Projected CRS”** (Land survey): re-export vectors as WGS84 (EPSG:4326).\n- **Shapefile**: zip the .shp, .shx, .dbf and .prj together.\n- **Dates not recognised**: use YYYY-MM-DD or one consistent day-first format.\n- **Values outside −1…1** for NDVI: it’s a multi-band scene, so assign the red and NIR bands.\n- **.xls / .kmz**: save as .xlsx / unzip to .kml.\n\nTell me the exact message and I’ll explain it.",
+   "answer": "Common fixes:\n\n- **“Different grids”** (Forest loss): export both dates with the same region, `scale` and `crs`.\n- **“Projected CRS”** (Land survey): re-export vectors as WGS84 (EPSG:4326).\n- **Shapefile**: zip the .shp, .shx, .dbf and .prj together.\n- **Dates not recognised**: use YYYY-MM-DD, one consistent day-first format, month names (Jan-2020) or separate year and month columns.\n- **Values outside −1…1** for NDVI: it’s a multi-band scene, so assign the red and NIR bands.\n- **.xls**: save as .xlsx.\n\nTell me the exact message and I’ll explain it.",
    "suggestions": [
     "Which file formats work?",
     "What is a CRS?"

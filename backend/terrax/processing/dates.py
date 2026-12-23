@@ -14,6 +14,12 @@ YEAR_MONTH = re.compile(r"^(\d{4})[-/.](\d{1,2})$")
 YEAR_DOY = re.compile(r"^(\d{4})[-.]?(\d{3})$")
 YEAR_ONLY = re.compile(r"^(\d{4})$")
 SHORT_FIRST = re.compile(r"^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$")
+_NAME = r"(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec|january|february|march|april|june|july|august|september|october|november|december)\.?"
+MONTH_YEAR = re.compile(rf"^{_NAME}[-/., ']+(\d{{4}}|\d{{2}})$", re.I)
+YEAR_NAME = re.compile(rf"^(\d{{4}})[-/., ]*{_NAME}$", re.I)
+DAY_NAME_YEAR = re.compile(rf"^(\d{{1,2}})[-/., ]*{_NAME}[-/., ']*(\d{{4}}|\d{{2}})$", re.I)
+NAME_DAY_YEAR = re.compile(rf"^{_NAME}[-/. ]*(\d{{1,2}})(?:,\s*|\s+)(\d{{4}})$", re.I)
+TWO_DIGIT_YEAR = re.compile(rf"^(?:\d{{1,2}}[-/., ]*)?{_NAME}[-/., ']+\d{{2}}$", re.I)
 MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 
 
@@ -25,6 +31,30 @@ def _utc(year: int, month: int, day: int) -> date | None:
     if month < 1 or month > 12 or day < 1 or day > days_in_month(year, month):
         return None
     return date(year, month, day)
+
+
+def month_number(v: Any) -> int | None:
+    """1–12 from a number or an English month name ("Jan", "january")."""
+    if isinstance(v, (int, float)) and not isinstance(v, bool):
+        return int(v) if v in range(1, 13) else None
+    if isinstance(v, str) and re.fullmatch(_NAME, v.strip(), re.I):
+        return MONTHS.index(v.strip()[:3].title()) + 1
+    return None
+
+
+def _year(s: str) -> int:
+    """A year as written; two digits as spreadsheets read them: 00–29 are 2000–2029, 30–99 are 1930–1999."""
+    return int(s) if len(s) == 4 else int(s) + (2000 if int(s) < 30 else 1900)
+
+
+def digits_date(v: Any) -> date | None:
+    """The date in a whole number written yyyymm or yyyymmdd, between 1800 and 2199."""
+    if not isinstance(v, (int, float)) or isinstance(v, bool) or v != int(v):
+        return None
+    s = str(int(v))
+    if len(s) not in (6, 8) or not 1800 <= int(s[:4]) < 2200:
+        return None
+    return _utc(int(s[:4]), int(s[4:6]), int(s[6:]) if len(s) == 8 else 1)
 
 
 def detect_day_month_order(values: Iterable[Any]) -> tuple[str, bool]:
@@ -73,6 +103,14 @@ def parse_date_cell(value: Any, order: str = "DMY", year_column: bool = False) -
         return _utc(int(m[1]), int(m[2]), 1)
     if m := YEAR_ONLY.match(s):
         return _utc(int(m[1]), 1, 1)
+    if m := MONTH_YEAR.match(s):
+        return _utc(_year(m[2]), month_number(m[1]) or 0, 1)
+    if m := YEAR_NAME.match(s):
+        return _utc(int(m[1]), month_number(m[2]) or 0, 1)
+    if m := DAY_NAME_YEAR.match(s):
+        return _utc(_year(m[3]), month_number(m[2]) or 0, int(m[1]))
+    if m := NAME_DAY_YEAR.match(s):
+        return _utc(int(m[3]), month_number(m[1]) or 0, int(m[2]))
     return None
 
 

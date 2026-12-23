@@ -40,7 +40,7 @@ def run(ctx: ToolContext, inputs: dict, params: dict) -> dict:
     else:
         f = ctx.file(inputs.get("file"))
         if f is None:
-            raise ToolError("Choose a GeoJSON, KML, GPX, CSV or zipped shapefile, or draw a boundary on the map.")
+            raise ToolError("Choose a GeoJSON, KML, KMZ, GPX, GeoPackage, CSV, Excel or zipped shapefile, or draw a boundary on the map.")
         traverse: dict = {}
         bearings_magnetic = bool(params.get("magneticBearings"))
         if bearings_magnetic and decl is None:

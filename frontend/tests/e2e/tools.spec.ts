@@ -102,10 +102,14 @@ test('carbon: inventory sample, settings and a generic CSV', async ({ page }) =>
   await expect(page.locator('.stat', { hasText: 'Live trees' })).toContainText('2');
   await page.fill('#carbon-area', '100');
   await expect(agb).toContainText('t/ha');
+  // A semicolon file with decimal commas, in inches: read, and the conversion is named in the report.
+  const inches = 'Species;DBH (in)\nSchima wallichii;11,8\n';
+  await page.setInputFiles('#carbon-file', { name: 'inches.csv', mimeType: 'text/csv', buffer: Buffer.from(inches) });
+  await expect(page.locator('.report-card')).toContainText('was read as inches and converted to cm');
   expect(errors).toEqual([]);
 });
 
-test('land survey: sample, KML, GPX, shapefile and a broken zip', async ({ page }) => {
+test('land survey: sample, KML, KMZ, GPX, shapefile and a broken zip', async ({ page }) => {
   const errors = await start(page);
   await openTool(page, 'Land survey');
   await page.click('button:has-text("Try sample plot")');
@@ -113,6 +117,11 @@ test('land survey: sample, KML, GPX, shapefile and a broken zip', async ({ page 
   const kml = '<?xml version="1.0"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document><Placemark><name>KML field</name><Polygon><outerBoundaryIs><LinearRing><coordinates>94.10,25.67,0 94.11,25.67,0 94.11,25.68,0 94.10,25.68,0 94.10,25.67,0</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark></Document></kml>';
   await page.setInputFiles('#survey-file', { name: 'field.kml', mimeType: 'application/vnd.google-earth.kml+xml', buffer: Buffer.from(kml) });
   await expect(page.locator('.feature-card h3').first()).toHaveText('KML field');
+  await expect(page.locator('.feature-card').first()).toContainText('111.2');
+  // The same kind of plot as Google Earth saves it: doc.kml inside a zip.
+  const kmz = 'UEsDBBQAAAAIAAAAIQBRerQblgAAAPwAAAAHAAAAZG9jLmttbGWPzwqCQBCHX0U8xw5JZcU0h25BB+kNFl1M3J2R3RXz7SsPsuDtO3z8/mDvbPZxlsMtf8c4XAGmaVIyGG67oNhE+BlQqCInrKyujdO+J2TtDFVWIsKCWImdW2FCGaPxdxm50X5+BMJnx0b7V8ctYS3im451NIEuB7XfFUd1KrMVzwtuOVFKhDQFIc2HTTuswyCZ/z9FX1BLAQIUAxQAAAAIAAAAIQBRerQblgAAAPwAAAAHAAAAAAAAAAAAAACAAQAAAABkb2Mua21sUEsFBgAAAAABAAEANQAAALsAAAAAAA==';
+  await page.setInputFiles('#survey-file', { name: 'plot.kmz', mimeType: 'application/vnd.google-earth.kmz', buffer: Buffer.from(kmz, 'base64') });
+  await expect(page.locator('.feature-card h3').first()).toHaveText('Plot');
   await expect(page.locator('.feature-card').first()).toContainText('111.2');
   const gpx = '<?xml version="1.0"?><gpx version="1.1" creator="t" xmlns="http://www.topografix.com/GPX/1/1"><trk><name>Walk</name><trkseg><trkpt lat="25.670" lon="94.100"><ele>1400</ele></trkpt><trkpt lat="25.671" lon="94.101"><ele>1410</ele></trkpt><trkpt lat="25.672" lon="94.101"><ele>1425</ele></trkpt></trkseg></trk></gpx>';
   await page.setInputFiles('#survey-file', { name: 'walk.gpx', mimeType: 'application/gpx+xml', buffer: Buffer.from(gpx) });

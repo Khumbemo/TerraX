@@ -8,7 +8,7 @@ from typing import Any
 
 RASTER_EXT = {".tif", ".tiff", ".vrt", ".img", ".jp2"}
 TABLE_EXT = {".csv", ".tsv", ".txt", ".xlsx", ".xlsm"}
-VECTOR_EXT = {".geojson", ".json", ".kml", ".gpx", ".shp", ".gpkg"}
+VECTOR_EXT = {".geojson", ".json", ".kml", ".kmz", ".gpx", ".shp", ".gpkg"}
 IMAGE_EXT = {".jpg", ".jpeg", ".png", ".webp"}
 POINTCLOUD_EXT = {".las", ".laz"}
 

@@ -213,8 +213,8 @@ export default function LandCoverTool({ onOutput, boundary }: Props) {
         <FileDrop
           id="landcover-training"
           label="Training shapes"
-          accept=".geojson,.json,.kml,.zip"
-          hint="Polygons or points with a class property · GeoJSON, KML or zipped shapefile · at least two shapes per class"
+          accept=".geojson,.json,.kml,.kmz,.gpkg,.zip"
+          hint="Polygons or points with a class property · GeoJSON, KML, GeoPackage or zipped shapefile · at least two shapes per class"
           busy={Boolean(shapesJob.busy)}
           loaded={training?.name}
           onFile={f => loadShapes(f)}

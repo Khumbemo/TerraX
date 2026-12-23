@@ -62,14 +62,14 @@ interface Props {
   onDraw: (pts: [number, number][] | null) => void;
 }
 
-const ACCEPT = '.geojson,.json,.kml,.gpx,.csv,.tsv,.txt,.zip';
+const ACCEPT = '.geojson,.json,.kml,.kmz,.gpx,.gpkg,.csv,.tsv,.txt,.xlsx,.zip';
 
 export default function SurveyTool({ onOutput, boundary, onBoundary, drawPoints, onDraw }: Props) {
   const notify = useToast();
   const { units } = usePrefs();
   const job = useJob();
   const busy = Boolean(job.busy);
-  const files = useUpload(['vector', 'table', 'archive', 'other'], 'a GeoJSON, KML, GPX, CSV or zipped shapefile');
+  const files = useUpload(['vector', 'table', 'archive', 'other'], 'a GeoJSON, KML, KMZ, GPX, GeoPackage, CSV, Excel or zipped shapefile');
   const [closeRing, setCloseRing] = useState(true);
   const [crs, setCrs] = useState<string>(() => getJSON<string>('survey-crs', ''));
   const [start, setStart] = useState<string>(() => getJSON<string>('survey-start', ''));
@@ -168,7 +168,7 @@ export default function SurveyTool({ onOutput, boundary, onBoundary, drawPoints,
         Upload a plot boundary, a walked traverse or survey points: WGS84 latitude/longitude (decimal or degrees–minutes–seconds), or CSV eastings/northings with
         their UTM zone or EPSG code. Shapefiles are reprojected from their .prj. The boundary is drawn on the map.
       </p>
-      <FileDrop id="survey-file" label="Boundary, track or points" accept={ACCEPT} hint="GeoJSON · KML · GPX · CSV/TSV (lat, lon or eastings, northings) · zipped Shapefile" busy={job.busy === 'upload'} loaded={result?.filename} onFile={f => analyse(f)} />
+      <FileDrop id="survey-file" label="Boundary, track or points" accept={ACCEPT} hint="GeoJSON · KML/KMZ · GPX · GeoPackage · CSV or Excel (lat, lon or eastings, northings) · zipped Shapefile" busy={job.busy === 'upload'} loaded={result?.filename} onFile={f => analyse(f)} />
       <div className="param-row">
         <label className="check">
           <input
