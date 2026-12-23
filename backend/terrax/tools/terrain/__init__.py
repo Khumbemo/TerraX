@@ -6,45 +6,30 @@ import math
 
 import numpy as np
 
-from ..config import settings
-from ..processing.render import hex_rgb, ramp_rgba, viridis
-from ..processing.rio import Ground, Raster, grid_to_lonlat_arrays
-from ..processing.terrain import ASPECTS, CONTOUR_TOLERANCE, SLOPE_CLASSES, analyze_terrain, contours_geojson, flow_routing, nice_interval, stream_lines, terrain_markdown
-from . import tool
-from .common import DISPLAY_SIDE, begin_tiles, boundary, clean, display_grid, finish_tiles, grid_crs, number, raster, save_npz
-from .context import ToolContext, ToolError
+from ...config import settings
+from ...processing.render import grid_rgba, ramp_rgba, viridis
+from ...processing.rio import Ground, Raster, grid_to_lonlat_arrays
+from ...processing.terrain import ASPECTS, CONTOUR_TOLERANCE, SLOPE_CLASSES, analyze_terrain, contours_geojson, flow_routing, nice_interval, slope_rgba, stream_lines, terrain_markdown
+from .. import tool
+from ..common import DISPLAY_SIDE, begin_tiles, boundary, clean, display_grid, finish_tiles, grid_crs, number, raster, save_npz
+from ..context import ToolContext, ToolError
 
 WETNESS_COLORS = ["#f6efd2", "#a6cee3", "#3a87c0", "#0b3b78"]  # dry → wet
 ORDER_COLORS = np.array([[125, 211, 252], [56, 189, 248], [14, 165, 233], [2, 132, 199], [3, 105, 161], [30, 64, 175]], dtype=float)
 
 
-def _grid_rgba(grid: np.ndarray, rgb: np.ndarray) -> np.ndarray:
-    out = np.zeros((*grid.shape, 4), dtype=np.uint8)
-    ok = np.isfinite(grid)
-    out[..., :3] = np.clip(np.round(np.nan_to_num(rgb)), 0, 255)
-    out[..., 3] = np.where(ok, 255, 0)
-    return out
-
-
 def hillshade_rgba(hs: np.ndarray) -> np.ndarray:
     v = np.nan_to_num(hs)[..., None]
-    return _grid_rgba(hs, np.concatenate([v * 235 + 10, v * 240 + 12, v * 245 + 18], axis=-1))
-
-
-def slope_rgba(slope: np.ndarray) -> np.ndarray:
-    colors = np.array([hex_rgb(c["color"]) for c in SLOPE_CLASSES], dtype=float)
-    bounds = np.array([c["upTo"] for c in SLOPE_CLASSES])
-    idx = np.minimum(len(bounds) - 1, np.searchsorted(bounds, np.nan_to_num(slope), side="right"))
-    return _grid_rgba(slope, colors[idx])
+    return grid_rgba(hs, np.concatenate([v * 235 + 10, v * 240 + 12, v * 245 + 18], axis=-1))
 
 
 def elevation_rgba(z: np.ndarray, lo: float, hi: float) -> np.ndarray:
-    return _grid_rgba(z, viridis((z - lo) / ((hi - lo) or 1)).astype(float))
+    return grid_rgba(z, viridis((z - lo) / ((hi - lo) or 1)).astype(float))
 
 
 def flow_png(ctx_dir, name: str, z: np.ndarray, shade: np.ndarray, acc: np.ndarray, order: np.ndarray, basin: np.ndarray | None = None, outlet: tuple[int, int] | None = None) -> None:
     """Saves the flow map (optionally with a watershed and its outlet) thinned to display size; shade is the hillshade already thinned by display_grid."""
-    from ..processing.render import save_png
+    from ...processing.render import save_png
 
     k = max(1, -(-max(z.shape) // DISPLAY_SIDE))
     thin = lambda a: a[::k, ::k] if (a is not None and k > 1) else a
@@ -61,7 +46,7 @@ def flow_rgba(z: np.ndarray, hs: np.ndarray, acc: np.ndarray, order: np.ndarray,
     rgb[s] = ORDER_COLORS[np.minimum(len(ORDER_COLORS) - 1, order[s].astype(int) - 1)]
     if basin is not None:
         rgb[basin] = rgb[basin] * 0.5 + np.array([245, 184, 61]) * 0.5
-    out = _grid_rgba(z, rgb)
+    out = grid_rgba(z, rgb)
     if outlet is not None:
         out[outlet] = [255, 255, 255, 255]
     return out
@@ -96,7 +81,7 @@ def map_streams(fc: dict) -> tuple[dict, str | None]:
 
 def hydrology_markdown(f: dict, valid_km2: float, wetness: dict | None = None) -> str:
     """The report's hydrology section."""
-    from ..processing.stats import fmt, thousands
+    from ...processing.stats import fmt, thousands
 
     total_km = sum(f["lengthByOrder"]) / 1000
     density = fmt(total_km / valid_km2, 3) if valid_km2 > 0 else "—"
@@ -121,7 +106,7 @@ def hydrology_markdown(f: dict, valid_km2: float, wetness: dict | None = None) -
 
 
 def watershed_line(area_m2: float, mean_elevation: float | None, mean_slope: float | None) -> str:
-    from ..processing.stats import fmt
+    from ...processing.stats import fmt
 
     return f"- Watershed: {fmt(area_m2 / 1e6, 4)} km² ({fmt(area_m2 / 1e4, 4)} ha), mean elevation {fmt(mean_elevation)} m, mean slope {fmt(mean_slope, 3)}°."
 
@@ -226,7 +211,7 @@ def run_hydrology(ctx: ToolContext, inputs: dict, params: dict) -> dict:
     twi_tif: np.ndarray | None = None  # the wetness index for its GeoTIFF export
     dinf_grids: dict = {}
     if f["dinf"] is not None:
-        from ..processing.stats import summarize_large
+        from ...processing.stats import summarize_large
 
         extra = f.pop("dinf")
         twi = extra["twi"]
@@ -282,7 +267,7 @@ def run_contours(ctx: ToolContext, inputs: dict, params: dict) -> dict:
     r = _dem(ctx, inputs)
     interval = number(params, "interval", 10, 1e-6, 1e6, "Set a positive contour interval in metres.")
     (dem,) = r.read_bands([0])
-    from ..processing.zonal import clip_to_boundary
+    from ...processing.zonal import clip_to_boundary
 
     clip_to_boundary(r, dem, boundary(params))
     ll = grid_to_lonlat_arrays(r, dem.width, dem.height)

@@ -1,13 +1,23 @@
-"""The tools TerraX runs as jobs. Each takes (ctx, inputs, params) and returns a JSON-able result."""
+"""The tools TerraX runs as jobs. Each takes (ctx, inputs, params) and returns a JSON-able result.
+
+Each folder here is one tool, with the calculations that only it uses. It may import terrax.processing, common.py and
+context.py, never another tool (tests/test_packages.py checks this).
+"""
 
 from __future__ import annotations
 
+import importlib
+import logging
+import pkgutil
 from collections.abc import Callable
 
 from .context import ToolContext
 
 Runner = Callable[[ToolContext, dict, dict], dict]
 REGISTRY: dict[str, Runner] = {}
+#: Tool packages that could not be loaded, with the error.
+FAILED: dict[str, str] = {}
+log = logging.getLogger("terrax.tools")
 
 
 def tool(name: str):
@@ -19,13 +29,13 @@ def tool(name: str):
 
 
 def load_all() -> dict[str, Runner]:
-    """Imports the tool modules so they register themselves."""
-    from . import forest  # noqa: F401
-
-    for mod in ("raster", "table", "survey", "carbon", "terrain", "landcover", "photo", "residential", "stack", "sentinel", "radar", "canopy", "water"):
+    """Imports every tool package in this folder, which registers its jobs. One that fails is logged and left out."""
+    for m in pkgutil.iter_modules(__path__):
+        if not m.ispkg or m.name in FAILED:
+            continue
         try:
-            __import__(f"{__name__}.{mod}")
-        except ModuleNotFoundError as err:
-            if err.name != f"{__name__}.{mod}":
-                raise
+            importlib.import_module(f"{__name__}.{m.name}")
+        except Exception as err:
+            log.exception("The tool package “%s” could not be loaded; the other tools go on without it.", m.name)
+            FAILED[m.name] = f"{type(err).__name__}: {err}"
     return REGISTRY

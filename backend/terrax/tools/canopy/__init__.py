@@ -6,13 +6,13 @@ import math
 
 import numpy as np
 
-from ..config import settings
-from ..processing.canopy import analyze_canopy, calibrate_count, canopy_markdown, chm_from_las, first_return_cover
-from ..processing.render import ramp_rgba
-from ..processing.rio import Raster, grid_to_lonlat_arrays, ground_geometry, same_grid, warp_to_grid
-from . import tool
-from .common import begin_tiles, clean, display_grid, finish_tiles, number
-from .context import ToolContext, ToolError
+from ...config import settings
+from ...processing.render import ramp_rgba
+from ...processing.rio import Raster, grid_to_lonlat_arrays, ground_geometry, same_grid, warp_to_grid
+from .. import tool
+from ..common import begin_tiles, clean, display_grid, finish_tiles, number
+from ..context import ToolContext, ToolError
+from .canopy import analyze_canopy, calibrate_count, canopy_markdown, chm_from_las, first_return_cover
 
 CHM_COLORS = ["#f7fcf5", "#c7e9c0", "#74c476", "#238b45", "#00441b"]
 MAP_TREES = 20_000  # tree tops drawn on the map; the export keeps all of them
@@ -45,7 +45,7 @@ class FieldPlots:
 
 
 def _plots(ctx: ToolContext, inputs: dict, params: dict) -> FieldPlots | None:
-    from ..processing.survey import parse_survey_file
+    from ...processing.survey import parse_survey_file
 
     f = ctx.file(inputs.get("plots"))
     if f is None:
@@ -306,7 +306,7 @@ def run(ctx: ToolContext, inputs: dict, params: dict) -> dict:
             notes.append(f"{len(plots.feats) - len(keep)} of {len(plots.feats)} field plots lie outside the canopy height model and were left out.")
         geoms = [plots.feats[i]["geometry"] for i in keep]
     if plots is not None and plots.agb_key:
-        from ..processing.canopy import biomass_model
+        from .canopy import biomass_model
 
         agb = np.array(plots.values(plots.agb_key, "biomass in Mg/ha", whole=False))[keep]
         tch = _plot_heights(geoms, chm, transform, crs)

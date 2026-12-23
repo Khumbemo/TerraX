@@ -24,14 +24,14 @@ def _pixels(y: np.ndarray, n: int = 300, seed: int = 0) -> np.ndarray:
 
 
 def test_a_seasonal_cycle_is_not_a_disturbance():
-    from terrax.processing.seasonal import fit_seasonal
+    from terrax.tools.raster.seasonal import fit_seasonal
 
     r = fit_seasonal(T, _pixels(SEASON), 0.15)
     assert r["valid"].all() and (r["count"] == 0).all()
 
 
 def test_two_disturbances_are_found_and_dated():
-    from terrax.processing.seasonal import fit_seasonal
+    from terrax.tools.raster.seasonal import fit_seasonal
 
     y = np.where(T >= 2018.5, SEASON - 0.3 + 0.05 * np.clip(T - 2018.5, 0, None), SEASON)
     y = np.where(T >= 2021.5, y - 0.25, y)
@@ -45,7 +45,7 @@ def test_two_disturbances_are_found_and_dated():
 
 
 def test_recovery_is_the_share_of_the_drop_regained():
-    from terrax.processing.seasonal import fit_seasonal
+    from terrax.tools.raster.seasonal import fit_seasonal
 
     y = np.where(T >= 2019.0, SEASON - 0.3 + 0.06 * np.clip(T - 2019.0, 0, None), SEASON)  # regrows 0.06 a year
     r = fit_seasonal(T, _pixels(y), 0.15)
@@ -55,7 +55,7 @@ def test_recovery_is_the_share_of_the_drop_regained():
 
 
 def test_a_drop_in_the_first_year_is_not_detectable_and_causes_no_false_breaks():
-    from terrax.processing.seasonal import fit_seasonal
+    from terrax.tools.raster.seasonal import fit_seasonal
 
     r = fit_seasonal(T, _pixels(np.where(T >= 2017.5, SEASON - 0.3, SEASON)), 0.15)
     assert (r["count"] == 0).all()

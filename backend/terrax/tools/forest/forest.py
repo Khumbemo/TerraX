@@ -26,12 +26,12 @@ from typing import Any, TypedDict
 
 import numpy as np
 
-from .indices import IndexPlan, plan_index
-from .patches import apply_mmu, label_patches, patch_areas, patches_to_geojson
-from .rio import Raster, ground_geometry, same_grid
-from .stats import fmt
-from .tiles import Strip, StripPlan, class_totals
-from .zonal import clip_note
+from ...processing.indices import IndexPlan, plan_index
+from ...processing.patches import apply_mmu, label_patches, patch_areas, patches_to_geojson
+from ...processing.rio import Raster, ground_geometry, same_grid
+from ...processing.stats import fmt
+from ...processing.tiles import Strip, StripPlan, class_totals
+from ...processing.zonal import clip_note
 
 
 class ChangeClass(TypedDict):

@@ -52,9 +52,9 @@ from typing import Any
 import numpy as np
 from scipy import ndimage
 
-from .patches import EIGHT, label_patches, patch_areas
-from .rio import Ground
-from .stats import fmt
+from ...processing.patches import EIGHT, label_patches, patch_areas
+from ...processing.rio import Ground
+from ...processing.stats import fmt
 
 #: Size classes of water bodies (ha), lower bound inclusive.
 SIZE_CLASSES: list[tuple[float, float, str]] = [(0, 1, "under 1 ha"), (1, 10, "1–10 ha"), (10, 100, "10–100 ha"), (100, math.inf, "100 ha or more")]

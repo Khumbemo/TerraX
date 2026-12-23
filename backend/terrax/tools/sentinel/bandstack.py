@@ -25,7 +25,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .indices import LANDSAT_C2_L2
+from ...processing.indices import LANDSAT_C2_L2
 
 ROLES = ["blue", "green", "red", "nir", "swir1", "swir2"]
 S2_BANDS = {"B02": "blue", "B03": "green", "B04": "red", "B08": "nir", "B11": "swir1", "B12": "swir2"}
@@ -271,7 +271,7 @@ def _s2_offset_from_data(blue_path: str, scl_path: str | None) -> tuple[dict[str
     import rasterio
     from rasterio.enums import Resampling
 
-    from ..services.live import offset_in_data
+    from ...services.live import offset_in_data
 
     if scl_path is None:
         raise StackError("Add MTD_MSIL2A.xml (in the .SAFE folder) or the SCL band: one of them is needed to tell whether the numbers carry the −1000 "

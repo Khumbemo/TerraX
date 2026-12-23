@@ -37,7 +37,7 @@ def _tif(tmp_path, client, name, bands, res, nodata=np.nan, origin=(E0, N0)):
 
 
 def test_otsu_only_when_the_histogram_splits():
-    from terrax.processing.water import INDEX_DEFAULT, INDEX_RANGE, auto_threshold
+    from terrax.tools.water.water import INDEX_DEFAULT, INDEX_RANGE, auto_threshold
 
     rng = np.random.default_rng(0)
     split = np.concatenate([rng.normal(0.5, 0.05, 3000), rng.normal(-0.4, 0.05, 7000)])
@@ -45,7 +45,7 @@ def test_otsu_only_when_the_histogram_splits():
     assert -0.3 < thr < 0.3 and "Otsu" in note and "clearly apart" in note
     # All land: Otsu still splits the one peak, but it is not bimodal, so the standard 0 is used. The Gaussian mixture
     # must decide this: the two halves of one bell curve, cut at Otsu's threshold, are D ≈ 2.6 apart.
-    from terrax.processing.water import ashman_d
+    from terrax.tools.water.water import ashman_d
 
     land = rng.normal(-0.4, 0.05, 10000)
     assert ashman_d(land) < 2 and ashman_d(split) > 5
@@ -188,7 +188,7 @@ def test_water_body_inventory_known_shapes():
     from rasterio.warp import transform as warp
 
     from terrax.processing.rio import Ground
-    from terrax.processing.waterbodies import inventory, rows, shore_development
+    from terrax.tools.water.waterbodies import inventory, rows, shore_development
 
     w = np.zeros((40, 40), dtype=bool)
     w[5:15, 5:15] = True  # 10 × 10 square: 9 ha, 1,200 m around
@@ -360,7 +360,7 @@ def test_crofton_perimeters_of_circles_rotated_squares_and_an_ellipse():
     """Pixel edges overstate a round shore by 4/π ≈ 27 % at any resolution; the Cauchy–Crofton estimate does not."""
     import math
 
-    from terrax.processing.waterbodies import perimeters
+    from terrax.tools.water.waterbodies import perimeters
 
     def per(mask, dx=1.0, dy=1.0):
         return perimeters(mask.astype(np.int32), 1, np.full(mask.shape[0], dx), np.full(mask.shape[0], dy))[1]

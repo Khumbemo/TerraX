@@ -29,7 +29,7 @@ from typing import Any
 
 import numpy as np
 
-from .stats import fmt
+from ...processing.stats import fmt
 
 INDEX_RANGE = (-0.3, 0.3)
 INDEX_DEFAULT = 0.0

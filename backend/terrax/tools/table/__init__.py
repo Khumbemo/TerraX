@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-from ..processing.analysis import analyze_metric
-from ..processing.report import table_ai_context, table_report, with_quality
-from ..processing.table import read_table
-from . import tool
-from .common import clean
-from .context import ToolContext, ToolError
+from ...processing.analysis import analyze_metric
+from ...processing.report import table_ai_context, table_report, with_quality
+from ...processing.table import read_table
+from .. import tool
+from ..common import clean
+from ..context import ToolContext, ToolError
 
 
 @tool("table")

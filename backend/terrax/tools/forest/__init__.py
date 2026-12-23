@@ -6,13 +6,13 @@ from typing import TypedDict
 
 import numpy as np
 
-from ..config import settings
-from ..processing import emissions as em
-from ..processing import forest as fp
-from ..processing.rio import Raster, ground_geometry, same_grid, warp_to_grid
-from . import tool
-from .common import bands, boundary, class_geotiff, class_overlay, clean, distinct_dates, number, raster, save_npz
-from .context import ToolContext, ToolError
+from ...config import settings
+from ...processing import emissions as em
+from ...processing.rio import Raster, ground_geometry, same_grid, warp_to_grid
+from .. import tool
+from ..common import bands, boundary, class_geotiff, class_overlay, clean, distinct_dates, number, raster, save_npz
+from ..context import ToolContext, ToolError
+from . import forest as fp
 
 SLOT_NAMES = {
     "ndvi": ("Earlier image", "Later image"),
@@ -121,7 +121,7 @@ def _align(ctx: ToolContext, a: Raster, b: Raster, names: tuple[str, str], out: 
 
 def _between(ctx: ToolContext, inputs: dict, a: Raster, b: Raster) -> tuple[list[Raster], list[str]]:
     """Images between the earlier and later one, in date order (dates from the file names), on the earlier one's grid."""
-    from ..processing.dates import date_from_filename
+    from ...processing.dates import date_from_filename
 
     ids = inputs.get("between") or []
     if not isinstance(ids, list) or not all(isinstance(i, str) and i for i in ids):
@@ -161,7 +161,7 @@ def _between(ctx: ToolContext, inputs: dict, a: Raster, b: Raster) -> tuple[list
 
 def _baseline(ctx: ToolContext, inputs: dict, params: dict, a):
     """Forest at the start from a tree-cover, canopy height or class map (processing/baseline.py)."""
-    from ..processing.baseline import FAO_COVER, FAO_HEIGHT, FAO_MIN_HA, forest_baseline
+    from .baseline import FAO_COVER, FAO_HEIGHT, FAO_MIN_HA, forest_baseline
 
     spec = params.get("forestMap") or {}
     if not isinstance(spec, dict):

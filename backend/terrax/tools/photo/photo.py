@@ -17,8 +17,8 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageOps
 
-from .report import format_bytes
-from .stats import fmt, summarize
+from ...processing.report import format_bytes
+from ...processing.stats import fmt, summarize
 
 MAX_SIDE = 1024
 

@@ -4,15 +4,15 @@ from __future__ import annotations
 
 from datetime import UTC, date, datetime
 
-from ..processing.survey import add_nearest_place, boundary_from_survey, elevation_profile, measure_survey, parse_start, parse_survey_file, survey_markdown
-from . import tool
-from .common import clean
-from .context import ToolContext, ToolError
+from ...processing.survey import add_nearest_place, boundary_from_survey, elevation_profile, measure_survey, parse_start, parse_survey_file, survey_markdown
+from .. import tool
+from ..common import clean
+from ..context import ToolContext, ToolError
 
 
 def _wmm(lat: float, lon: float, on: date, required: bool = True) -> dict | None:
     """The World Magnetic Model declination, or None (a ToolError when required) outside the model's years."""
-    from ..services.geomag import declination
+    from ...services.geomag import declination
 
     d = declination(lat, lon, on)
     if d["declination"] is None:

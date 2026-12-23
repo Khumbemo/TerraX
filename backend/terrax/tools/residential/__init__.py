@@ -5,7 +5,11 @@ from __future__ import annotations
 import numpy as np
 from PIL import Image, ImageOps
 
-from ..processing.encroachment import (
+from ...processing.rio import Raster
+from .. import tool
+from ..common import _digest, boundary, clean, number
+from ..context import ToolContext, ToolError
+from .encroachment import (
     DEFAULT_PARAMS,
     ZONE_ORDER,
     ZONES,
@@ -18,10 +22,6 @@ from ..processing.encroachment import (
     prepare_photo_stack,
     stack_bounds,
 )
-from ..processing.rio import Raster
-from . import tool
-from .common import _digest, boundary, clean, number
-from .context import ToolContext, ToolError
 
 
 @tool("residential")

@@ -8,14 +8,14 @@ from typing import Any
 
 import numpy as np
 
-from .dates import date_from_filename, decimal_year
-from .indices import IndexPlan, index_def, plan_index
-from .render import PREVIEW_MAX_SIDE
-from .report import format_bytes
-from .rio import QA_KINDS, Raster, qa_masked, same_grid
-from .stats import ValueBuffer, fmt, fmt_p, histogram_large, summarize_large, trend_test
-from .tiles import Strip, StripPlan
-from .zonal import clip_note
+from ...processing.dates import date_from_filename, decimal_year
+from ...processing.indices import IndexPlan, index_def, plan_index
+from ...processing.render import PREVIEW_MAX_SIDE
+from ...processing.report import format_bytes
+from ...processing.rio import QA_KINDS, Raster, qa_masked, same_grid
+from ...processing.stats import ValueBuffer, fmt, fmt_p, histogram_large, summarize_large, trend_test
+from ...processing.tiles import Strip, StripPlan
+from ...processing.zonal import clip_note
 
 
 def _valid_qa(view: dict, bands: int) -> dict | None:
@@ -265,9 +265,9 @@ def analyze_breaks(rasters: list[Raster], index: str | None, bands: dict, qa: di
                    model: str = "single", consecutive: int = 3) -> dict:
     """Per-pixel disturbance dating over a dated series on one grid, read in strips: one drop on a trend
     (processing.breaks, `model` "single") or a seasonal model with several breaks and recovery (processing.seasonal)."""
+    from ...processing.tiles import class_totals
     from .breaks import MIN_DATES, fit_breaks
     from .seasonal import INIT, MAX_BREAKS, fit_seasonal
-    from .tiles import class_totals
 
     if model not in ("single", "seasonal"):
         raise ValueError("The disturbance model is single (one drop, images from one season) or seasonal (several, any month).")

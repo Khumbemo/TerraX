@@ -37,9 +37,9 @@ from rasterio.features import geometry_mask
 from rasterio.transform import from_bounds
 from scipy import ndimage
 
-from .patches import label_patches, patches_to_geojson
-from .rio import Raster
-from .stats import fmt
+from ...processing.patches import label_patches, patches_to_geojson
+from ...processing.rio import Raster
+from ...processing.stats import fmt
 
 ZONES = {
     "crossing": {"label": "Crosses the boundary", "color": [236, 72, 153], "meaning": "A changed patch that is continuous across the boundary line: the pattern expected when a neighbouring structure, fence or field is extended onto the property."},

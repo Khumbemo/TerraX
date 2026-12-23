@@ -7,7 +7,7 @@ import pytest
 from PIL import Image
 from scipy import integrate, stats
 
-from terrax.processing.photo import SEPARATION_MIN, analyze_photo, photo_markdown
+from terrax.tools.photo.photo import SEPARATION_MIN, analyze_photo, photo_markdown
 
 LEAF, SOIL = (60, 120, 40), (140, 110, 80)  # ExG (2G − R − B)/(R + G + B): 140/220 = 0.636 for the leaf, exactly 0 for the soil
 

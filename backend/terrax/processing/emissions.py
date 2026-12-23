@@ -29,7 +29,7 @@ from typing import Any
 import numpy as np
 
 from .accuracy import Z95
-from .carbon import ROOT_SHOOT
+from .biomass import ROOT_SHOOT
 from .stats import fmt
 
 CO2_PER_C = 44 / 12

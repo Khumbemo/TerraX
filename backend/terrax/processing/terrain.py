@@ -21,6 +21,7 @@ from typing import TypedDict
 import numpy as np
 from numba import njit
 
+from .render import grid_rgba, hex_rgb
 from .rio import Ground, Raster
 from .stats import ValueBuffer, fmt, summarize_large
 from .tiles import Strip, StripPlan
@@ -865,3 +866,11 @@ def contours_geojson(z: np.ndarray, to_lonlat_arrays, interval: float, max_level
             if b - a >= 2 and bad[b] == bad[a]:
                 feats.append({"type": "Feature", "properties": {"elevation": level}, "geometry": {"type": "LineString", "coordinates": coords[a:b]}})
     return {"fc": {"type": "FeatureCollection", "features": feats}, "levels": len(levels), "points": total}
+
+
+def slope_rgba(slope: np.ndarray) -> np.ndarray:
+    """Slope in degrees as a picture in the colours of SLOPE_CLASSES."""
+    colors = np.array([hex_rgb(c["color"]) for c in SLOPE_CLASSES], dtype=float)
+    bounds = np.array([c["upTo"] for c in SLOPE_CLASSES])
+    idx = np.minimum(len(bounds) - 1, np.searchsorted(bounds, np.nan_to_num(slope), side="right"))
+    return grid_rgba(slope, colors[idx])

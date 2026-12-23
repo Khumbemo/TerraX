@@ -21,7 +21,7 @@ from numba import njit
 from scipy.ndimage import gaussian_filter
 from scipy.stats import t as stats_t
 
-from .stats import fmt
+from ...processing.stats import fmt
 
 HEIGHT_CLASSES = [(0, 2), (2, 5), (5, 10), (10, 20), (20, 30), (30, math.inf)]
 

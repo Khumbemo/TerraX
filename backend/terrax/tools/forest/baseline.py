@@ -22,9 +22,9 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from .patches import label_patches, patch_areas
-from .rio import Ground, Raster
-from .stats import fmt
+from ...processing.patches import label_patches, patch_areas
+from ...processing.rio import Ground, Raster
+from ...processing.stats import fmt
 
 FAO_COVER = 10.0
 FAO_HEIGHT = 5.0
@@ -79,7 +79,7 @@ def forest_baseline(src: Raster, kind: str, target: Raster, geo: Ground | None, 
     elif kind == "height":
         import rasterio
 
-        from ..config import settings
+        from ...config import settings
 
         with rasterio.open(src.path) as ds:
             if ds.crs is None:

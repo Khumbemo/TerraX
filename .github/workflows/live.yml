@@ -9,7 +9,7 @@ on:
   pull_request:
     paths:
       - backend/terrax/services/live.py
-      - backend/terrax/tools/sentinel.py
+      - backend/terrax/tools/sentinel/**
       - backend/terrax/api/live.py
       - backend/tests/test_live.py
       - backend/terrax/services/earth.py

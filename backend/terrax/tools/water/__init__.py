@@ -8,16 +8,16 @@ from typing import Any
 
 import numpy as np
 
-from ..processing import water as wp
-from ..processing import waterbodies as wb
-from ..processing.indices import guess_band_map, reflectance_scale
-from ..processing.patches import label_patches, patch_areas, patches_to_geojson
-from ..processing.radar import PLAUSIBLE_MEDIAN_DB, SCALE_TEXT, detect_scale, lee_filter, median_db, to_linear
-from ..processing.rio import Raster, apply_qa, ground_geometry, same_grid, warp_to_grid
-from ..processing.zonal import boundary_mask
-from . import tool
-from .common import boundary, class_geotiff, class_overlay, clean, display_grid, distinct_dates, grid_crs, number, raster
-from .context import ToolContext, ToolError
+from ...processing.indices import guess_band_map, reflectance_scale
+from ...processing.patches import label_patches, patch_areas, patches_to_geojson
+from ...processing.radar import PLAUSIBLE_MEDIAN_DB, SCALE_TEXT, detect_scale, lee_filter, median_db, to_linear
+from ...processing.rio import Raster, apply_qa, ground_geometry, same_grid, warp_to_grid
+from ...processing.zonal import boundary_mask
+from .. import tool
+from ..common import boundary, class_geotiff, class_overlay, clean, display_grid, distinct_dates, grid_crs, number, raster
+from ..context import ToolContext, ToolError
+from . import water as wp
+from . import waterbodies as wb
 
 #: Green surface reflectance above which a cell is too bright to be water. Open water is dark in green light, under
 #: about 0.2 even when turbid with sediment, while snow (about 0.8) and thick cloud (about 0.4–0.5) are bright; MNDWI
@@ -73,7 +73,7 @@ def _optical(r: Raster, params: dict, notes: list[str], scales: dict[str, tuple[
 def _align(ctx: ToolContext, a: Raster, b: Raster, which: str, notes: list[str]) -> Raster:
     """`b` on `a`'s grid, by nearest neighbour: every value stays one the image had, so cloud-mask classes and bit flags
     stay valid and dB values are not averaged."""
-    from ..config import settings
+    from ...config import settings
 
     out = ctx.dir / f"aligned_{len(list(ctx.dir.glob('aligned_*.tif')))}.tif"
     if not warp_to_grid(b.path, a.path, out, nearest=True):
@@ -118,8 +118,8 @@ def _hand_on_grid(ctx: ToolContext, inputs: dict, a: Raster, stream_km2: float, 
     from rasterio.crs import CRS
     from rasterio.warp import Resampling, reproject
 
-    from ..config import settings
-    from ..processing.terrain import height_above_drainage
+    from ...config import settings
+    from ...processing.terrain import height_above_drainage
 
     dem = raster(ctx, inputs, "dem", pixels=settings().dem_pixels)
     if not dem.meta.crs_wkt or not a.meta.crs_wkt or dem.transform is None or a.transform is None:
@@ -143,7 +143,7 @@ def _hand_on_grid(ctx: ToolContext, inputs: dict, a: Raster, stream_km2: float, 
 def _boundary_inside(a: Raster, va: np.ndarray, bnd: dict | None) -> np.ndarray:
     if not bnd:
         return np.ones(va.shape, dtype=bool)
-    from ..processing.rio import Grid
+    from ...processing.rio import Grid
 
     try:
         inside, _ = boundary_mask(a, Grid(width=a.gw, height=a.gh, data=va.astype(np.float32), resample_factor=a.resample_factor), bnd)
@@ -223,7 +223,7 @@ def _quality(r: Raster, params: dict, water: np.ndarray, notes: list[str], scale
 
 
 def _quality_image(ctx: ToolContext, name: str, values: np.ndarray, colors: list[str]) -> dict[str, Any] | None:
-    from ..processing.render import ramp_rgba
+    from ...processing.render import ramp_rgba
 
     finite = values[np.isfinite(values)]
     if finite.size == 0:
@@ -409,7 +409,7 @@ MAX_SERIES = 100
 
 def _series(ctx: ToolContext, inputs: dict, params: dict, mode: str) -> dict:
     """Water occurrence over many dated images on one grid."""
-    from ..processing.dates import date_from_filename
+    from ...processing.dates import date_from_filename
 
     ids = inputs.get("images")
     if not isinstance(ids, list) or not all(isinstance(i, str) and i for i in ids):
@@ -565,6 +565,6 @@ def _series(ctx: ToolContext, inputs: dict, params: dict, mode: str) -> dict:
 
 
 def fmt_unit(v: float, unit: str) -> str:
-    from ..processing.stats import fmt
+    from ...processing.stats import fmt
 
     return f"{fmt(v, 3)}{unit}"

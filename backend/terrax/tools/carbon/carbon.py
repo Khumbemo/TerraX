@@ -19,12 +19,12 @@ import csv
 import io
 import math
 import re
-from collections.abc import Callable
 from typing import Any, TypedDict
 
 from scipy.stats import t as student_t
 
-from .stats import fmt
+from ...processing.biomass import ROOT_SHOOT
+from ...processing.stats import fmt
 
 
 class Chave2005(TypedDict):
@@ -33,27 +33,11 @@ class Chave2005(TypedDict):
     label: str
 
 
-class RootShootZone(TypedDict):
-    id: str
-    label: str
-    ratio: Callable[[float], float]  # root-to-shoot ratio for an AGB in t/ha
-    rule: str
-
-
 CHAVE2005: dict[str, Chave2005] = {
     "dry": {"a": -0.667, "b": 1.784, "label": "Dry (< 1,500 mm rain, > 5 dry months)"},
     "moist": {"a": -1.499, "b": 2.148, "label": "Moist (1,500–3,500 mm rain)"},
     "wet": {"a": -1.239, "b": 1.98, "label": "Wet (> 3,500 mm rain, no dry season)"},
 }
-ROOT_SHOOT: list[RootShootZone] = [
-    {"id": "trop-rain", "label": "Tropical rainforest", "ratio": lambda a: 0.37, "rule": "0.37"},
-    {"id": "trop-moist", "label": "Tropical moist deciduous forest", "ratio": lambda a: 0.2 if a < 125 else 0.24, "rule": "0.20 if AGB < 125 t/ha, else 0.24"},
-    {"id": "trop-dry", "label": "Tropical dry forest", "ratio": lambda a: 0.56 if a < 20 else 0.28, "rule": "0.56 if AGB < 20 t/ha, else 0.28"},
-    {"id": "trop-shrub", "label": "Tropical shrubland", "ratio": lambda a: 0.4, "rule": "0.40"},
-    {"id": "trop-mountain", "label": "Tropical mountain systems", "ratio": lambda a: 0.27, "rule": "0.27"},
-    {"id": "temp-broadleaf", "label": "Temperate broadleaf forest", "ratio": lambda a: 0.46 if a < 75 else 0.23 if a <= 150 else 0.24, "rule": "0.46 if AGB < 75 t/ha, 0.23 for 75–150, 0.24 above"},
-    {"id": "temp-conifer", "label": "Temperate conifer forest", "ratio": lambda a: 0.4 if a < 50 else 0.29 if a <= 150 else 0.2, "rule": "0.40 if AGB < 50 t/ha, 0.29 for 50–150, 0.20 above"},
-]
 DEFAULT_PARAMS = {"defaultDensity": 0.57, "densities": {}, "forestType": "moist", "stressE": None, "rootShoot": "trop-moist", "carbonFraction": 0.47, "minDbh": 5.0, "plotAreaM2": 0.0}
 DIAMETER_CLASSES = [5, 10, 20, 30, 40, 50, 60, 80, 100, math.inf]
 

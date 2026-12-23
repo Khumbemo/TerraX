@@ -6,8 +6,8 @@ from __future__ import annotations
 import tempfile
 from pathlib import Path
 
-from .. import storage
-from ..services.live import (
+from ... import storage
+from ...services.live import (
     PC_LANDSAT_SAS_TOKEN,
     S1Item,
     StacItem,
@@ -18,8 +18,8 @@ from ..services.live import (
     read_s2_window,
     sas_token,
 )
-from . import tool
-from .context import ToolContext, ToolError
+from .. import tool
+from ..context import ToolContext, ToolError
 
 
 @tool("sentinel")
@@ -143,7 +143,7 @@ def run_landsat_composite(ctx: ToolContext, inputs: dict, params: dict) -> dict:
 @tool("bandstack")
 def run_bandstack(ctx: ToolContext, inputs: dict, params: dict) -> dict:
     """A raw Sentinel-2 L2A or Landsat Collection 2 Level-2 download (archive or band files) stacked as one reflectance GeoTIFF upload."""
-    from ..processing.bandstack import StackError, build, members, plan
+    from .bandstack import StackError, build, members, plan
 
     ids = inputs.get("files") or []
     if not ids:

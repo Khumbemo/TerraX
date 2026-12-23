@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
-from ..processing.carbon import CHAVE2005, DEFAULT_PARAMS, ROOT_SHOOT, carbon_markdown, compute_carbon, parse_density_table, parse_inventory
-from . import tool
-from .common import clean, number
-from .context import ToolContext, ToolError
+from ...processing.biomass import ROOT_SHOOT
+from .. import tool
+from ..common import clean, number
+from ..context import ToolContext, ToolError
+from .carbon import CHAVE2005, DEFAULT_PARAMS, carbon_markdown, compute_carbon, parse_density_table, parse_inventory
 
 
 @tool("carbon")

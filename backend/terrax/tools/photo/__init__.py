@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import numpy as np
 
-from ..processing.photo import analyze_photo, photo_map, photo_markdown
-from . import tool
-from .common import clean, distinct_dates
-from .context import ToolContext, ToolError
+from .. import tool
+from ..common import clean, distinct_dates
+from ..context import ToolContext, ToolError
+from .photo import analyze_photo, photo_map, photo_markdown
 
 
 def _mask_rgba(rgba: np.ndarray, mask: np.ndarray) -> np.ndarray:

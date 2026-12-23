@@ -9,8 +9,8 @@ from rasterio.transform import from_origin
 
 from terrax.processing.landcover import RadarInput
 from terrax.processing.radar import linear_pair
-from terrax.processing.rasterset import dataset
 from terrax.processing.rio import Raster
+from terrax.tools.raster.rasterset import dataset
 from tests.test_water import _tif, run
 
 

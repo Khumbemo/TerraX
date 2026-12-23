@@ -8,19 +8,19 @@ from __future__ import annotations
 
 import numpy as np
 
-from ..config import settings
-from ..processing.landcover import FOREST_SIZES, RadarInput, class_colours, classify_land_cover, classify_supervised, land_cover_markdown, unique_labels
-from ..processing.render import hex_rgb
-from ..processing.rio import Raster, same_grid
-from ..processing.survey import parse_survey_file
-from . import tool
-from .common import boundary, class_geotiff, class_overlay, clean, raster, save_npz
-from .context import ToolContext, ToolError
+from ...config import settings
+from ...processing.landcover import FOREST_SIZES, RadarInput, class_colours, classify_land_cover, classify_supervised, land_cover_markdown, unique_labels
+from ...processing.render import hex_rgb
+from ...processing.rio import Raster, same_grid
+from ...processing.survey import parse_survey_file
+from .. import tool
+from ..common import boundary, class_geotiff, class_overlay, clean, raster, save_npz
+from ..context import ToolContext, ToolError
 
 
 def _radar(ctx: ToolContext, inputs: dict, params: dict, optical: Raster) -> RadarInput | None:
     """The radar GeoTIFF's VV and VH on the optical raster's analysis grid (reprojected when it is on another one)."""
-    from ..processing.radar import detect_scale
+    from ...processing.radar import detect_scale
 
     f = ctx.file(inputs.get("radar"))
     if f is None:
@@ -50,7 +50,7 @@ def _aligned(ctx: ToolContext, src: Raster, vv: int, vh: int, scale: str, optica
     from rasterio.enums import Resampling
     from rasterio.warp import reproject
 
-    from ..processing.radar import linear_pair
+    from ...processing.radar import linear_pair
 
     out = ctx.dir / "radar_on_optical_grid.tif"
     w, h = optical.gw, optical.gh
@@ -68,7 +68,7 @@ def _aligned(ctx: ToolContext, src: Raster, vv: int, vh: int, scale: str, optica
 
 
 def radar_note(radar: RadarInput) -> str:
-    from ..processing.radar import SCALE_TEXT
+    from ...processing.radar import SCALE_TEXT
 
     how = (f"reprojected onto the optical grid (bilinear in linear power, read as {SCALE_TEXT[radar.source_scale]})" if radar.aligned
            else f"on the optical grid, read as {SCALE_TEXT[radar.scale]}")
