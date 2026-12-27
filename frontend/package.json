@@ -45,7 +45,7 @@
     "@vitejs/plugin-react": "^5.2.0",
     "tsx": "^4.23.15",
     "typescript": "~5.8.2",
-    "vite": "^6.4.3"
+    "vite": "^6.4.6"
   },
   "description": "TerraX web app (React + TypeScript + MapLibre); analysis runs on the TerraX Python API.",
   "engines": {
