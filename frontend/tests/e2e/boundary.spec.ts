@@ -45,6 +45,50 @@ test('analysis boundary clips the forest analysis and can be cleared', async ({ 
   expect(errors).toEqual([]);
 });
 
+test('a boundary left on from another tool is named when it leaves too little to analyse', async ({ page }) => {
+  const errors = await start(page);
+  await openTool(page, 'Residential plot');
+  await page.click('button:has-text("Try synthetic plot")');
+  await expect(page.locator('.boundary-banner')).toContainText('plot_boundary_synthetic.geojson');
+  await backToTools(page);
+
+  // Terrain runs as soon as it has a file: the reason stays in the panel after the short notice has gone.
+  await openTool(page, 'Terrain');
+  await page.click('button:has-text("Try synthetic DEM")');
+  const problem = page.locator('.tool-workspace .form-error');
+  await expect(problem).toContainText('“plot_boundary_synthetic.geojson” covers 1 pixel of terrain_dem_synthetic.tif');
+  await expect(problem).toContainText('Clear the boundary');
+  await expect(page.locator('.toast-error')).toHaveCount(0);
+  await expect(problem).toBeVisible();
+  await expect(page.locator('.report-card')).toHaveCount(0);
+
+  // Clearing the boundary runs the same file again.
+  await page.click('#boundary-clear');
+  await expect(page.locator('.stat', { hasText: 'Mean slope' })).toBeVisible();
+  await expect(problem).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test('a boundary elsewhere is named, and clearing it opens the image', async ({ page }) => {
+  const errors = await start(page);
+  const ring = [[10, 10], [10.1, 10], [10.1, 10.1], [10, 10.1], [10, 10]];
+  const far = { type: 'FeatureCollection', features: [{ type: 'Feature', properties: { name: 'Far plot' }, geometry: { type: 'Polygon', coordinates: [ring] } }] };
+  await openTool(page, 'Land survey');
+  await page.setInputFiles('#survey-file', { name: 'far.geojson', mimeType: 'application/geo+json', buffer: Buffer.from(JSON.stringify(far)) });
+  await page.click('#use-boundary');
+  await expect(page.locator('.boundary-banner')).toContainText('Far plot');
+  await backToTools(page);
+
+  await openTool(page, 'Satellite imagery');
+  await page.click('button.chip:has-text("Synthetic 4-band scene")');
+  const problem = page.locator('.tool-workspace .form-error');
+  await expect(problem).toContainText('“Far plot” does not overlap satellite_4band_synthetic.tif');
+  await page.click('#boundary-clear');
+  await expect(page.locator('.report-card')).toContainText('satellite_4band_synthetic.tif');
+  await expect(problem).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
 test('draw, edit and export a plot on the map', async ({ page }) => {
   const errors = await start(page);
   await openTool(page, 'Land survey');

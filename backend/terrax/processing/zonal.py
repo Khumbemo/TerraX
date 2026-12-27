@@ -11,6 +11,8 @@ import numpy as np
 from affine import Affine
 from rasterio.features import geometry_mask
 from rasterio.warp import transform_geom
+from shapely import make_valid
+from shapely.geometry import box, shape
 
 from .rio import Grid, Raster
 
@@ -61,7 +63,22 @@ def apply_mask(grid: Grid, inside: np.ndarray) -> Grid:
 
 
 def no_overlap(boundary: dict, raster: Raster) -> ValueError:
-    return ValueError(f"The boundary “{boundary['name']}” does not overlap {raster.meta.filename}. Check that both cover the same area.")
+    """The reason no cell centre is inside the boundary: it lies elsewhere, or on the raster but too small to hold one."""
+    bbox = raster.meta.bbox
+    if bbox and any(make_valid(shape(g)).intersects(box(*bbox)) for g in boundary_in_crs(raster, boundary)):
+        return ValueError(f"No pixel of {raster.meta.filename} has its centre inside the boundary “{boundary['name']}”: it is too small or only touches the edge. "
+                          "Clear the boundary to analyse the whole file, or choose one that covers more of it.")
+    return ValueError(f"The boundary “{boundary['name']}” does not overlap {raster.meta.filename}. Check that both cover the same area, or clear the boundary to analyse the whole file.")
+
+
+def too_few(boundary: dict | None, raster: Raster, inside: int, purpose: str) -> ValueError:
+    """Not enough pixels to `purpose`: names the boundary when there is one, since it may be left on from another analysis."""
+    name = raster.meta.filename
+    if not boundary:
+        return ValueError(f"{name} has too few valid pixels to {purpose}.")
+    pixels = "1 pixel" if inside == 1 else f"{inside:,} pixels"
+    return ValueError(f"The analysis boundary “{boundary['name']}” covers {pixels} of {name}: too few valid pixels to {purpose}. "
+                      "Clear the boundary to analyse the whole file, or choose one that covers more of it.")
 
 
 def clip_note(boundary: dict, inside: int, centres: bool = False) -> str:

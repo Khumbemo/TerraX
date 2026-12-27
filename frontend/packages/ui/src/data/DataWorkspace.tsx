@@ -77,10 +77,13 @@ export default function DataWorkspace({ tool, intro, label, hint, accept, sample
   const files = useUpload(['table', 'raster'], 'a table (CSV, TSV, Excel) or GeoTIFF');
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [metric, setMetric] = useState<string | null>(null);
+  // An image that could not be opened, kept so that changing or clearing the boundary tries it again.
+  const [failed, setFailed] = useState<{ file: StoredFile<RasterMeta>; view: RasterMode; notes?: string[]; message: string } | null>(null);
   const busy = Boolean(job.busy);
   const fail = (m: string) => notify(m, 'error');
 
   const openTable = async (f: StoredFile<TableMeta>, focus: string | null, note?: string) => {
+    setFailed(null);
     const r = await job.run('run', (signal, onProgress) => runJob<TableJob>('table', { file: f.id }, { focus }, { signal, onProgress }), fail);
     if (!r) return false;
     setLoaded({ kind: 'table', file: f, job: r, note });
@@ -89,8 +92,10 @@ export default function DataWorkspace({ tool, intro, label, hint, accept, sample
   };
 
   const openRaster = async (f: StoredFile<RasterMeta>, view: RasterMode, notes?: string[], clearOnError = false) => {
+    setFailed(null);
     const r = await job.run('run', (signal, onProgress) => runJob<RasterJob>('raster', { file: f.id }, { view, boundary }, { signal, onProgress }), msg => {
       fail(msg);
+      if (clearOnError || loaded?.file.id !== f.id) setFailed({ file: f, view, notes, message: msg });
       if (clearOnError) setLoaded(null);
     });
     if (!r) return false;
@@ -164,7 +169,8 @@ export default function DataWorkspace({ tool, intro, label, hint, accept, sample
   useEffect(() => {
     if (lastBoundary.current === boundary) return;
     lastBoundary.current = boundary;
-    if (loaded?.kind === 'raster') changeView(loaded.job.dataset.view, true);
+    if (failed) openRaster(failed.file, failed.view, failed.notes, true);
+    else if (loaded?.kind === 'raster') changeView(loaded.job.dataset.view, true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [boundary]);
 
@@ -191,6 +197,7 @@ export default function DataWorkspace({ tool, intro, label, hint, accept, sample
         </div>
       </div>
       <JobStatus job={job} onCancel={job.cancel} />
+      {failed && <p className="form-error">{failed.message}</p>}
 
       {loaded && ds && (
         <>
