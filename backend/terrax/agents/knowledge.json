@@ -429,7 +429,7 @@
    "phrases": [
     "weather|climate"
    ],
-   "answer": "**Weather & climate** (Tools → Weather & climate) analyses time series:\n\n1. Upload a CSV, TSV or XLSX with a **date column** and one or more variables (rainfall, temperature, humidity, soil moisture, evapotranspiration, solar radiation).\n2. Pick a variable. You get mean ± SD, range, a **Mann–Kendall trend test** with Theil–Sen slope, the monthly seasonal cycle, value classes and a table of values.\n\nFor daily rainfall you also get IMD rainy days (≥ 2.5 mm), the wettest day and the longest dry spell.",
+   "answer": "**Weather & climate** (Tools → Weather & climate) analyses time series:\n\n1. Upload a CSV, TSV or Excel file (XLSX or XLS) with a **date column** and one or more variables (rainfall, temperature, humidity, soil moisture, evapotranspiration, solar radiation).\n2. Pick a variable. You get mean ± SD, range, a **Mann–Kendall trend test** with Theil–Sen slope, the monthly seasonal cycle, value classes and a table of values.\n\nFor daily rainfall you also get IMD rainy days (≥ 2.5 mm), the wettest day and the longest dry spell.",
    "more": "Accepted dates: ISO (2024-06-01), day-first or month-first (01-06-2024), year-day (2024-153) or a year column. TerraX tells you if dates are ambiguous or invalid. Rainfall categories are only applied to daily totals, and a trend over less than two years is flagged as mostly seasonal.",
    "suggestions": [
     "What does the trend test mean?",
@@ -502,7 +502,7 @@
     "(space|aerial|drone) (image|photo)",
     "from (a |my )?photo"
    ],
-   "answer": "**Space & aerial photos** (Tools → Space & aerial photos): upload a JPG, PNG or WebP from a drone, aircraft, satellite snapshot or the ISS. TerraX estimates **green cover** with the Excess Green index and an automatic (Otsu) threshold, and reports **VARI** and colour statistics. Tick “Show vegetation mask” to see what was counted.",
+   "answer": "**Space & aerial photos** (Tools → Space & aerial photos): upload a JPG, PNG, WebP or HEIC from a drone, aircraft, satellite snapshot or the ISS. TerraX estimates **green cover** with the Excess Green index and an automatic (Otsu) threshold, and reports **VARI** and colour statistics. Tick “Show vegetation mask” to see what was counted.",
    "more": "Ordinary photos have no near-infrared band or calibrated reflectance, so haze, shadows and camera white balance change the result. Use it to compare images taken the same way; for NDVI use a multispectral GeoTIFF in Satellite imagery.",
    "suggestions": [
     "What is VARI?",

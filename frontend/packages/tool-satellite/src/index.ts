@@ -7,7 +7,7 @@ registerTool({
   group: 'Remote sensing',
   summary: 'Explore multispectral scenes and compute spectral indices.',
   measures: ['Composites, stretch and pixel inspector', 'NDVI, EVI, SAVI, NDWI, NDMI, NBR, NDBI with cloud masks', 'Multi-date index series and trend'],
-  formats: 'Multiband GeoTIFF · index time series CSV/XLSX',
+  formats: 'Multiband GeoTIFF · index time series CSV/Excel',
   mark: 'Si',
   component: lazyRetry(() => import('./SatelliteTool')),
   map: true,

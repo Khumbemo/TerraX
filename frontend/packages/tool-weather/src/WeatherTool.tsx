@@ -19,7 +19,7 @@ export default function WeatherTool({ onOutput, boundary, target, openFetch }: T
       tool="weather"
       intro="Upload station or reanalysis time series (for example IMD, CHIRPS, ERA5, SMAP or MODIS exports) with a date column: rainfall, temperature, humidity, soil moisture, evapotranspiration or radiation. A climate GeoTIFF (one variable per band) also works."
       label="Climate time series or grid"
-      hint="CSV · TSV · XLSX · GeoTIFF"
+      hint="CSV · TSV · Excel · GeoTIFF"
       accept=".csv,.tsv,.txt,.xlsx,.xls,.tif,.tiff"
       samples={SAMPLES}
       onOutput={onOutput}

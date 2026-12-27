@@ -7,7 +7,7 @@ registerTool({
   group: 'Climate',
   summary: 'Analyse rainfall, temperature, humidity, soil moisture, ET and radiation series.',
   measures: ['Trend test and seasonal cycle', 'IMD rainfall categories and rainy days', 'Soil-moisture and humidity classes'],
-  formats: 'CSV · TSV · XLSX · climate GeoTIFF',
+  formats: 'CSV · TSV · Excel · climate GeoTIFF',
   mark: 'Wc',
   component: lazyRetry(() => import('./WeatherTool')),
   map: false,

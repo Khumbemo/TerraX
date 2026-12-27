@@ -60,9 +60,9 @@ export default function SatelliteTool({ onOutput, boundary, target, openFetch, o
   return (
     <DataWorkspace
       tool="satellite"
-      intro="Upload a multispectral GeoTIFF (Sentinel-2, Landsat, PlanetScope…) to view composites and compute spectral indices, or a vegetation-index time series (CSV/XLSX) for trend analysis."
+      intro="Upload a multispectral GeoTIFF (Sentinel-2, Landsat, PlanetScope…) to view composites and compute spectral indices, or a vegetation-index time series (CSV/Excel) for trend analysis."
       label="Satellite scene or index series"
-      hint="Multiband GeoTIFF · CSV · XLSX"
+      hint="Multiband GeoTIFF · CSV · Excel"
       accept=".tif,.tiff,.csv,.tsv,.txt,.xlsx,.xls"
       samples={SAMPLES}
       onOutput={onOutput}
