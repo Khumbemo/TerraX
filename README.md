@@ -527,6 +527,7 @@ On any machine or VM, `docker compose up --build` runs the web app (nginx), the 
   - Until the map is validated, the area is the mapped loss, which has no interval. Report the emissions from the estimated area.
   - TerraX has no built-in IPCC default biomass values: give a biomass value from field plots or a published estimate for the area, or a biomass map.
 - **Reference labelling.** The app shows each sample point over Esri World Imagery or Sentinel-2 cloudless (2016, 2020), with its pixel outlined and without its map class. The points are shuffled, because their ids run class by class.
+  - A sample labelled in a downloaded file can come back as GeoJSON, CSV or text (as Excel saves them, in any of its encodings and separators) or an Excel workbook; it needs the `id` and `reference` columns.
   - Labels are kept in the browser until the accuracy is computed. "Can't tell" leaves a point out of the estimates.
   - Leaving many points out, especially in one class, can bias the estimates, because the estimators assume the missing points are like the labelled ones.
   - Imagery dates vary by place. For change, compare imagery from before and after the map's two dates.

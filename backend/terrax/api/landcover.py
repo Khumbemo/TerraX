@@ -9,6 +9,7 @@ import io
 import json
 import math
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 from fastapi import APIRouter, Depends, HTTPException
@@ -22,6 +23,7 @@ from ..processing.accuracy import allocate, assess, stratified_sample
 from ..processing.landcover import duplicate_labels, label_key
 from ..processing.rio import Raster, grid_to_lonlat_arrays
 from ..processing.stats import fmt
+from ..processing.table import decode_text, text_rows
 from ..signing import sign_urls
 from .apart import apart
 
@@ -168,26 +170,41 @@ def _sample(job_id: str, req: SampleRequest, m: _Map, art: Path) -> dict:
     }
 
 
-def _read_labels(path, name: str) -> dict[str, str]:
-    """{sample id: reference label} from the returned GeoJSON or CSV."""
-    text = path.read_text(encoding="utf-8-sig")
-    out: dict[str, str] = {}
+def _read_labels(path: Path, name: str) -> dict[str, str]:
+    """{sample id: reference label} from the returned GeoJSON or table, in the encodings and with the separators that
+    spreadsheets save (processing/table.py)."""
+    not_it = HTTPException(400, f"{name} is not the labelled sample: a table needs the columns “id” and “reference”, and GeoJSON needs them as properties of its points.")
+    found: list[tuple[Any, Any]] = []
     if name.lower().endswith((".geojson", ".json")):
         try:
-            fc = json.loads(text)
-        except json.JSONDecodeError:
+            fc = json.loads(decode_text(path.read_bytes()))
+        except (ValueError, RecursionError):
             raise HTTPException(400, f"{name} is not valid JSON.") from None
-        for f in fc.get("features", []):
-            p = {str(k).lower(): v for k, v in ((f or {}).get("properties") or {}).items()}
-            if p.get("id") not in (None, ""):
-                out[str(p["id"]).strip()] = "" if p.get("reference") is None else str(p["reference"]).strip()
-        return out
-    rows = list(csv.DictReader(io.StringIO(text)))
-    for row in rows:
-        p = {str(k).strip().lower(): v for k, v in row.items() if k is not None}
-        if p.get("id"):
-            out[p["id"].strip()] = (p.get("reference") or "").strip()
-    return out
+        feats = fc.get("features") if isinstance(fc, dict) else None
+        for f in feats if isinstance(feats, list) else []:
+            if isinstance(f, dict) and isinstance(f.get("properties"), dict):
+                p = {str(k).strip().lower(): v for k, v in f["properties"].items()}
+                if "id" in p and "reference" in p:
+                    found.append((p["id"], p["reference"]))
+        if not found:
+            raise not_it
+    else:
+        def names(row: list[str]) -> list[str]:
+            return [c.strip().lower() for c in row]
+
+        def is_header(row: list[str]) -> bool:
+            return {"id", "reference"} <= set(names(row))
+
+        try:
+            rows = text_rows(path, is_header)
+        except Exception:  # a damaged workbook, or a field too long to be a table's
+            raise not_it from None
+        top = next((i for i, r in enumerate(rows) if is_header(r)), None)
+        if top is None:
+            raise not_it
+        at_id, at_ref = names(rows[top]).index("id"), names(rows[top]).index("reference")
+        found = [(r[at_id], r[at_ref] if at_ref < len(r) else "") for r in rows[top + 1:] if at_id < len(r)]
+    return {str(i).strip(): "" if ref is None else str(ref).strip() for i, ref in found if i not in (None, "")}
 
 
 @router.post("/api/jobs/{job_id}/validation/accuracy")
@@ -222,14 +239,14 @@ def accuracy(job_id: str, req: AccuracyRequest, who: Principal = Depends(princip
             missing += 1
             continue
         j = by_name.get(label_key(ref))
-        if j is None and ref.isdigit() and 1 <= int(ref) <= k:
+        if j is None and ref.isdecimal() and len(ref) < 10 and 1 <= int(ref) <= k:
             j = int(ref) - 1
         if j is None:
             unknown.add(ref)
             continue
         counts[p["map"] - 1, j] += 1
     if unknown:
-        raise HTTPException(400, f"Reference labels must be one of the map’s classes ({', '.join(labels)}) or their numbers; found {', '.join(sorted(unknown))}.")
+        raise HTTPException(400, f"Reference labels must be one of the map’s classes ({', '.join(labels)}) or their numbers; found {_some(unknown)}.")
     if not counts.sum():
         raise HTTPException(400, "No sample point has a reference label yet. Fill in the “reference” column and upload the file again.")
     unit = "ha" if s["geo"] else "px"
@@ -242,6 +259,12 @@ def accuracy(job_id: str, req: AccuracyRequest, who: Principal = Depends(princip
         out["markdown"] += "\n\n" + em.emissions_markdown(validated, "CO₂ emissions from the estimated loss area")
         out["reddSummary"] = _redd_summary(job_id, out, validated, req.periodYears)
     return out
+
+
+def _some(names: set[str], n: int = 10) -> str:
+    """The first few names, each cut short, so that a wrong file does not make an endless message."""
+    shown = [x if len(x) <= 60 else f"{x[:60]}…" for x in sorted(names)[:n]]
+    return ", ".join(shown) + (f" and {len(names) - n:,} more" if len(names) > n else "")
 
 
 def _redd_summary(job_id: str, acc: dict, validated: dict, period_years: float | None) -> dict:
