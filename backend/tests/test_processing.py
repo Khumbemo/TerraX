@@ -293,9 +293,34 @@ def test_boundary_mask_geographic_holes_and_errors(tmp_path):
     holed = {"name": "sq", "areaM2": 1, "geojson": fc(sq(94.2, 94.5, 25.3, 25.6), sq(94.3, 94.4, 25.4, 25.5))}
     assert boundary_mask(r, grid, holed)[1] == 800
     assert "800 grid cells" in clip_to_boundary(r, grid, holed) and int(np.isfinite(grid.data).sum()) == 800
-    with pytest.raises(ValueError, match="does not overlap"):
+    with pytest.raises(ValueError, match=r"“far” does not overlap g\.tif.*clear the boundary"):
         boundary_mask(r, grid, {"name": "far", "areaM2": 1, "geojson": fc(sq(10, 11, 10, 11))})
     assert clip_to_boundary(r, grid, None) is None
+
+
+def test_a_boundary_that_leaves_too_little_is_named(tmp_path):
+    """A small boundary left on from another tool is the cause to name, not the file."""
+    rng = np.random.default_rng(3)
+    square = lambda x0, x1, y0, y1: {"type": "Polygon", "coordinates": [[[x0, y0], [x1, y0], [x1, y1], [x0, y1], [x0, y0]]]}
+    fc = lambda *geoms: {"type": "FeatureCollection", "features": [{"type": "Feature", "properties": {"class": f"c{i}"}, "geometry": g} for i, g in enumerate(geoms)]}
+    bands = [rng.uniform(0, 1, (100, 100)) for _ in range(3)]
+    r = tif(tmp_path, "scene.tif", bands, res=0.01, epsg=4326, tie=(94, 26))
+    plot = {"name": "plot", "areaM2": 1, "geojson": fc(square(94.201, 94.209, 25.301, 25.309))}
+    named = r"boundary “plot” covers 1 pixel of scene\.tif.*too few valid pixels to {}.*Clear the boundary"
+    with pytest.raises(ValueError, match=named.format("compute slope")):
+        terrain.analyze_terrain(r, plot)
+    with pytest.raises(ValueError, match=named.format("classify")):
+        landcover.classify_land_cover(r, [0, 1, 2], 3, {}, plot)
+    shapes = fc(square(94.6, 94.7, 25.6, 25.7), square(94.8, 94.9, 25.6, 25.7))
+    with pytest.raises(ValueError, match=r"c0, c1.*inside the analysis boundary “plot”.*clear the boundary"):
+        landcover.classify_supervised(r, [0, 1, 2], shapes, {}, "class", plot)
+
+    # Without a boundary the file itself is the cause, and no boundary is mentioned.
+    tiny = tif(tmp_path, "tiny.tif", [b[:2, :2] for b in bands], res=0.01, epsg=4326, tie=(94, 26))
+    for run in (lambda: terrain.analyze_terrain(tiny), lambda: landcover.classify_land_cover(tiny, [0, 1, 2], 5, {})):
+        with pytest.raises(ValueError, match="too few valid pixels") as e:
+            run()
+        assert "boundary" not in str(e.value)
 
 
 def test_boundary_clipping_ndvi_hansen_terrain(tmp_path):

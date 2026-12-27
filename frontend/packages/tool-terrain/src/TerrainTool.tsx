@@ -89,6 +89,7 @@ export default function TerrainTool({ onOutput, boundary, onBoundary }: Props) {
   const files = useUpload<RasterMeta>(['raster'], 'a GeoTIFF elevation model');
   const [dem, setDem] = useState<StoredFile<RasterMeta> | null>(null);
   const [out, setOut] = useState<TerrainJob | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
   const [layer, setLayer] = useState<Layer>('hillshade');
   const [thresholdKm2, setThresholdKm2] = useState('0.5');
   const [flowMethod, setFlowMethod] = useState<FlowMethod>('d8');
@@ -102,8 +103,12 @@ export default function TerrainTool({ onOutput, boundary, onBoundary }: Props) {
 
   const analyse = async (f: StoredFile<RasterMeta>) => {
     if (f.meta.bands > 1) notify(`${f.name} has ${f.meta.bands} bands; band 1 is read as elevation.`);
+    setProblem(null);
     const r = await job.run('run', (signal, onProgress) => runJob<TerrainJob>('terrain', { dem: f.id }, { boundary }, { signal, onProgress }), msg => {
       fail(msg);
+      // Keep the reason in the panel, and the file, so that changing or clearing the boundary runs it again.
+      setProblem(msg);
+      setDem(f);
       // A re-run (new boundary) failed: do not leave results for the old extent on screen.
       setOut(null);
       onOutput(null);
@@ -225,6 +230,7 @@ export default function TerrainTool({ onOutput, boundary, onBoundary }: Props) {
         </div>
       </div>
       <JobStatus job={job} onCancel={job.cancel} />
+      {problem && <p className="form-error">{problem}</p>}
 
       {result && out && image && (
         <div className="result-block">

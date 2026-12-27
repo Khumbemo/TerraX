@@ -61,7 +61,17 @@ def apply_mask(grid: Grid, inside: np.ndarray) -> Grid:
 
 
 def no_overlap(boundary: dict, raster: Raster) -> ValueError:
-    return ValueError(f"The boundary “{boundary['name']}” does not overlap {raster.meta.filename}. Check that both cover the same area.")
+    return ValueError(f"The boundary “{boundary['name']}” does not overlap {raster.meta.filename}. Check that both cover the same area, or clear the boundary to analyse the whole file.")
+
+
+def too_few(boundary: dict | None, raster: Raster, inside: int, purpose: str) -> ValueError:
+    """Not enough pixels to `purpose`: names the boundary when there is one, since it may be left on from another analysis."""
+    name = raster.meta.filename
+    if not boundary:
+        return ValueError(f"{name} has too few valid pixels to {purpose}.")
+    pixels = "1 pixel" if inside == 1 else f"{inside:,} pixels"
+    return ValueError(f"The analysis boundary “{boundary['name']}” covers {pixels} of {name}: too few valid pixels to {purpose}. "
+                      "Clear the boundary to analyse the whole file, or choose one that covers more of it.")
 
 
 def clip_note(boundary: dict, inside: int, centres: bool = False) -> str:

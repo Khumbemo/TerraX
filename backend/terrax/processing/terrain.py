@@ -25,7 +25,7 @@ from .render import grid_rgba, hex_rgb
 from .rio import Ground, Raster
 from .stats import ValueBuffer, fmt, summarize_large
 from .tiles import Strip, StripPlan
-from .zonal import clip_note
+from .zonal import clip_note, too_few
 
 
 class SlopeClass(TypedDict):
@@ -130,7 +130,7 @@ def analyze_terrain(raster: Raster, boundary=None) -> dict:
     elev = summarize_large(elev_vals.values)
     sstats = summarize_large(slope_vals.values)
     if not elev or not sstats:
-        raise ValueError("The DEM has too few valid pixels to compute slope (a 3×3 neighbourhood is needed).")
+        raise too_few(boundary, raster, inside, "compute slope (a 3×3 neighbourhood is needed)")
     relief = elev.max - elev.min
     notes = [
         "Slope and aspect: Horn (1981) 3×3 finite differences; aspect is the compass direction the slope faces (slopes under 2° counted as flat).",

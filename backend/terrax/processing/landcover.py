@@ -17,7 +17,7 @@ from .indices import LANDSAT_C2_L2, LANDSAT_NOTE, looks_landsat_c2
 from .rio import QA_KINDS, Raster, qa_masked
 from .stats import fmt
 from .tiles import Strip, StripPlan
-from .zonal import clip_note
+from .zonal import clip_note, too_few
 
 PALETTE = ["#1b9e77", "#d95f02", "#7570b3", "#e7298a", "#66a61e", "#e6ab02", "#a6761d", "#1f78b4", "#b2df8a", "#fb9a99"]
 
@@ -191,7 +191,7 @@ def classify_land_cover(raster: Raster, bands: list[int], k: int, roles: dict, b
     counts = np.array([m[0] for m in m1], dtype=np.int64)
     n = int(counts.sum())
     if n < k:
-        raise ValueError("Too few valid pixels to classify.")
+        raise too_few(boundary, raster, sum(m[4] for m in m1), "classify")
     mean, sd = _combine_moments(m1, d)
 
     # Pass 2: the training sample, drawn exactly as from one array of all valid cells (row-major order).
@@ -373,7 +373,8 @@ def classify_supervised(raster: Raster, bands: list[int], training: dict, roles:
     found = {int(c): int((y == c).sum()) for c in np.unique(y)}
     missing = [lab for lab in labels if found.get(code[lab], 0) == 0]
     if missing:
-        raise ValueError(f"No valid pixels fall inside the training shapes for: {', '.join(missing)}. Check that the shapes lie on the image.")
+        where = f"on the image and inside the analysis boundary “{boundary['name']}”, or clear the boundary" if boundary else "on the image"
+        raise ValueError(f"No valid pixels fall inside the training shapes for: {', '.join(missing)}. Check that the shapes lie {where}.")
     pixels_total = int(y.size)
     # Balance the classes: at most max_per_class pixels each, drawn at random.
     rng = np.random.default_rng(seed + 202)
