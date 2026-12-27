@@ -25,6 +25,33 @@ def number(params: dict, key: str, default: float, lo: float | None = None, hi: 
     return v
 
 
+def mapping(params: dict, key: str) -> dict:
+    """A setting made of named values; {} when it is not given."""
+    v = params.get(key) or {}
+    if not isinstance(v, dict):
+        raise ToolError(f"“{key}” must be a mapping of names to values.")
+    return v
+
+
+def file_ids(inputs: dict, key: str, message: str) -> list[str]:
+    """An input made of several files, by their ids; [] when it is not given."""
+    v = inputs.get(key) or []
+    if not isinstance(v, list) or not all(isinstance(i, str) and i for i in v):
+        raise ToolError(message)
+    return v
+
+
+def quality(params: dict) -> dict | None:
+    """The scene's mask band and its kind (Sentinel-2 SCL or Landsat QA_PIXEL), or None when none is named."""
+    qa = mapping(params, "qa")
+    if qa.get("kind") not in ("scl", "landsat") or qa.get("band") in (None, ""):
+        return None
+    try:
+        return {"kind": qa["kind"], "band": int(qa["band"])}
+    except (TypeError, ValueError):
+        raise ToolError("The mask band must be a band number.") from None
+
+
 def bands(params: dict, key: str) -> dict:
     raw = params.get(key) or {}
     if not isinstance(raw, dict):
@@ -40,13 +67,37 @@ def bands(params: dict, key: str) -> dict:
     return out
 
 
+def _finite(v: Any) -> bool:
+    """Whether nested lists hold only numbers. Shapely drops the points that have none, and other readers do not."""
+    return all(map(_finite, v)) if isinstance(v, (list, tuple)) else isinstance(v, (int, float)) and math.isfinite(v)
+
+
+def geojson(value: Any, message: str) -> dict:
+    """GeoJSON that came with a request, checked so that its shapes can be read."""
+    from shapely.geometry import shape
+
+    try:
+        feats = value["features"] if value.get("type") == "FeatureCollection" else [value] if value.get("type") == "Feature" else [{"geometry": value}]
+        ok = isinstance(feats, list) and all(isinstance(f.get("properties") or {}, dict) for f in feats)
+        for g in (f.get("geometry") for f in feats):
+            if g is not None:
+                shape(g)
+                ok = ok and isinstance(g["type"], str) and all(_finite(p["coordinates"]) for p in (g["geometries"] if g["type"] == "GeometryCollection" else [g]))
+    except Exception:  # shapely raises many kinds, by what is wrong
+        ok = False
+    if not ok:
+        raise ToolError(message)
+    return value
+
+
 def boundary(params: dict) -> dict | None:
     b = params.get("boundary")
     if not b:
         return None
     if not isinstance(b, dict) or not isinstance(b.get("geojson"), dict):
         raise ToolError("The analysis boundary is not valid GeoJSON.")
-    return {"name": str(b.get("name") or "boundary"), "geojson": b["geojson"], "areaM2": float(b.get("areaM2") or 0)}
+    gj = geojson(b["geojson"], "The analysis boundary is not valid GeoJSON.")
+    return {"name": str(b.get("name") or "boundary"), "geojson": gj, "areaM2": number(b, "areaM2", 0, message="The boundary's area must be a number.") if b.get("areaM2") else 0.0}
 
 
 #: How the screen names each input, for messages about a missing one.

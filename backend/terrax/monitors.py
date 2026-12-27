@@ -36,6 +36,7 @@ Environmental Research Letters 16: 024005 (RADD alerts).
 from __future__ import annotations
 
 import logging
+import math
 import shutil
 import time
 import uuid
@@ -86,11 +87,18 @@ def area_of(geojson: dict) -> tuple[dict, list[float]]:
     from pyproj import Geod
     from shapely.geometry import shape
 
-    feats: list[dict[str, Any]] = (geojson.get("features") or []) if geojson.get("type") == "FeatureCollection" else [{"type": "Feature", "properties": {}, "geometry": geojson}]
-    polys = [f for f in feats if isinstance(f, dict) and (f.get("geometry") or {}).get("type") in ("Polygon", "MultiPolygon")]
+    feats = geojson.get("features") if geojson.get("type") == "FeatureCollection" else [{"type": "Feature", "properties": {}, "geometry": geojson}]
+    polys: list[dict[str, Any]] = [f for f in (feats if isinstance(feats, list) else [])
+                                   if isinstance(f, dict) and isinstance(f.get("geometry"), dict) and f["geometry"].get("type") in ("Polygon", "MultiPolygon")]
     if not polys:
         raise MonitorError("Draw or upload the area to watch as polygons.")
-    shapes = [shape(f["geometry"]) for f in polys]
+    try:
+        shapes = [shape(f["geometry"]) for f in polys]
+        whole = all(math.isfinite(v) for s in shapes for v in s.bounds)  # an empty one has bounds of NaN
+    except Exception:  # shapely raises many kinds, by what is wrong
+        whole = False
+    if not whole:
+        raise MonitorError("A polygon of the area to watch is damaged: each needs at least three corners, with their longitude and latitude in numbers.")
     w = min(s.bounds[0] for s in shapes)
     s_ = min(s.bounds[1] for s in shapes)
     e = max(s.bounds[2] for s in shapes)

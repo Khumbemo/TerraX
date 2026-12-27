@@ -40,6 +40,8 @@ class ToolContext:
         """The stored upload for an id; an empty id (an unused input slot) gives None."""
         if not file_id:
             return None
+        if not isinstance(file_id, str):
+            raise ToolError("Name each input by the id of one uploaded file.")
         try:
             return storage.get_file(file_id)
         except KeyError:

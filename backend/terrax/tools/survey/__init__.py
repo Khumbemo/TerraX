@@ -6,7 +6,7 @@ from datetime import UTC, date, datetime
 
 from ...processing.survey import add_nearest_place, boundary_from_survey, elevation_profile, measure_survey, parse_start, parse_survey_file, survey_markdown
 from .. import tool
-from ..common import clean
+from ..common import clean, geojson, number
 from ..context import ToolContext, ToolError
 
 
@@ -24,18 +24,15 @@ def _wmm(lat: float, lon: float, on: date, required: bool = True) -> dict | None
 
 @tool("survey")
 def run(ctx: ToolContext, inputs: dict, params: dict) -> dict:
-    decl = params.get("declination")
-    decl = None if decl is None or decl == "" else float(decl)
-    if decl is not None and not -90 <= decl <= 90:
-        raise ToolError("Declination must be between −90° and 90° (east positive).")
+    decl = None if params.get("declination") in (None, "") else number(params, "declination", 0, -90, 90, "Declination must be between −90° and 90° (east positive).")
     try:
         on = date.fromisoformat(str(params["surveyDate"])) if params.get("surveyDate") else datetime.now(UTC).date()
     except ValueError:
         raise ToolError("The survey date must be a date such as 2026-03-14.") from None
     auto: dict | None = None  # the World Magnetic Model declination, when none was entered
     if params.get("geojson"):
-        fc = params["geojson"]
-        name, fmt_name = params.get("name") or "Drawn boundary", "Drawn on map"
+        fc = geojson(params["geojson"], "The drawn boundary is not valid GeoJSON.")
+        name, fmt_name = str(params.get("name") or "Drawn boundary"), "Drawn on map"
         warnings: list[str] = []
     else:
         f = ctx.file(inputs.get("file"))

@@ -43,11 +43,12 @@ _ID = re.compile(r"^[a-f0-9]{32}$")
 
 
 def safe_name(name: str) -> str:
-    """A file name without folders or unusual characters (keeps the extension)."""
+    """A file name without folders or unusual characters, at most 180 long (a longer one is cut before its extension)."""
     base = _SAFE.sub("_", os.path.basename(name.replace("\\", "/")).strip())
     if not base.strip("."):  # "", "." and ".." are not file names
         base = "file"
-    return base[:180]
+    ext = m.group() if (m := re.search(r"(\.tar)?\.[^.]{1,20}$", base)) else ""
+    return base[: 180 - len(ext)] + ext if len(base) > 180 else base
 
 
 def new_id() -> str:

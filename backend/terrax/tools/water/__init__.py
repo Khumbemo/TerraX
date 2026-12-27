@@ -14,7 +14,7 @@ from ...processing.radar import PLAUSIBLE_MEDIAN_DB, SCALE_TEXT, detect_scale, l
 from ...processing.rio import Raster, apply_qa, ground_geometry, same_grid, warp_to_grid
 from ...processing.zonal import boundary_mask
 from .. import tool
-from ..common import boundary, class_geotiff, class_overlay, clean, display_grid, distinct_dates, grid_crs, number, raster
+from ..common import bands, boundary, class_geotiff, class_overlay, clean, display_grid, distinct_dates, grid_crs, number, quality, raster
 from ..context import ToolContext, ToolError
 from . import water as wp
 from . import waterbodies as wb
@@ -26,6 +26,11 @@ from . import waterbodies as wb
 BRIGHT_MAX_DEFAULT = 0.3
 HAND_MAX_DEFAULT = 15.0  # m; TerraX's default, to be set from the terrain and the flood heights expected there
 STREAM_KM2_DEFAULT = 0.5  # km² draining to a cell for it to start a channel: the hydrology tool's default
+
+
+def _bands(params: dict, r: Raster) -> dict[str, int]:
+    """The bands named in the settings, or the usual ones of an image with this many."""
+    return bands(params, "bands") if params.get("bands") else guess_band_map(r.meta.bands)
 
 
 def _optical(r: Raster, params: dict, notes: list[str], scales: dict[str, tuple[float, float]] | None = None) -> tuple[np.ndarray, str]:
@@ -41,13 +46,13 @@ def _optical(r: Raster, params: dict, notes: list[str], scales: dict[str, tuple[
                                 "Upload the multiband image (with green and NIR or SWIR1 bands), or the index itself (rescaled to −1…1 if it was stored ×10,000).")
         notes.append(f"{r.meta.filename}: one band, read as a water index (NDWI or MNDWI) already computed.")
         return g.data.astype(np.float64), "Water index (band 1)"
-    roles = {k: int(v) for k, v in (params.get("bands") or guess_band_map(r.meta.bands)).items() if k in ("green", "nir", "swir1") and v is not None}
+    roles = {k: v for k, v in _bands(params, r).items() if k in ("green", "nir", "swir1")}
     if "green" not in roles or not ({"nir", "swir1"} & set(roles)):
         raise ToolError("Name the green band and a NIR or SWIR1 band (MNDWI uses SWIR1, NDWI uses NIR).")
     use = ["green", "swir1" if "swir1" in roles else "nir"]
     grids = r.read_bands([roles[k] for k in use])
-    qa = params.get("qa")
-    if qa and isinstance(qa, dict) and qa.get("kind") in ("scl", "landsat"):
+    qa = quality(params)
+    if qa:
         _, note = apply_qa(r, grids, qa)
         notes.append(f"{r.meta.filename}: {note}")
     arrays = [g.data for g in grids]
@@ -171,8 +176,7 @@ def _hand_note(hand_max: float, amount: str, later: bool) -> str:
 
 def _mask_note(params: dict) -> str | None:
     """A reminder when an optical image is used without its cloud mask."""
-    qa = params.get("qa")
-    if qa and isinstance(qa, dict) and qa.get("kind") in ("scl", "landsat"):
+    if quality(params):
         return None
     return ("No cloud mask was named: bright cloud and snow are left out by their brightness, but cloud shadows are dark and can read as water. "
             "Name the scene's mask band (Sentinel-2 SCL or Landsat QA_PIXEL) to remove them.")
@@ -199,7 +203,7 @@ def _threshold(params: dict, values: np.ndarray, plausible: tuple[float, float],
 
 def _quality(r: Raster, params: dict, water: np.ndarray, notes: list[str], scale: tuple[float, float] = (1.0, 0.0)) -> dict[str, np.ndarray] | None:
     """NDTI (and NDCI with a red-edge band) of the image, NaN outside interior water; None without a red band."""
-    roles = {k: int(v) for k, v in (params.get("bands") or guess_band_map(r.meta.bands)).items() if k in ("green", "red", "rededge") and v is not None}
+    roles = {k: v for k, v in _bands(params, r).items() if k in ("green", "red", "rededge")}
     if r.meta.bands == 1 or "red" not in roles or "green" not in roles:
         notes.append("Water quality was not estimated: it needs the green and red bands of a multispectral image (name the red band).")
         return None

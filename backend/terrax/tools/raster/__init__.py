@@ -10,7 +10,7 @@ from ...processing.render import ramp_rgba
 from ...processing.report import RASTER_METHOD_NOTE, with_quality
 from ...processing.rio import Raster
 from .. import tool
-from ..common import bands, begin_tiles, boundary, class_overlay, clean, finish_tiles, grid_crs, number, raster
+from ..common import bands, begin_tiles, boundary, class_overlay, clean, file_ids, finish_tiles, grid_crs, mapping, number, quality, raster
 from ..context import ToolContext, ToolError
 from .rasterset import analyze_breaks, analyze_stack, breaks_markdown, dataset, raster_report, stack_markdown
 
@@ -18,9 +18,12 @@ from .rasterset import analyze_breaks, analyze_stack, breaks_markdown, dataset, 
 @tool("raster")
 def run(ctx: ToolContext, inputs: dict, params: dict) -> dict:
     r = raster(ctx, inputs, "file", full=True)
-    view = params.get("view") or {"mode": "band", "band": 0}
+    view = mapping(params, "view") or {"mode": "band", "band": 0}
     if view.get("mode") == "index":
-        view = {**view, "bands": bands(view, "bands")}
+        view = {**view, "index": str(view.get("index") or ""), "bands": bands(view, "bands")}
+    else:
+        view = {**view, "band": int(number(view, "band", 0, message="Choose the band to show by its number."))}
+    view["qa"] = quality(view)
     tiles = begin_tiles(ctx, "layer", r.gw, r.gh, r.transform, grid_crs(r), "float32", {"kind": "ramp", "min": 0.0, "max": 1.0}, nodata=float("nan"))
     ds, pv = dataset(r, view, boundary(params), sink=tiles.write if tiles else None)
     ctx.progress(0.6, "Rendering preview")
@@ -42,7 +45,7 @@ def run(ctx: ToolContext, inputs: dict, params: dict) -> dict:
 
 @tool("stack")
 def run_stack(ctx: ToolContext, inputs: dict, params: dict) -> dict:
-    ids = inputs.get("files") or []
+    ids = file_ids(inputs, "files", "List the images by their file ids.")
     if len(ids) < 2:
         raise ToolError("Add at least two images from different dates.")
     rasters = []
@@ -52,8 +55,10 @@ def run_stack(ctx: ToolContext, inputs: dict, params: dict) -> dict:
             raise ToolError(f"{f.name} is not a GeoTIFF raster.")
         rasters.append(Raster(f.path, f.name, max_pixels=settings().max_pixels))
         ctx.progress(0.1 + 0.6 * i / len(ids), f"Reading {f.name}")
-    qa = params.get("qa")
-    r = analyze_stack(rasters, params.get("index"), bands(params, "bands"), qa, boundary(params))
+    qa, index = quality(params), params.get("index")
+    if index is not None and not isinstance(index, str):
+        raise ToolError("Name the index to follow, such as ndvi.")
+    r = analyze_stack(rasters, index, bands(params, "bands"), qa, boundary(params))
     out = {"tool": "satellite", "name": f"{len(r['rows'])}-date {r['label']} series", "markdown": stack_markdown(r), "series": r}
     if params.get("mapBreaks"):
         ctx.progress(0.75, "Testing every pixel for a disturbance")
@@ -61,7 +66,7 @@ def run_stack(ctx: ToolContext, inputs: dict, params: dict) -> dict:
         model = str(params.get("breakModel") or "single")
         consecutive = int(number(params, "consecutive", 3, 2, 6, "Set the observations that confirm a disturbance between 2 and 6."))
         try:
-            b = analyze_breaks(rasters, params.get("index"), bands(params, "bands"), qa, boundary(params), min_drop, model, consecutive)
+            b = analyze_breaks(rasters, index, bands(params, "bands"), qa, boundary(params), min_drop, model, consecutive)
         except ValueError as e:
             raise ToolError(str(e)) from None
         extra = _breaks_outputs(ctx, b, rasters[0])  # every date is on one grid (checked)
