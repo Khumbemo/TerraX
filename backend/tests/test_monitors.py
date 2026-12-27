@@ -1,5 +1,6 @@
 """Forest-loss monitoring (terrax/monitors.py) with a stand-in catalogue: reference, two-observation confirmation, alerts."""
 
+import os
 import shutil
 import time
 from datetime import UTC, datetime
@@ -9,7 +10,8 @@ import pytest
 
 from terrax.services.live import StacItem
 from tests.areas import REL, ground_at
-from tests.test_accounts import new_client, signup, uniq
+from tests.test_accounts import _admin, new_client, signup, uniq
+from tests.test_objectstore import bucket  # noqa: F401
 
 E0, N0 = 600000.0, 2850000.0  # 100 × 100 px of 10 m in EPSG:32646
 
@@ -228,3 +230,217 @@ def test_radar_confirms_loss_that_optical_scenes_miss(app, catalogue, monkeypatc
     m2 = c2.post("/api/monitors", json={"geojson": catalogue["poly"], "settings": {"radar": 0}}).json()
     assert "Radar" not in m2["status"]
     assert all(a["confirmed"] != items["r4"].datetime[:10] for a in monitors.check(m2["id"], now=NOW + 13 * DAY)["alerts"])
+
+
+def _radar_scenes(monkeypatch, scenes):
+    """A Sentinel-1 catalogue: {name: (day, blocks whose VH is 6 dB lower)}; returns its items by name."""
+    import rasterio
+
+    from terrax import monitors
+
+    items = {k: StacItem(id=f"S1A_IW_{k}", datetime=_date(d), cloud=None, epsg=32646) for k, (d, _) in scenes.items()}
+
+    def read(item, bbox, out, match):
+        low = next(v[1] for k, v in scenes.items() if items[k].id == item.id)
+        with rasterio.open(match) as ref:
+            prof = ref.profile | {"count": 2, "dtype": "float32", "nodata": np.nan}
+        vh = np.full((prof["height"], prof["width"]), 10 ** (-13 / 10), dtype=np.float32)
+        for rows, cols in low:
+            vh[rows, cols] = 10 ** (-19 / 10)
+        with rasterio.open(out, "w", **prof) as d:
+            d.write(vh * 4, 1)
+            d.write(vh, 2)
+        return []
+
+    monkeypatch.setattr(monitors, "search_radar", lambda bbox, start, end: [it for it in items.values() if start <= it.datetime[:10] <= end])
+    monkeypatch.setattr(monitors, "read_radar", read)
+    return items
+
+
+def _watch(app, catalogue, **settings):
+    c = new_client(app)
+    signup(c, uniq("watch"))
+    r = c.post("/api/monitors", json={"name": "Block", "geojson": catalogue["poly"], "settings": settings})
+    assert r.status_code == 201, r.text
+    return c, r.json()
+
+
+@pytest.mark.parametrize("later", [False, True], ids=["in one check", "the second tile published later"])
+def test_one_pass_in_two_tiles_is_one_observation(app, catalogue, monkeypatch, later):
+    """Neighbouring Sentinel-2 tiles overlap, so an area there is in both tiles of one pass, seconds apart: the same
+    look at the ground (and at any cloud shadow on it), which cannot confirm itself."""
+    import dataclasses
+
+    from terrax import monitors
+
+    _, m = _watch(app, catalogue, radar=0)
+    s3 = catalogue["items"]["s3"]
+    twin = dataclasses.replace(s3, id="S2B_46RGQ_s3", datetime=s3.datetime.replace("04:30:00Z", "04:30:14Z"))
+    search, read, published = monitors.search_scenes, monitors.read_scene, [not later]
+    monkeypatch.setattr(monitors, "search_scenes", lambda b, s, e, c: search(b, s, e, c) + ([twin] if published[0] and s <= twin.datetime[:10] <= e else []))
+    monkeypatch.setattr(monitors, "read_scene", lambda item, b, out: read(s3 if item.id == twin.id else item, b, out))
+    out = monitors.check(m["id"], now=NOW + 6 * DAY)
+    if later:
+        published[0] = True
+        out = monitors.check(m["id"], now=NOW + 7 * DAY)
+        assert out["status"].startswith("Checked 1 new scene")
+    assert out["alerts"] == [] and "6.04 ha awaits confirmation" in out["status"]
+    # The next pass confirms it, dated from the first.
+    (a,) = monitors.check(m["id"], now=NOW + 11 * DAY)["alerts"]
+    assert (a["firstSeen"], a["confirmed"]) == (s3.datetime[:10], catalogue["items"]["s4"].datetime[:10])
+
+
+def test_a_reference_needs_two_passes_not_two_tiles(app, catalogue, monkeypatch):
+    import dataclasses
+
+    from terrax import monitors
+
+    ref, read = catalogue["items"]["ref1"], monitors.read_scene
+    twin = dataclasses.replace(ref, id="S2B_46RGQ_ref1", datetime=ref.datetime.replace("04:30:00Z", "04:30:14Z"))
+    monkeypatch.setattr(monitors, "search_scenes", lambda b, s, e, c: [ref, twin])
+    monkeypatch.setattr(monitors, "read_scene", lambda item, b, out: read(ref, b, out))
+    _, m = _watch(app, catalogue, radar=0)
+    assert m["status"].startswith("Waiting for scenes") and m["reference"] is None
+
+
+def test_first_seen_is_not_taken_from_a_cancelled_candidate(app, catalogue, monkeypatch):
+    """Block A is low in one optical scene (day 5) and green again in the next (day 10). It is cleared later, when radar
+    sees it on days 40 and 52: that loss was first seen on day 40."""
+    import dataclasses
+
+    from terrax import monitors
+
+    A = (slice(20, 40), slice(20, 50))
+    radar = _radar_scenes(monkeypatch, {"r1": (-50, ()), "r2": (-20, ()), "r3": (40, (A,)), "r4": (52, (A,))})
+    _, m = _watch(app, catalogue)
+    it, read = catalogue["items"], monitors.read_scene
+    green = dataclasses.replace(it["s4"], id="S2B_46RFQ_green")
+    monkeypatch.setattr(monitors, "search_scenes", lambda b, s, e, c: [i for i in (it["s3"], green) if s <= i.datetime[:10] <= e])
+    monkeypatch.setattr(monitors, "read_scene", lambda item, b, out: read(it["ref1"] if item.id == green.id else item, b, out))
+    (a,) = monitors.check(m["id"], now=NOW + 53 * DAY)["alerts"]
+    assert (a["firstSeen"], a["confirmed"]) == (radar["r3"].datetime[:10], radar["r4"].datetime[:10])
+
+
+def test_a_small_patch_that_grows_keeps_its_first_date(app, catalogue, monkeypatch):
+    """Six hectares are confirmed on day 10, under this monitor's 7 ha minimum. Two more beside them are confirmed on day
+    20: the 8 ha alert was first seen on day 5."""
+    import dataclasses
+
+    import rasterio
+
+    from terrax import monitors
+
+    _, m = _watch(app, catalogue, radar=0, minAreaHa=7)
+    it, read = catalogue["items"], monitors.read_scene
+    grown = {k: dataclasses.replace(it["s5"], id=f"S2B_46RFQ_{k}", datetime=_date(d)) for k, d in (("g1", 15), ("g2", 20))}
+
+    def reader(item, bbox, out):
+        if item not in grown.values():
+            return read(it["s3"] if item.id == it["s4"].id else item, bbox, out)
+        read(it["s3"], bbox, out)
+        with rasterio.open(out, "r+") as d:
+            for band, v in ((3, 0.1), (4, 0.15)):
+                a = d.read(band)
+                a[20:40, 50:60] = v  # 2 ha more, next to block A
+                d.write(a, band)
+        return []
+
+    monkeypatch.setattr(monitors, "search_scenes", lambda b, s, e, c: [i for i in (it["s3"], it["s4"], *grown.values()) if s <= i.datetime[:10] <= e])
+    monkeypatch.setattr(monitors, "read_scene", reader)
+    assert monitors.check(m["id"], now=NOW + 11 * DAY)["alerts"] == []
+    (a,) = monitors.check(m["id"], now=NOW + 21 * DAY)["alerts"]
+    assert a["areaHa"] == pytest.approx(G(8), rel=REL)
+    assert (a["firstSeen"], a["confirmed"]) == (it["s3"].datetime[:10], grown["g2"].datetime[:10])
+
+
+def test_radar_starts_once_its_catalogue_answers(app, catalogue, monkeypatch):
+    from terrax import monitors
+
+    def down(*_):
+        raise OSError("no answer")
+
+    monkeypatch.setattr(monitors, "search_radar", down)
+    _, m = _watch(app, catalogue)
+    assert "could not be searched" in m["status"] and "tries again" in m["status"] and "radar" not in m["reference"]
+    E = (slice(5, 15), slice(60, 70))
+    radar = _radar_scenes(monkeypatch, {"r1": (-50, ()), "r2": (-20, ()), "r3": (7, (E,)), "r4": (12, (E,))})
+    out = monitors.check(m["id"], now=NOW + 13 * DAY)
+    assert "Radar reference from 2 Sentinel-1 scenes" in out["status"] and "2 radar scenes" in out["status"]
+    assert monitors.get(m["id"])["reference"]["radar"]["scenes"] == 2
+    assert any(a["firstSeen"] == radar["r3"].datetime[:10] and a["confirmed"] == radar["r4"].datetime[:10] for a in out["alerts"])
+    # Built once: later checks do not repeat it.
+    assert "Radar reference" not in monitors.check(m["id"], now=NOW + 17 * DAY)["status"]
+
+
+def test_radar_can_be_turned_on_later(app, catalogue, monkeypatch):
+    from terrax import monitors
+
+    _radar_scenes(monkeypatch, {"r1": (-50, ()), "r2": (-20, ())})
+    c, m = _watch(app, catalogue, radar=0)
+    assert "radar" not in m["reference"]
+    assert c.patch(f"/api/monitors/{m['id']}", json={"settings": {"radar": 1}}).status_code == 200
+    assert "Radar reference from 2 Sentinel-1 scenes" in monitors.check(m["id"], now=NOW + DAY)["status"]
+
+
+@pytest.mark.parametrize("by_admin", [False, True])
+def test_deleting_an_account_removes_its_monitors_files(app, catalogue, by_admin):
+    from terrax import monitors, storage
+
+    c, m = _watch(app, catalogue)
+    folder = storage.root() / "monitors" / m["id"]
+    assert (folder / "reference.tif").exists()
+    if by_admin:
+        r = _admin(app).delete(f"/api/admin/users/{c.get('/api/auth/me').json()['user']['id']}")
+    else:
+        r = c.post("/api/auth/delete-account", json={"password": "correct horse battery"})
+    assert r.status_code in (200, 204), r.text
+    assert not folder.exists()
+    with pytest.raises(KeyError):
+        monitors.get(m["id"])
+
+
+def test_with_a_bucket_a_new_reference_starts_from_nothing(app, catalogue, bucket, tmp_path):  # noqa: F811
+    from terrax import monitors, storage
+
+    c, m = _watch(app, catalogue, radar=0)
+    folder = storage.root() / "monitors" / m["id"]
+
+    def pending():
+        return monitors._load_state(monitors.get(m["id"]), (100, 100))["pending"].any()
+
+    monitors.check(m["id"], now=NOW + 6 * DAY)
+    assert pending()
+    shutil.copy(folder / "state.npz", tmp_path)  # what a second machine has on its disk
+    assert c.patch(f"/api/monitors/{m['id']}", json={"rebuildReference": True}).status_code == 200
+    assert not pending()
+    shutil.copy(tmp_path / "state.npz", folder)
+    assert not pending()  # nor does that machine go on with it
+
+
+def test_turning_on_a_bucket_later_keeps_what_the_disk_has(app, catalogue, bucket, monkeypatch):  # noqa: F811
+    from terrax import monitors
+
+    name = os.environ["TERRAX_S3_BUCKET"]
+    monkeypatch.setenv("TERRAX_S3_BUCKET", "")
+    _, m = _watch(app, catalogue, radar=0)
+    monitors.check(m["id"], now=NOW + 6 * DAY)
+    built = monitors.get(m["id"])["reference"]["built"]
+    monkeypatch.setenv("TERRAX_S3_BUCKET", name)
+    (a,) = monitors.check(m["id"], now=NOW + 11 * DAY)["alerts"]
+    assert a["areaHa"] == pytest.approx(G(6), rel=REL) and monitors.get(m["id"])["reference"]["built"] == built
+
+
+def test_with_a_bucket_another_machines_last_check_counts(app, catalogue, bucket, tmp_path):  # noqa: F811
+    """Two workers take turns. The one that comes back finds its own older copy on its disk; what the other found and
+    reported meanwhile is in the bucket."""
+    from terrax import monitors, storage
+
+    _, m = _watch(app, catalogue, radar=0)
+    folder = storage.root() / "monitors" / m["id"]
+    monitors.check(m["id"], now=NOW + 6 * DAY)
+    shutil.copytree(folder, tmp_path / "first")
+    assert len(monitors.check(m["id"], now=NOW + 11 * DAY)["alerts"]) == 1  # by the second worker
+    shutil.rmtree(folder)
+    shutil.copytree(tmp_path / "first", folder)
+    (a,) = monitors.check(m["id"], now=NOW + 16 * DAY)["alerts"]
+    assert a["areaHa"] == pytest.approx(G(2), rel=REL)  # D, confirmed now; A was reported by the other

@@ -188,7 +188,7 @@ def _confirms(user: dict[str, Any], password: str) -> bool:
 
 @router.post("/api/auth/delete-account")
 def delete_account(req: DeleteAccount, request: Request, response: Response, p: Principal = Depends(signed_in)) -> dict[str, Any]:
-    """Deletes the account, its sessions, projects, uploads, results and history."""
+    """Deletes the account, its sessions, projects, uploads, results, history and monitors."""
     assert p.user is not None
     if not _confirms(p.user, req.password):
         raise HTTPException(401, "The password is not right." if auth.has_password(p.user) else "Type the account's e-mail address to confirm.")
@@ -464,7 +464,12 @@ def _sso_account(ident: dict[str, Any]) -> dict[str, Any] | str:
 
 
 def purge_owner_data(owner: str) -> None:
-    """Every upload and job of an owner, with its files on disk."""
+    """Every upload, job and forest-loss monitor of an owner, with its files on disk."""
+    from .. import monitors
+
+    if owner.startswith("u:"):  # guests cannot keep monitors
+        for m in monitors.list_for(owner[2:]):
+            monitors.remove(m["id"])
     with db.connect() as c:
         fids = [r[0] for r in c.execute(select(db.files.c.id).where(db.files.c.owner == owner))]
         jids = [r[0] for r in c.execute(select(db.jobs.c.id).where(db.jobs.c.owner == owner))]
