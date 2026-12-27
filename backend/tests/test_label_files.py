@@ -56,7 +56,7 @@ def test_a_table_saved_by_a_spreadsheet_is_read(job, kind):
                   "tab": ("s.txt", text(rows, "\t").encode("utf-16")), "xlsx": ("s.xlsx", workbook(rows))}[kind]
     r = send(name, data)
     assert r.status_code == 200, r.text
-    assert r.json()["samples"] == len(rows) and r.json()["overallAccuracy"] == 1
+    assert r.json()["samples"] == len(rows) and r.json()["overallAccuracy"] == pytest.approx(1)
 
 
 def feature(p):
