@@ -72,6 +72,18 @@ def test_a_guest_cannot_reach_another_guests_files_jobs_or_results(app):
     assert [f["id"] for f in mine["files"]] == [fid] and mine["usedBytes"] > 0
 
 
+def test_a_guest_cannot_compare_another_guests_images(app):
+    """Residential plot takes its images among the settings, not the inputs: they are checked all the same."""
+    a, b = new_client(app), new_client(app)
+    theirs, own = sample(a), sample(b)
+    req = {"tool": "residential", "inputs": {}, "params": {"mode": "photo", "images": [{"file": own}, {"file": theirs}]}}
+    r = b.post("/api/jobs", json=req)
+    assert r.status_code == 404
+    gone = b.post("/api/jobs", json=req | {"params": {"images": [{"file": own}, {"file": "0" * 32}]}})
+    assert gone.status_code == 404 and gone.json() == r.json()  # the same answer as for a file that does not exist
+    assert b.get("/api/jobs").json()["jobs"] == []
+
+
 def test_a_first_visit_gets_one_guest_from_its_first_write(app):
     # A browser's first page load sends many reads at once, none with a cookie. If each read handed out its own guest,
     # the browser would keep whichever answered last, and an upload made under another guest would then be "not found".

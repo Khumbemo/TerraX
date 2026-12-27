@@ -351,7 +351,7 @@ def create_job(req: JobRequest, request: Request, p: Principal = Depends(princip
     if (paused := site.maintenance()) and not p.is_admin:
         raise HTTPException(503, paused)
     ratelimit.check("jobs", p.owner, auth.client_ip(request))
-    for v in _file_ids(req.inputs):
+    for v in [*_file_ids(req.inputs), *storage.param_files(req.params)]:
         auth.own_file(p, v)  # 404 for missing uploads, and for anyone else's
         storage.get_file(v)
     jid = storage.create_job(req.tool, req.inputs, req.params, owner=p.owner)

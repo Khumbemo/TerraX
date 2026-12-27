@@ -225,6 +225,12 @@ def create_job(tool: str, inputs: dict[str, Any], params: dict[str, Any], owner:
     return jid
 
 
+def param_files(params: dict[str, Any]) -> list[str]:
+    """File ids named among a job's settings rather than its inputs: Residential plot's list of images."""
+    images = params.get("images")
+    return [i["file"] for i in images if isinstance(i, dict) and isinstance(i.get("file"), str) and i["file"]] if isinstance(images, list) else []
+
+
 def _history_params(params: dict[str, Any]) -> dict[str, Any]:
     """Settings kept in the history row; drawn boundaries and other large values are left out."""
     return {k: v for k, v in params.items() if len(json.dumps(v, default=str)) <= 500}

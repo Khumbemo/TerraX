@@ -272,9 +272,7 @@ def is_quick(job_id: str) -> bool:
     req = storage.job_request(job_id)
     if req.get("tool") in DOWNLOADERS:
         return False
-    images = (req.get("params") or {}).get("images")
-    listed = [i.get("file") for i in images if isinstance(i, dict)] if isinstance(images, list) else []
-    ids = {x for v in [*(req.get("inputs") or {}).values(), listed] for x in (v if isinstance(v, list) else [v]) if isinstance(x, str) and x}
+    ids = {x for v in [*(req.get("inputs") or {}).values(), storage.param_files(req.get("params") or {})] for x in (v if isinstance(v, list) else [v]) if isinstance(x, str) and x}
     if not ids:
         return False
     size = values = 0
