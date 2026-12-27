@@ -57,6 +57,61 @@ test('account: sign up keeps guest work, history and server projects follow the 
   expect(errors).toEqual([]);
 });
 
+test('a project someone else saved meanwhile is not replaced without asking', async ({ page, browser }) => {
+  const errors = await start(page);
+  const email = unique('owner');
+  await page.click('#account-button');
+  await page.click('#account-tab-signup');
+  await page.fill('#signup-email', email);
+  await page.fill('#signup-password', 'correct horse battery');
+  await page.click('#signup-submit');
+  await expect(page.locator('#account-button')).toHaveText(email);
+  await page.click('#account-button');
+  await page.click('#account-tab-projects');
+  await page.fill('#project-name', 'Shared plot');
+  await page.click('#project-save');
+  const row = page.locator('.projects-panel .history-item', { hasText: 'Shared plot' });
+  await row.locator('button:has-text("Open")').click();
+  await expect(page.locator('.toast', { hasText: '“Shared plot” opened' })).toBeVisible();
+
+  // A second device saves the project, and this one loads the list again afterwards: it has still not seen that version.
+  const other = await browser.newContext();
+  await other.request.post('/api/auth/login', { data: { email, password: 'correct horse battery' } });
+  const id: string = (await (await other.request.get('/api/projects')).json()).projects[0].id;
+  const saved = async () => (await (await other.request.get(`/api/projects/${id}`)).json()).data;
+  const notes = async () => (await saved()).notes;
+  expect((await other.request.put(`/api/projects/${id}`, { data: { data: { ...(await saved()), notes: 'from the other device' } } })).status()).toBe(200);
+  await page.reload();
+  await page.click('#account-button');
+  await page.click('#account-tab-projects');
+
+  const asked: string[] = [];
+  let answers = [true, false];
+  page.on('dialog', d => {
+    asked.push(d.message());
+    return answers.shift() ? d.accept() : d.dismiss();
+  });
+  await row.locator('button:has-text("Update with current")').click();
+  await expect.poll(() => asked.length).toBe(2);
+  expect(asked[1]).toContain('changed on the server');
+  await expect(page.locator('.toast', { hasText: 'was not replaced' })).toBeVisible();
+  expect(await notes()).toBe('from the other device');
+
+  answers = [true, true];
+  await row.locator('button:has-text("Update with current")').click();
+  await expect(page.locator('.toast', { hasText: '“Shared plot” updated.' })).toBeVisible();
+  expect(await notes()).toBeUndefined();
+
+  // It has seen its own version now: no second question.
+  answers = [true];
+  await row.locator('button:has-text("Update with current")').click();
+  await expect.poll(() => asked.length).toBe(5);
+  await expect(page.locator('.toast', { hasText: '“Shared plot” updated.' }).last()).toBeVisible();
+  expect(asked).toHaveLength(5);
+  await other.close();
+  expect(errors).toEqual([]);
+});
+
 test('single sign-on says when it removed the password of an account that was not confirmed', async ({ page }) => {
   await page.goto('/?signin=sso&password=removed');
   await expect(page.locator('.modal-backdrop')).toContainText('password set before was removed');

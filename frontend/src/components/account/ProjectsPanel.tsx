@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { request } from '@terrax/core/api.ts';
+import { ApiError, request } from '@terrax/core/api.ts';
+import { getJSON, setJSON } from '@terrax/core/storage.ts';
 import { parseProject, type Project } from '../../lib/project';
 import { useToast } from '@terrax/ui/toast.tsx';
 
@@ -18,6 +19,10 @@ interface Share {
   canEdit: boolean;
 }
 
+/** The version ("updated" time) of each project this browser last opened or saved, kept like the work itself across a reload. */
+const SEEN = 'project_versions';
+const saw = (p: { id: string; updated: number }) => setJSON(SEEN, { ...getJSON<Record<string, number>>(SEEN, {}), [p.id]: p.updated });
+
 /** Projects kept on the server: the same document as a .terrax.json export, shared with other accounts if wanted. */
 export default function ProjectsPanel({ currentProject, applyProject }: { currentProject: () => Project; applyProject: (p: Project, done: string, own: boolean) => Promise<boolean> }) {
   const notify = useToast();
@@ -34,7 +39,7 @@ export default function ProjectsPanel({ currentProject, applyProject }: { curren
 
   const save = async () => {
     try {
-      await request('/api/projects', { method: 'POST', json: { name: name.trim() || 'Project', data: currentProject() } });
+      saw(await request<ProjectSummary>('/api/projects', { method: 'POST', json: { name: name.trim() || 'Project', data: currentProject() } }));
       notify('Project saved on the server.', 'success');
       load();
     } catch (err) {
@@ -50,7 +55,19 @@ export default function ProjectsPanel({ currentProject, applyProject }: { curren
         if (saved) gone = ` The ${saved === 1 ? 'result' : `${saved} results`} saved in it will be removed from it.`;
       }
       if (!window.confirm(`Replace “${p.name}” with the current boundary, target, reports, results on the map and settings?${gone}`)) return;
-      await request(`/api/projects/${p.id}`, { method: 'PUT', json: { data: next } });
+      const put = (seen: number) => request<ProjectSummary>(`/api/projects/${p.id}`, { method: 'PUT', json: { data: next, seen } }).then(saw);
+      try {
+        await put(getJSON<Record<string, number>>(SEEN, {})[p.id] ?? p.updated);
+      } catch (err) {
+        if (!(err instanceof ApiError) || err.status !== 409) throw err;
+        const now = await request<ProjectSummary>(`/api/projects/${p.id}`);
+        const when = new Date(now.updated * 1000).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+        if (!window.confirm(`“${p.name}” was changed on the server on ${when}, by you on another device or by someone it is shared with. Replace those changes with yours?`)) {
+          notify(`“${p.name}” was not replaced. Open it to see the changes, or save yours as a new project.`, 'info');
+          return load();
+        }
+        await put(now.updated);
+      }
       notify(`“${p.name}” updated.`, 'success');
       load();
     } catch (err) {
@@ -59,8 +76,8 @@ export default function ProjectsPanel({ currentProject, applyProject }: { curren
   };
   const open = async (p: ProjectSummary) => {
     try {
-      const r = await request<{ data: unknown }>(`/api/projects/${p.id}`);
-      await applyProject(parseProject(r.data), `“${p.name}” opened`, p.access === 'owner');
+      const r = await request<ProjectSummary & { data: unknown }>(`/api/projects/${p.id}`);
+      if (await applyProject(parseProject(r.data), `“${p.name}” opened`, p.access === 'owner')) saw(r);
     } catch (err) {
       fail(err);
     }

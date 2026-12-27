@@ -503,6 +503,8 @@ class ProjectIn(BaseModel):
 class ProjectPatch(BaseModel):
     name: str | None = Field(None, min_length=1, max_length=200)
     data: dict[str, Any] | None = None
+    #: The "updated" time of the version the caller has seen. With it, a project changed since is refused (409).
+    seen: float | None = None
 
 
 class ShareIn(BaseModel):
@@ -591,8 +593,15 @@ def update_project(project_id: str, req: ProjectPatch, p: Principal = Depends(re
     if req.data is not None:
         _check_size(req.data)
         values["data"] = _clean(req.data)
+    q = update(db.projects).where(db.projects.c.id == project_id)
+    if req.seen is not None:
+        q = q.where(db.projects.c.updated == req.seen)
     with db.connect() as c:
-        c.execute(update(db.projects).where(db.projects.c.id == project_id).values(**values))
+        n = c.execute(q.values(**values)).rowcount
+    if not n and req.seen is None:  # deleted a moment ago
+        raise KeyError(project_id)
+    if not n:
+        raise HTTPException(409, "This project was changed on the server after you opened it.")
     return _summary(pr | values, access)
 
 

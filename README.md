@@ -142,6 +142,7 @@ Results with a place on the map stay there when you open another tool or run one
 
 - Pictures stay on the server and are deleted as usual (by default after 72 hours for guests, 30 days for accounts). A result whose picture is gone stays in the list, marked "No longer on the server. Run it again.", with its legend and shapes.
 - People you share a project with see your results' names, file names, legends and shapes, but not the pictures.
+- "Update with current" asks first when the project was changed on the server since you last opened or saved it, on another device or by someone it is shared with.
 - A project with results replaces those on the map; TerraX asks first.
 
 ### Base maps and overlays

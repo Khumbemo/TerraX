@@ -199,6 +199,26 @@ def test_bearer_tokens_work_for_scripts(app):
 # ── Projects ─────────────────────────────────────────────────────────────────
 
 
+def test_a_shared_project_is_not_overwritten_unseen(app):
+    """Two people open the same project; the second to save is told that it changed meanwhile."""
+    owner, friend = new_client(app), new_client(app)
+    signup(owner, uniq("first"))
+    fe = uniq("second")
+    signup(friend, fe)
+    pr = owner.post("/api/projects", json={"name": "Shared", "data": {"version": 1, "notes": "start"}}).json()
+    url = f"/api/projects/{pr['id']}"
+    owner.post(f"{url}/shares", json={"email": fe, "canEdit": True})
+    seen = friend.get("/api/projects").json()["projects"][0]["updated"]
+    saved = owner.put(url, json={"data": {"version": 1, "notes": "owner's"}, "seen": pr["updated"]})
+    assert saved.status_code == 200
+    late = friend.put(url, json={"data": {"version": 1, "notes": "friend's"}, "seen": seen})
+    assert late.status_code == 409 and "changed" in late.json()["detail"]
+    assert owner.get(url).json()["data"]["notes"] == "owner's"
+    # Having seen that version, or without saying what was seen (as before), the save goes through.
+    assert friend.put(url, json={"data": {"version": 1, "notes": "friend's"}, "seen": saved.json()["updated"]}).status_code == 200
+    assert owner.put(url, json={"name": "Renamed"}).status_code == 200
+
+
 def test_projects_saved_on_the_server_and_shared(app):
     owner, friend, stranger = new_client(app), new_client(app), new_client(app)
     signup(owner, (oe := uniq("own")))
