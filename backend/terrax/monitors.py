@@ -4,19 +4,21 @@ A monitor keeps, in ``<storage>/monitors/<id>/`` (and the bucket, with object st
 
 * ``reference.tif``: NDVI of a cloud-free median composite of the clearest recent scenes (services.live.composite_s2),
   built when the monitor is created. Forest is NDVI ≥ `forestNdvi` (0.5) on it.
-* ``state.npz``: per pixel, whether a drop is pending confirmation (and since which scene date), confirmed, or already
+* ``state.npz``: per pixel, whether a drop is pending confirmation (and since which scene), confirmed, or already
   reported.
 
 Each check reads the scenes published since the last one, oldest first, onto the reference grid with their own cloud
 mask (SCL). A clear forest pixel whose NDVI is at least `drop` (0.2) below the reference is a candidate. A candidate
 is confirmed when the pixel's next clear observation is a candidate too (a clear observation that is not resets it;
 cloudy ones do not count), the two-observation rule of the GLAD and RADD forest alerts, which removes most single-scene
-false alarms from undetected cloud, haze and shadow. Confirmed pixels form patches; a patch of at least `minAreaHa`
+false alarms from undetected cloud, haze and shadow. Two scenes less than an hour apart are one observation: they are
+neighbouring tiles of one pass, which overlap, and show the same clouds and shadows. Confirmed pixels form patches; a patch of at least `minAreaHa`
 (0.5 ha) becomes an alert, stored with its polygons and e-mailed to the owner.
 
 With `radar` on (the default), Sentinel-1 RTC scenes are used too, since cloud can hide the ground from Sentinel-2 for
 weeks in the monsoon. A radar reference, ``radar_reference.tif``, is the median VH backscatter (dB) of the scenes of the
-same 120 days, each read onto the reference grid and speckle-filtered (Lee 1980); a forest pixel whose VH in a new
+same 120 days, each read onto the reference grid and speckle-filtered (Lee 1980), built with the NDVI reference or, when
+that did not work or radar was off then, at the next check; a forest pixel whose VH in a new
 scene is at least `vhDrop` (3 dB) below it is a radar candidate. Clearing removes the canopy's volume scattering, so
 VH usually falls. Each sensor keeps its own pending state, and a radar drop is confirmed only by the next radar
 observation (an optical one only by the next clear optical one), so speckle cannot confirm or cancel an optical
@@ -58,6 +60,9 @@ RADAR_REFERENCE_SCENES = 10  # the most recent Sentinel-1 scenes of the referenc
 REFERENCE_DAYS = 120  # the reference composite uses scenes from this many days before the monitor is created
 REFERENCE_SCENES = 6
 SCENES_PER_CHECK = 8
+#: Scenes closer in time than this, minutes, are one pass. A satellite comes back over a place after one orbit at the
+#: earliest: 100.6 minutes for Sentinel-2, 98.7 for Sentinel-1 (175 orbits in 12 days), both from ESA's orbit pages.
+SAME_PASS_MIN = 60
 MAX_SIDE_KM = 14  # Sentinel-2 windows are read at 10 m, at most 1,500 pixels a side
 
 
@@ -195,8 +200,10 @@ def _folder(mid: str) -> Path:
 
 
 def _local(mid: str, name: str) -> Path | None:
+    """A monitor's file on this disk, or None. With a bucket, its copy comes first: these files change, and the last
+    check may have run on another machine."""
     p = _folder(mid) / name
-    if not p.exists() and objectstore.enabled():
+    if objectstore.enabled():
         objectstore.download(f"monitors/{mid}/{name}")
     return p if p.exists() else None
 
@@ -206,21 +213,28 @@ def _saved(path: Path) -> None:
         objectstore.upload(path)
 
 
-def _load_state(mid: str, shape: tuple[int, int]) -> dict[str, np.ndarray]:
-    fresh = {"pending": np.zeros(shape, dtype=bool), "since": np.zeros(shape, dtype=np.int32), "confirmed": np.zeros(shape, dtype=bool),
-             "reported": np.zeros(shape, dtype=bool), "r_pending": np.zeros(shape, dtype=bool), "r_since": np.zeros(shape, dtype=np.int32),
-             "by_radar": np.zeros(shape, dtype=bool)}
-    p = _local(mid, "state.npz")
+def _forget(mid: str, name: str) -> None:
+    (_folder(mid) / name).unlink(missing_ok=True)
+    if objectstore.enabled():
+        objectstore.delete(f"monitors/{mid}/{name}")
+
+
+def _load_state(m: dict[str, Any], shape: tuple[int, int]) -> dict[str, np.ndarray]:
+    fresh = {k: np.zeros(shape, dtype=bool) for k in ("pending", "confirmed", "reported", "r_pending", "by_radar")}
+    # First low scene of a candidate: its day, for the alert, and its minute, to tell passes apart.
+    fresh |= {k: np.zeros(shape, dtype=np.int32) for k in ("since", "r_since", "low_at", "r_low_at")}
+    p = _local(m["id"], "state.npz")
     if p is not None:
         with np.load(p) as z:
-            fresh.update({k: z[k] for k in z.files})
+            if "built" not in z.files or float(z["built"]) == m["reference"]["built"]:  # else it belongs to an earlier reference
+                fresh.update({k: z[k] for k in z.files if k in fresh})
     return fresh
 
 
-def _save_state(mid: str, state: dict[str, np.ndarray]) -> None:
-    p = _folder(mid) / "state.npz"
-    np.savez_compressed(p, pending=state["pending"], since=state["since"], confirmed=state["confirmed"], reported=state["reported"],
-                        r_pending=state["r_pending"], r_since=state["r_since"], by_radar=state["by_radar"])
+def _save_state(m: dict[str, Any], state: dict[str, np.ndarray]) -> None:
+    p = _folder(m["id"]) / "state.npz"
+    arrays: dict[str, Any] = {**state, "built": np.float64(m["reference"]["built"])}
+    np.savez_compressed(p, **arrays)
     _saved(p)
 
 
@@ -285,7 +299,7 @@ def build_radar_reference(m: dict[str, Any], start: str, end: str) -> str:
     try:
         items = sorted(search_radar(m["bbox"], start, end), key=lambda i: i.datetime, reverse=True)[:RADAR_REFERENCE_SCENES]
     except (ValueError, OSError) as err:
-        return f" Radar: the Sentinel-1 catalogue could not be searched ({err}); optical scenes only for now."
+        return f" Radar: the Sentinel-1 catalogue could not be searched ({err}); optical scenes only for now, and TerraX tries again at the next check."
     stack, dates = [], []
     with tempfile.TemporaryDirectory(dir=storage.root()) as tmp:
         for item in items:
@@ -296,8 +310,8 @@ def build_radar_reference(m: dict[str, Any], start: str, end: str) -> str:
                 continue
             stack.append(_vh_db(path))
             dates.append(item.datetime)
-    if len(stack) < 2:
-        return " Radar: fewer than two Sentinel-1 scenes in the reference period, so radar is not used."
+    if _passes(dates) < 2:
+        return " Radar: fewer than two Sentinel-1 passes could be read for the reference period, so radar is not used; TerraX tries again at the next check."
     with np.errstate(all="ignore"):
         median = np.nanmedian(np.stack(stack), axis=0).astype(np.float32)
     with rasterio.open(ref) as src:
@@ -327,6 +341,18 @@ def _day(iso: str) -> int:
     return date.fromisoformat(iso[:10]).toordinal()
 
 
+def _minute(iso: str) -> int:
+    """Minutes since 1970 of a scene's time (of its day, when the catalogue gives no time)."""
+    t = datetime.fromisoformat(iso)
+    return int((t if t.tzinfo else t.replace(tzinfo=UTC)).timestamp() // 60)
+
+
+def _passes(times: list[str]) -> int:
+    """How many passes of the satellite scenes at these times come from (see SAME_PASS_MIN)."""
+    minutes = sorted(_minute(t) for t in times)
+    return sum(1 for i, t in enumerate(minutes) if i == 0 or t - minutes[i - 1] >= SAME_PASS_MIN)
+
+
 def build_reference(m: dict[str, Any], now: float) -> str:
     """The reference NDVI from the clearest scenes of the last REFERENCE_DAYS days; returns the status message."""
     import rasterio
@@ -334,8 +360,8 @@ def build_reference(m: dict[str, Any], now: float) -> str:
     end = datetime.fromtimestamp(now, UTC).date()
     start = end - timedelta(days=REFERENCE_DAYS)
     items = sorted(search_scenes(m["bbox"], start.isoformat(), end.isoformat(), m["settings"]["maxCloud"]), key=lambda i: (i.cloud if i.cloud is not None else 100))
-    if len(items) < 2:
-        return (f"Waiting for scenes: fewer than two Sentinel-2 scenes under {m['settings']['maxCloud']:g} % cloud between {start} and {end} "
+    if _passes([i.datetime for i in items]) < 2:
+        return (f"Waiting for scenes: Sentinel-2 passes under {m['settings']['maxCloud']:g} % cloud on fewer than two dates between {start} and {end} "
                 "for the reference image. TerraX tries again at the next check.")
     chosen = items[:REFERENCE_SCENES]
     folder = _folder(m["id"])
@@ -353,12 +379,12 @@ def build_reference(m: dict[str, Any], now: float) -> str:
         dst.write(ndvi, 1)
         dst.set_band_description(1, "reference NDVI")
     _saved(ref)
-    (folder / "state.npz").unlink(missing_ok=True)
+    _forget(m["id"], "state.npz")
     newest = max(i.datetime for i in items)  # later scenes are the ones to watch
     reference = {"scenes": info["scenes"], "dates": info["dates"], "built": now}
     change(m["id"], reference=reference, last_scene=newest)
     m.update(last_scene=newest, reference=reference)
-    (folder / "radar_reference.tif").unlink(missing_ok=True)
+    _forget(m["id"], "radar_reference.tif")
     radar = build_radar_reference(m, start.isoformat(), end.isoformat()) if m["settings"].get("radar", 0) else ""
     return f"Reference built from {len(info['scenes'])} scenes ({info['dates'][0]} to {info['dates'][-1]}).{radar} Watching for new scenes."
 
@@ -420,12 +446,15 @@ def _check_scenes(m: dict[str, Any], now: float) -> tuple[str, list[dict[str, An
     start = since[:10] or datetime.fromtimestamp(now - 30 * 86400, UTC).date().isoformat()
     end = datetime.fromtimestamp(now, UTC).date().isoformat()
     items = sorted((i for i in search_scenes(m["bbox"], start, end, s["maxCloud"]) if i.datetime > since), key=lambda i: i.datetime)[:SCENES_PER_CHECK]
-    # Radar, when on and its reference exists: the Sentinel-1 scenes since the last one looked at.
+    # Radar, when on: its reference first if there is none yet, then the Sentinel-1 scenes since the last one looked at.
+    radar_note = ""
+    if s.get("radar", 0) and not (m["reference"] or {}).get("radar"):
+        built = datetime.fromtimestamp((m["reference"] or {}).get("built") or m["created"], UTC).date()  # the NDVI reference's 120 days
+        radar_note = build_radar_reference(m, (built - timedelta(days=REFERENCE_DAYS)).isoformat(), built.isoformat())
     radar_info = (m["reference"] or {}).get("radar") or {}
     radar_ref_path = _local(m["id"], "radar_reference.tif") if s.get("radar", 0) and radar_info else None
     radar_since = radar_info.get("last", "")
     radar_items: list[Any] = []
-    radar_note = ""
     if radar_ref_path is not None:
         try:
             radar_items = sorted((i for i in search_radar(m["bbox"], radar_since[:10] or start, end) if i.datetime > radar_since), key=lambda i: i.datetime)[:SCENES_PER_CHECK]
@@ -446,7 +475,7 @@ def _check_scenes(m: dict[str, Any], now: float) -> tuple[str, list[dict[str, An
                 ref_vh = rr.read(1)
         inside = rows_mask(ref_r, boundary_in_crs(ref_r, {"geojson": m["geojson"]}), 0, ref.height)
         geo = ground_geometry(ref_r.meta, ref.width, ref.height)
-        state = _load_state(m["id"], ref_ndvi.shape)
+        state = _load_state(m, ref_ndvi.shape)
         forest = inside & np.isfinite(ref_ndvi) & (ref_ndvi >= s["forestNdvi"])
         cell_rows = geo.cell_area if geo else np.ones(ref.height)
         new_alerts: list[dict[str, Any]] = []
@@ -472,22 +501,26 @@ def _check_scenes(m: dict[str, Any], now: float) -> tuple[str, list[dict[str, An
                 if kind == "optical":
                     red, nir = _on_grid(path, grid, 3, False), _on_grid(path, grid, 4, False)
                     clear = forest & ~qa_masked("scl", _on_grid(path, grid, 5, True)) & np.isfinite(red) & np.isfinite(nir)
-                    drop = clear & (_ndvi(red, nir) - ref_ndvi <= -s["drop"]) & ~state["reported"]
-                    pend, when = "pending", "since"
+                    drop = clear & (_ndvi(red, nir) - ref_ndvi <= -s["drop"]) & ~state["confirmed"]
+                    pend, when, low_at = "pending", "since", "low_at"
                 else:
                     assert ref_vh is not None
                     vh = _vh_db(path)
                     clear = forest & np.isfinite(vh) & np.isfinite(ref_vh)  # radar sees through cloud
                     with np.errstate(invalid="ignore"):
-                        drop = clear & (vh - ref_vh <= -s["vhDrop"]) & ~state["reported"]
-                    pend, when = "r_pending", "r_since"
+                        drop = clear & (vh - ref_vh <= -s["vhDrop"]) & ~state["confirmed"]
+                    pend, when, low_at = "r_pending", "r_since", "r_low_at"
                 # Two observations in a row from the same sensor: a clear one that is not low resets that sensor's
-                # candidate; cloudy (optical) observations keep it.
-                confirm = drop & state[pend]
-                state[when] = np.where(drop & ~state[pend], today, state[when])
+                # candidate; cloudy (optical) observations keep it. Another tile of the pass that made it a candidate
+                # is the same observation.
+                minute = _minute(item.datetime)
+                confirm = drop & state[pend] & (minute - state[low_at] >= SAME_PASS_MIN)
+                first_low, cancelled = drop & ~state[pend], clear & ~drop & ~state["confirmed"]
+                for key, value in ((when, today), (low_at, minute)):
+                    state[key] = np.where(first_low, value, np.where(cancelled, 0, state[key]))
                 state[pend] = (state[pend] & ~clear) | drop
                 if kind == "radar":
-                    state["by_radar"] |= confirm & ~state["confirmed"]
+                    state["by_radar"] |= confirm
                 state["confirmed"] |= confirm
                 state["pending"] &= ~state["confirmed"]
                 state["r_pending"] &= ~state["confirmed"]
@@ -524,7 +557,7 @@ def _check_scenes(m: dict[str, Any], now: float) -> tuple[str, list[dict[str, An
                     reference["radar"] = dict(reference.get("radar") or {}) | {"last": radar_since}
                     change(m["id"], reference=reference)
                     m["reference"] = reference
-                _save_state(m["id"], state)
+                _save_state(m, state)
     pending_ha = float(((state["pending"] | state["r_pending"]) * cell_rows[:, None]).sum()) / 1e4
     looked = [f"{read['optical']} new scene{'s' if read['optical'] != 1 else ''} up to {since[:10]}"]
     if radar_items:
