@@ -60,6 +60,14 @@ services:
     healthcheck:
       disable: true
 
+  quick-worker:
+    <<: *backend
+    # Runs small jobs only (terrax/tasks.py, is_quick), one at a time, so that they do not wait behind large ones. Uses about
+    # 250 MB while idle; without it (docker compose up --scale quick-worker=0) small jobs wait their turn with the others.
+    command: ["celery", "-A", "terrax.tasks", "worker", "--loglevel=INFO", "--queues=quick", "--concurrency=1"]
+    healthcheck:
+      disable: true
+
   beat:
     <<: *backend
     # Hourly: deletes expired uploads and results (guests after TERRAX_RETENTION_HOURS, accounts after
