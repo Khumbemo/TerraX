@@ -119,7 +119,8 @@ def _copies(path: Path) -> Path:
 def north_up(path: Path, heights: bool = False) -> Path:
     """`path`, or for an image whose rows do not run west to east from the north, a north-up copy of it
     (cells copied from the nearest one, so classes, flags and digital numbers keep their values; `heights` are interpolated
-    between the four nearest, as copied ones would form steps that a slope is made of).
+    between the four nearest, as copied ones would form steps that a slope is made of; canopy heights are copied, as
+    interpolating them would spread crown edges).
 
     Everything that reads rasters here takes a raster's bounding box as its grid. For a rotated image that box is larger
     than the image, so areas came out too large and slopes too gentle."""
@@ -178,7 +179,7 @@ class Raster:
     Tools that hold the whole grid in memory use the default budget
     (TERRAX_GRID_PIXELS); tools that work in strips pass the larger
     full-resolution budget (TERRAX_MAX_PIXELS) and read with `read_rows`.
-    `heights` marks elevation and canopy height rasters, which are interpolated when a rotated image is turned north-up.
+    `heights` marks elevation rasters, which are interpolated when a rotated image is turned north-up.
     """
 
     def __init__(self, path: Path, filename: str | None = None, max_pixels: int | None = None, heights: bool = False):

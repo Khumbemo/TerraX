@@ -12,7 +12,7 @@ from ...processing.rio import Ground, Raster, grid_to_lonlat_arrays
 from ...processing.stats import fmt
 from ...processing.terrain import ASPECTS, CONTOUR_TOLERANCE, SLOPE_CLASSES, analyze_terrain, contours_geojson, flow_routing, nice_interval, slope_rgba, stream_lines, terrain_markdown
 from .. import tool
-from ..common import DISPLAY_SIDE, begin_tiles, boundary, clean, display_grid, finish_tiles, grid_crs, number, raster, save_npz
+from ..common import DISPLAY_SIDE, FILL_NOTE, begin_tiles, boundary, clean, display_grid, finish_tiles, grid_crs, mark_undeclared_fill, number, raster, save_npz
 from ..context import ToolContext, ToolError
 
 WETNESS_COLORS = ["#f6efd2", "#a6cee3", "#3a87c0", "#0b3b78"]  # dry → wet
@@ -112,29 +112,6 @@ def watershed_line(area_m2: float, mean_elevation: float | None, mean_slope: flo
     return f"- Watershed: {fmt(area_m2 / 1e6, 4)} km² ({fmt(area_m2 / 1e4, 4)} ha), mean elevation {fmt(mean_elevation)} m, mean slope {fmt(mean_slope, 3)}°."
 
 
-#: Values DEM software writes for "no data". A file that does not declare one can still contain them; read as heights
-#: they make cliffs of thousands of metres at every gap and ruin every statistic.
-FILL_VALUES = (-9999.0, -99999.0, -32768.0, -32767.0, -3.4028234663852886e38)
-#: A fill value is only taken as such when every real height is at least this far above it (m).
-FILL_GAP_M = 1000.0
-
-
-def undeclared_fill(r: Raster) -> float | None:
-    """The standard fill value found in a DEM that declares no nodata: present, and far below every other value."""
-    if r.meta.nodata is not None:
-        return None
-    (v,) = r.overview([0])
-    v = v[np.isfinite(v)]
-    for fv in FILL_VALUES:
-        hit = v == np.float32(fv)
-        if hit.any() and not hit.all() and float(v[~hit].min()) >= fv + FILL_GAP_M:
-            return fv
-    return None
-
-
-FILL_NOTE = "declares no no-data value, but contains"
-
-
 ZERO_NOTE = "are exactly 0 m, while every other height is"
 #: Zeros are pointed out when no other height is lower than this (m); a real coast has every height in between.
 ZERO_GAP_M = 10.0
@@ -163,11 +140,7 @@ def _dem(ctx: ToolContext, inputs: dict) -> Raster:
     if r.meta.bands >= 3:
         raise ToolError(f"{r.meta.filename} has {r.meta.bands} bands, so it looks like an image rather than an elevation model, which has one band of heights. "
                         "Use a DEM such as SRTM, Copernicus GLO-30 or a LiDAR terrain model.")
-    fv = undeclared_fill(r)
-    if fv is not None:
-        r.meta.nodata = fv
-        r.meta.warnings.append(f"{r.meta.filename} {FILL_NOTE} {fv:g}, a standard fill value at least {FILL_GAP_M:,.0f} m below every "
-                               f"other height; those cells were treated as no data. If {fv:g} is a real height here, set the file's no-data value to something else.")
+    mark_undeclared_fill(r)
     zeros = _zero_note(r)
     if zeros:
         r.meta.warnings.append(zeros)

@@ -82,6 +82,85 @@ def test_slope_of_a_plane_on_a_rotated_grid(client, tmp_path, void):
     assert res["terrain"]["aspectCounts"][2] == max(res["terrain"]["aspectCounts"])  # it falls to the east
 
 
+def _stand(transform):
+    """Crowns 14 m apart (heights 12-24 m) on bare ground, sampled at the cell centres of a 1 m grid."""
+    rng = np.random.default_rng(4)
+    x, y = (a.ravel() + rng.uniform(-1.5, 1.5, a.size) for a in np.meshgrid(np.arange(60, 240, 14), np.arange(60, 240, 14)))
+    heights = rng.uniform(12, 24, x.size)
+    j, i = np.meshgrid(np.arange(300) + 0.5, np.arange(300) + 0.5)
+    east, north = transform * (j, i)
+    chm = np.zeros(east.shape)
+    for a, b, h in zip(x, y, heights, strict=True):
+        r = (3.75 - 0.179 * h + 0.0124 * h * h) / 2
+        d = np.hypot(east - E0 - a, north - N0 - b)
+        chm = np.maximum(chm, np.where(d < r, h * (1 - 0.5 * (d / r) ** 2), 0))
+    return chm, x.size
+
+
+@pytest.mark.parametrize("split", [False, True], ids=["chm", "dsm-dtm"])
+@pytest.mark.parametrize("degrees", [0, 20, 45])
+def test_canopy_cover_and_trees_on_a_rotated_grid(client, tmp_path, degrees, split):
+    """Interpolating a height raster spreads crown edges into the gaps: 7 % cover read as 10 %."""
+    turned = Affine.translation(E0 + 150, N0 + 150) * Affine.rotation(degrees) * Affine.scale(1, -1) * Affine.translation(-150, -150)
+    chm, trees = _stand(turned)
+    if split:  # the same stand on a 35-degree slope
+        j, i = np.meshgrid(np.arange(300) + 0.5, np.arange(300) + 0.5)
+        ground = 1000 + (turned * (j, i))[0] * math.tan(math.radians(35)) - E0 * math.tan(math.radians(35))
+        files = {"dsm": (chm + ground), "dtm": ground}
+    else:
+        files = {"chm": chm}
+    ids = {k: upload(client, tif(tmp_path / f"{k}.tif", v, "EPSG:32646", turned)) for k, v in files.items()}
+    c = run(client, "canopy", ids, {"threshold": 2, "minTree": 5})["canopy"]
+    assert c["cover"] == pytest.approx((chm >= 2).mean(), rel=0.02)
+    assert c["height"]["mean"] == pytest.approx(chm[chm >= 2].mean(), rel=0.02)
+    assert c["trees"]["count"] == pytest.approx(trees, rel=0.02)
+
+
+@pytest.mark.parametrize("degrees", [0, 20])
+def test_an_undeclared_hole_in_a_canopy_raster_is_no_data(client, tmp_path, degrees):
+    turned = Affine.translation(E0 + 150, N0 + 150) * Affine.rotation(degrees) * Affine.scale(1, -1) * Affine.translation(-150, -150)
+    chm, _ = _stand(turned)
+    share = (np.delete(chm, slice(100, 140), axis=0) >= 2).mean()
+    chm[100:140] = -9999
+    res = run(client, "canopy", {"chm": upload(client, tif(tmp_path / "chm.tif", chm, "EPSG:32646", turned))}, {"threshold": 2, "minTree": 5})
+    assert res["canopy"]["cover"] == pytest.approx(share, rel=0.02)
+    assert sum("contains -9999" in n for n in res["notes"]) == 1
+
+
+@pytest.mark.parametrize("coarse", [False, True], ids=["same grid", "coarser ground"])
+def test_undeclared_holes_in_surface_and_ground_models_are_no_data(client, tmp_path, coarse):
+    chm, _ = _stand(upright := from_origin(E0, N0 + 300, 1, 1))
+    share = (np.delete(chm, slice(100, 140), axis=0) >= 2).mean()
+    dsm, dtm = chm + 900, np.full((150, 150) if coarse else (300, 300), 900.0)
+    dsm[100:140] = -9999
+    dtm[50:70] = -9999
+    if not coarse:
+        dtm[50:70], dtm[100:140] = 900, -9999
+    ids = {"dsm": upload(client, tif(tmp_path / "dsm.tif", dsm, "EPSG:32646", upright)),
+           "dtm": upload(client, tif(tmp_path / "dtm.tif", dtm, "EPSG:32646", from_origin(E0, N0 + 300, 2, 2) if coarse else upright))}
+    res = run(client, "canopy", ids, {"threshold": 2, "minTree": 5})
+    assert res["canopy"]["cover"] == pytest.approx(share, rel=0.02)
+    assert res["canopy"]["height"]["max"] < 25 and sum("contains -9999" in n for n in res["notes"]) == 2
+
+
+def test_a_rotated_ground_model_finer_or_coarser_than_the_surface_is_interpolated(client, tmp_path):
+    """On a 35-degree slope, a copied 2 m ground model would be up to 0.7 m off under every crown."""
+    turned = Affine.translation(E0 + 150, N0 + 150) * Affine.rotation(20) * Affine.scale(1, -1) * Affine.translation(-150, -150)
+    chm, trees = _stand(turned)
+    j, i = np.meshgrid(np.arange(300) + 0.5, np.arange(300) + 0.5)
+    slope = math.tan(math.radians(35))
+    dsm = chm + 1000 + ((turned * (j, i))[0] - E0) * slope
+    coarse = turned * Affine.translation(-10, -10) * Affine.scale(2)
+    j, i = np.meshgrid(np.arange(160) + 0.5, np.arange(160) + 0.5)
+    dtm = 1000 + ((coarse * (j, i))[0] - E0) * slope
+    ids = {"dsm": upload(client, tif(tmp_path / "dsm.tif", dsm, "EPSG:32646", turned)), "dtm": upload(client, tif(tmp_path / "dtm.tif", dtm, "EPSG:32646", coarse))}
+    res = run(client, "canopy", ids, {"threshold": 2, "minTree": 5})
+    assert res["canopy"]["cover"] == pytest.approx((chm >= 2).mean(), rel=0.02)
+    assert res["canopy"]["trees"]["count"] == pytest.approx(trees, rel=0.02)
+    turned_notes = [n for n in res["notes"] if "rotated grid" in n]
+    assert len(turned_notes) == 2 and "copied" in turned_notes[0] and "interpolated" in turned_notes[1]
+
+
 @pytest.mark.parametrize("dtype", ["uint8", "int16", "uint16", "float32"])
 def test_the_corners_added_around_a_rotated_image_are_no_data(tmp_path, dtype):
     from terrax.processing.rio import Raster
