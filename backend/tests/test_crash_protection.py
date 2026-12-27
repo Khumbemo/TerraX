@@ -84,9 +84,10 @@ def test_cancel_ends_the_work(client, threads):
     assert _row(jid).state == "cancelled"
 
 
-def test_a_job_cancelled_while_waiting_never_starts(client, threads):
-    from terrax import storage
+def test_a_job_cancelled_while_waiting_never_starts(client, threads, monkeypatch):
+    from terrax import storage, tasks
 
+    monkeypatch.setattr(tasks, "is_quick", lambda _: False)  # a small job would not wait: it runs beside the other two
     first, second, waiting = _start(client, "work"), _start(client, "work"), _start(client, "work")
     _pid(first), _pid(second)
     client.post(f"/api/jobs/{waiting}/cancel")
