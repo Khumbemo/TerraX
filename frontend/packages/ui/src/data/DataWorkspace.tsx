@@ -74,7 +74,7 @@ const MAX_MB = 500;
 export default function DataWorkspace({ tool, intro, label, hint, accept, samples, onOutput, boundary, actions, panels }: Props) {
   const notify = useToast();
   const job = useJob();
-  const files = useUpload(['table', 'raster'], 'a table (CSV, TSV, XLSX) or GeoTIFF');
+  const files = useUpload(['table', 'raster'], 'a table (CSV, TSV, Excel) or GeoTIFF');
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [metric, setMetric] = useState<string | null>(null);
   // An image that could not be opened, kept so that changing or clearing the boundary tries it again.

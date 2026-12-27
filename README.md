@@ -24,14 +24,14 @@ The browser uploads a file once and gets an id. To analyse it, the browser start
 | **Carbon & biomass** | Forest-Capture CSV, or any CSV or Excel table with species, DBH/GBH, height, plot size (units from the column titles) | AGB by Chave et al. 2014/2005, IPCC root:shoot, carbon and CO₂e per hectare with a Student-t 95 % CI |
 | **Land survey** | GeoJSON, KML/KMZ, GPX, GeoPackage, CSV or Excel (lat/lon), zipped Shapefile, or drawn on the map | Geodesic area and perimeter (Karney 2013), legs and bearings, UTM/DMS, elevation profile; becomes the analysis boundary |
 | **Residential plot** | Dated GeoTIFFs plus a boundary, or same-view photos | Radiometric normalisation, robust change detection, changes crossing the boundary (area and depth) |
-| **Weather & climate** | CSV, TSV or XLSX series; Open-Meteo ERA5 or NASA POWER fetched by the server | Mann–Kendall and Theil–Sen, seasonal cycle, Seasonal Kendall, anomalies, SPI-1/3/6/12, IMD rainfall classes |
+| **Weather & climate** | CSV, TSV or Excel (XLSX, XLS) series; Open-Meteo ERA5 or NASA POWER fetched by the server | Mann–Kendall and Theil–Sen, seasonal cycle, Seasonal Kendall, anomalies, SPI-1/3/6/12, IMD rainfall classes |
 | **Satellite imagery** | Multiband GeoTIFF; Sentinel-2 L2A windows from Earth Search, one scene or a cloud-free median composite of 2–12 (each masked by its own SCL, reprojected onto one grid); Landsat 4–9 Collection 2 Level-2 (Tier 1, 1982 onwards, 30 m, blue to SWIR2 and QA_PIXEL) from the Microsoft Planetary Computer, one scene or a median composite masked by QA_PIXEL; several dated images | Composites, NDVI, EVI, SAVI, NDWI, NDMI, NBR, NDBI, SCL/QA_PIXEL cloud masks, pixel inspector, multi-date trend; per-pixel disturbance dating (one abrupt drop on a trend, BIC-selected, as in BFAST's single-break model; Verbesselt et al. 2010) with the disturbed area by date; or a seasonal model in the manner of CCDC (Zhu & Woodcock 2014) for images from any month: trend and annual cycle per pixel, several disturbances per pixel, the latest one, and recovery after it |
 | **Land cover** | Multiband GeoTIFF (+ training shapes) | k-means (scikit-learn, k-means++) clusters ordered by NDVI, or a random forest (50, 100 or 200 trees) trained on labelled polygons or points and cross-validated by shape, optionally with Sentinel-1 VV, VH and VH/VV (dB) as extra features, reprojected onto the image's grid in linear power; a stratified validation sample and accuracy and area estimates with 95 % CIs (Olofsson et al. 2014) |
 | **Radar (Sentinel-1)** | VV/VH backscatter GeoTIFFs (dB or linear), one date or two from the same relative orbit; or search Sentinel-1 RTC (γ⁰, 10 m) on the Microsoft Planetary Computer and read the window over the area | Lee (1980) speckle filter in linear power, VV, VH, VH/VV and dual-pol RVI; VH log-ratio change map (±3 dB) with areas and a GeoTIFF export |
 | **Water & floods** | A multispectral GeoTIFF (Sentinel-2, Landsat), or Sentinel-1 VV; one date, before/after on the same grid, or three or more dated images on one grid | Open water from MNDWI (Xu 2006; with SWIR1) or NDWI (McFeeters 1996), cloud-masked by SCL or QA_PIXEL; or from Lee-filtered VV backscatter in dB. Automatic Otsu (1979) threshold, used only when a two-component Gaussian mixture shows a bimodal histogram (Ashman's D ≥ 2) and the threshold is plausible; otherwise index 0 or VV −18 dB, or a threshold set by hand. With two dates: water on both, new water (flood; radar also needs a 3 dB drop) and water gone, in hectares; polygons and a class GeoTIFF. **Water bodies**: every run lists each lake and pond (area, perimeter, shoreline development, centre, size class, truncated by edge or cloud) as a table, CSV and GeoJSON. **Water over time**: water occurrence per pixel (water ÷ clear observations, as in Pekel et al. 2016) with one threshold for every date, and the water seen on each date. **Water quality** (optical): turbidity index NDTI (Lacaux et al. 2007) and, with a red-edge band, chlorophyll index NDCI (Mishra & Mishra 2012) on interior water, per water body; relative indicators, not concentrations. With an optional DEM, water standing more than a set height above its nearest channel (HAND, Rennó et al. 2008) is removed: terrain shadow and steep slopes |
 | **Canopy height** | LAS/LAZ point cloud (ground classified), DSM + DTM, or a CHM GeoTIFF | Canopy height model (first returns minus TIN-filled ground), cover at 2 m and the FAO 5 m height, height classes, tree tops by local maxima with Popescu & Wynne (2004) crown windows (a lower bound under overlapping crowns); with field plots counted on the ground, a calibrated tree count with a 95 % CI (ratio estimator, Cochran 1977); with field plots of measured biomass, AGB = a·TCHᵇ fitted on plot-scale mean canopy height (Asner & Mascaro 2014) and applied to plot-sized cells, with biomass, carbon and CO₂e totals and a Monte Carlo 95 % CI; CHM GeoTIFF and tree-top GeoJSON |
 | **Terrain** | DEM GeoTIFF | Slope and aspect (Horn 1981), hillshade, hypsometric integral, Priority-Flood + D8 flow, Strahler streams, watersheds, contours; optional D∞ flow (Tarboton 1997) with the topographic wetness index and D∞ watersheds (upslope dependence on the clicked outlet) |
-| **Space & aerial photos** | JPG, PNG, WebP | Vegetation cover (ExG + Otsu), VARI, EXIF position on the map, comparison of two photos |
+| **Space & aerial photos** | JPG, PNG, WebP, HEIC | Vegetation cover (ExG + Otsu), VARI, EXIF position on the map, comparison of two photos |
 
 Every tool has sample data in `backend/data/samples/`. The rasters, plots, photo, inventory and 1990–2024 climate series are **synthetic**, generated by `backend/scripts/make_samples.py`; do not use them as research data. The six Kohima CSV series are bundled for demonstration, and their original source is not documented.
 
@@ -171,16 +171,19 @@ docker compose up --build
 # open http://localhost:8080
 ```
 
-This starts six containers:
+This starts seven containers:
 
 - `web`: nginx serving the app and proxying `/api`
 - `api`: FastAPI
-- `worker`: Celery
+- `worker`: Celery, for every analysis
+- `quick-worker`: Celery, for small analyses only, so that they do not wait behind large ones
 - `beat`: the hourly clean-up
 - `redis`
 - `db`: PostgreSQL (accounts, sessions, job history and projects)
 
 Uploads and results are kept in the `storage` volume and the database in the `db` volume. To handle more jobs at once, scale the workers with `docker compose up --scale worker=3`.
+
+An analysis is small when its files together have at most 20 MB and, for images, 4 million pixels × bands (`is_quick` in `backend/terrax/tasks.py`). `quick-worker` runs one of them at a time and uses about 250 MB while idle; `docker compose up --scale quick-worker=0` leaves it out. With `TERRAX_JOB_THREADS` above 1, one small analysis can likewise run beside that many others.
 
 ## Run for development
 

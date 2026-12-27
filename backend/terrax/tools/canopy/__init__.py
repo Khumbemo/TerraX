@@ -10,7 +10,7 @@ from ...config import settings
 from ...processing.render import ramp_rgba
 from ...processing.rio import Raster, grid_to_lonlat_arrays, ground_geometry, same_grid, warp_to_grid
 from .. import tool
-from ..common import begin_tiles, clean, display_grid, finish_tiles, number
+from ..common import FILL_NOTE, begin_tiles, clean, display_grid, finish_tiles, mark_undeclared_fill, number
 from ..context import ToolContext, ToolError
 from .canopy import analyze_canopy, calibrate_count, canopy_markdown, chm_from_las, first_return_cover
 
@@ -111,13 +111,25 @@ def _block_heights(chm: np.ndarray, cell_area: np.ndarray, b: int) -> tuple[np.n
     return tch, ha
 
 
-def _raster(ctx: ToolContext, inputs: dict, slot: str) -> Raster | None:
+def _raster(ctx: ToolContext, inputs: dict, slot: str, smooth: bool = False) -> Raster | None:
+    """The raster in a slot. A rotated one is turned north-up by copying cells: interpolating would spread crown edges over
+    the gaps beside them, so cover reads too high and mean height too low. `smooth` interpolates, for a bare-ground model."""
     f = ctx.file(inputs.get(slot))
     if f is None:
         return None
     if f.kind != "raster":
         raise ToolError(f"{f.name} is not a GeoTIFF raster.")
-    return Raster(f.path, f.name, max_pixels=settings().dem_pixels, heights=True)
+    r = Raster(f.path, f.name, max_pixels=settings().dem_pixels, heights=smooth)
+    mark_undeclared_fill(r)
+    return r
+
+
+#: In the note about an image that was turned north-up (Raster).
+TURNED = "on a rotated grid"
+
+
+def _file_notes(r: Raster, *about: str) -> list[str]:
+    return [w for w in r.meta.warnings if any(a in w for a in about)]
 
 
 def _on_grid(geom, transform, crs, chm: np.ndarray) -> bool:
@@ -229,16 +241,21 @@ def run(ctx: ToolContext, inputs: dict, params: dict) -> dict:
         chm_r, dsm_r, dtm_r = _raster(ctx, inputs, "chm"), _raster(ctx, inputs, "dsm"), _raster(ctx, inputs, "dtm")
         if chm_r is None and not (dsm_r and dtm_r):
             raise ToolError("Add a LAS/LAZ point cloud, a canopy height model, or both a surface (DSM) and a terrain (DTM) model.")
+        for r in [chm_r] if chm_r else [dsm_r, dtm_r]:
+            notes += _file_notes(r, FILL_NOTE) if r else []
         ref = chm_r or dsm_r
         assert ref is not None
+        notes += _file_notes(ref, TURNED)
         if chm_r is None:
             assert dsm_r is not None and dtm_r is not None
             if inputs.get("dsm") == inputs.get("dtm"):
                 raise ToolError("The surface (DSM) and terrain (DTM) models are the same file. The DSM is the top of the canopy, the DTM the bare ground.")
             if not same_grid(dsm_r.meta, dtm_r.meta) or (dsm_r.gw, dsm_r.gh) != (dtm_r.gw, dtm_r.gh):
                 out = ctx.dir / "dtm_on_dsm_grid.tif"
-                if not warp_to_grid(dtm_r.path, dsm_r.path, out):
+                dtm_r = _raster(ctx, inputs, "dtm", smooth=True) or dtm_r
+                if not warp_to_grid(dtm_r.path, dsm_r.path, out, void=dtm_r.meta.nodata if _file_notes(dtm_r, FILL_NOTE) else None):
                     raise ToolError("The DSM and DTM are on different grids and could not be lined up: both need a coordinate reference system, and they must overlap.")
+                notes += _file_notes(dtm_r, TURNED)
                 notes.append(f"The DTM ({dtm_r.meta.filename}, {dtm_r.meta.width}×{dtm_r.meta.height} pixels) was on a different grid from the DSM "
                              f"({dsm_r.meta.width}×{dsm_r.meta.height}), so it was resampled onto the DSM's grid by bilinear interpolation, which suits a smooth "
                              "ground surface; the DSM, whose crown peaks matter, was left as it was.")

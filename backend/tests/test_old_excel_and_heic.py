@@ -115,3 +115,10 @@ def test_a_browser_can_show_an_iphone_photo(client):
     assert im.convert("RGB").getpixel((40, 10))[0] > 150
     t = upload(client, "a.csv", b"a,b\n1,2\n")
     assert client.get(f"/api/files/{t['id']}/preview.jpg?t={t['token']}").status_code == 400
+
+
+def test_a_damaged_workbook_is_explained_by_the_tool_as_at_upload(client):
+    f = upload(client, "rain.xls", xls(RAIN * 5)[:900])
+    assert "incomplete or damaged" in f["meta"]["error"]
+    j = client.post("/api/jobs", json={"tool": "table", "inputs": {"file": f["id"]}, "params": {}}).json()
+    assert j["state"] == "error" and j["message"] == f["meta"]["error"]

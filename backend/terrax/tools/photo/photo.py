@@ -1,4 +1,4 @@
-"""Ordinary RGB photos (JPG/PNG/WebP) from satellites, drones, aircraft or the ISS.
+"""Ordinary RGB photos (JPG/PNG/WebP/HEIC) from satellites, drones, aircraft or the ISS.
 
 There is no georeferencing or calibrated reflectance, so only visible-band
 indices are possible:

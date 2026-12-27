@@ -12,18 +12,30 @@ import logging
 import threading
 import time
 import traceback
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from functools import lru_cache
 
 from celery import Celery
 from celery.exceptions import SoftTimeLimitExceeded
 from celery.signals import worker_process_init, worker_ready
+from kombu import Exchange, Queue
 
 from . import isolate, storage
 from .config import settings
 from .monitoring import configure_logging, init_sentry, purge_errors, record_exception
 
 log = logging.getLogger("terrax.jobs")
+
+#: The queue of small jobs. Ordinary workers take from it too; docker-compose.yml has a worker for it alone, so a small
+#: table does not wait until two large rasters are done.
+QUICK = "quick"
+#: A job is small when its input files together have at most this many bytes, and its images this many pixels × bands. At
+#: these sizes the slowest raster tools took seconds, not minutes (4 cores).
+QUICK_BYTES = 20 * 1024 * 1024
+QUICK_VALUES = 4_000_000
+#: Tools whose time goes into downloading scenes, whatever they are given.
+DOWNLOADERS = {"sentinel", "sentinel_composite", "sentinel1", "landsat", "landsat_composite", "bandstack"}
 
 _s = settings()
 celery_app = Celery("terrax", broker=_s.redis_url, backend=_s.redis_url)
@@ -35,6 +47,9 @@ celery_app.conf.update(
     worker_prefetch_multiplier=1,  # long jobs: one at a time per worker process
     # A worker's slots only wait for the jobs' own processes, so threads do, and all share one helper (isolate.py).
     worker_pool="threads",
+    task_default_queue="celery",
+    # What a worker takes from unless started with -Q.
+    task_queues=[Queue(q, Exchange(q), routing_key=q) for q in ("celery", QUICK)],
     # A job's process is ended after job_minutes - 1 (_run_isolated). For a prefork pool, these also stop a worker
     # process that no longer does that.
     task_time_limit=60 * _s.job_minutes + 60,
@@ -207,7 +222,7 @@ def submit_monitor_check(monitor_id: str) -> None:
     if s.eager:
         check_monitor(monitor_id)
     elif s.job_threads > 0:
-        _job_pool(s.job_threads).submit(check_monitor, monitor_id)
+        _to_job_pool(s.job_threads, check_monitor, monitor_id)
     else:
         monitor_check_task.delay(monitor_id)
 
@@ -252,9 +267,77 @@ def start_heartbeat(every_s: float = storage.HEARTBEAT_S) -> None:
     threading.Thread(target=loop, name="terrax-heartbeat", daemon=True).start()
 
 
+def is_quick(job_id: str) -> bool:
+    """Whether a job is small enough for the quick queue, by its files. Unsure means no: it then waits its turn."""
+    req = storage.job_request(job_id)
+    if req.get("tool") in DOWNLOADERS:
+        return False
+    images = (req.get("params") or {}).get("images")
+    listed = [i.get("file") for i in images if isinstance(i, dict)] if isinstance(images, list) else []
+    ids = {x for v in [*(req.get("inputs") or {}).values(), listed] for x in (v if isinstance(v, list) else [v]) if isinstance(x, str) and x}
+    if not ids:
+        return False
+    size = values = 0
+    for fid in ids:
+        try:
+            f = storage.get_file(fid)
+        except (KeyError, ValueError):
+            return False
+        size += f.size
+        if f.kind in ("raster", "image"):
+            w, h = f.meta.get("width"), f.meta.get("height")
+            if not w or not h:
+                return False
+            values += int(w) * int(h) * _bands(f.meta)
+    return size <= QUICK_BYTES and values <= QUICK_VALUES
+
+
+def _bands(meta: dict) -> int:
+    b = meta.get("bands")
+    return len(b) if isinstance(b, list) else int(b or 1)
+
+
 @lru_cache(maxsize=1)
 def _job_pool(threads: int) -> ThreadPoolExecutor:
     return ThreadPoolExecutor(max_workers=threads, thread_name_prefix="terrax-job")
+
+
+@lru_cache(maxsize=1)
+def _quick_pool() -> ThreadPoolExecutor:
+    return ThreadPoolExecutor(max_workers=1, thread_name_prefix="terrax-quick")
+
+
+class _Count:
+    """Jobs and monitor checks handed to the job pool that have not ended."""
+
+    def __init__(self) -> None:
+        self.count = 0
+        self._lock = threading.Lock()
+
+    def add(self, n: int) -> None:
+        with self._lock:
+            self.count += n
+
+
+_in_pool = _Count()
+
+
+def _submit_to_threads(job_id: str, threads: int) -> None:
+    """A small job runs beside the others when they fill every place. A host set to one job at a time keeps to it: that
+    is how little memory it has."""
+    if threads > 1 and _in_pool.count >= threads and is_quick(job_id):
+        _quick_pool().submit(run_job, job_id)
+    else:
+        _to_job_pool(threads, run_job, job_id)
+
+
+def _to_job_pool(threads: int, fn: Callable[[str], object], ident: str) -> None:
+    _in_pool.add(1)
+    try:
+        _job_pool(threads).submit(fn, ident).add_done_callback(lambda _: _in_pool.add(-1))
+    except BaseException:
+        _in_pool.add(-1)
+        raise
 
 
 def submit(job_id: str) -> None:
@@ -264,9 +347,9 @@ def submit(job_id: str) -> None:
         run_job(job_id)
     elif s.job_threads > 0:
         storage.claim(job_id)  # queued in this process: its status lives on this disk from now on
-        _job_pool(s.job_threads).submit(run_job, job_id)
+        _submit_to_threads(job_id, s.job_threads)
     else:
-        run_job_task.delay(job_id)
+        run_job_task.apply_async((job_id,), queue=QUICK if is_quick(job_id) else "celery")
 
 
 def job_mode() -> str:
