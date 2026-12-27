@@ -283,19 +283,42 @@ def heartbeat(now: float | None = None) -> int:
         return c.execute(update(db.jobs).where(db.jobs.c.id.in_(ids), db.jobs.c.state.not_in(FINAL)).values(updated=time.time() if now is None else now)).rowcount
 
 
-def fail_stale(queued_too: bool, now: float | None = None) -> list[str]:
-    """Marks as failed the running jobs (and, when jobs wait in process memory rather than in Redis, the queued ones)
-    whose row no process has touched for STALE_S; returns their ids."""
-    from sqlalchemy import select, update
+def stale(*states: str, now: float | None = None) -> list[str]:
+    """Jobs in these states that no process has touched for STALE_S."""
+    from sqlalchemy import select
 
     from . import db
 
     cutoff = (time.time() if now is None else now) - STALE_S
-    states = ("running", "queued") if queued_too else ("running",)
     with db.connect() as c:
         ids = [r[0] for r in c.execute(select(db.jobs.c.id).where(db.jobs.c.state.in_(states), db.jobs.c.updated < cutoff))]
     with _lock:
-        ids = [i for i in ids if i not in _local]
+        return [i for i in ids if i not in _local]
+
+
+def fail_stale(queued_too: bool, now: float | None = None) -> list[str]:
+    """Marks as failed the running jobs (and, when jobs wait in process memory rather than in Redis, the queued ones)
+    whose row no process has touched for STALE_S; returns their ids."""
+    return _interrupted(stale(*(("running", "queued") if queued_too else ("running",)), now=now))
+
+
+def fail_lost(ids: list[str]) -> list[str]:
+    """Marks as failed those of these jobs that are still waiting; returns their ids."""
+    from sqlalchemy import select
+
+    from . import db
+
+    if not ids:
+        return []
+    with db.connect() as c:
+        return _interrupted([r[0] for r in c.execute(select(db.jobs.c.id).where(db.jobs.c.id.in_(ids), db.jobs.c.state == "queued"))])
+
+
+def _interrupted(ids: list[str]) -> list[str]:
+    from sqlalchemy import update
+
+    from . import db
+
     for jid in ids:
         try:
             fetch_job(jid)
@@ -368,6 +391,20 @@ def cancel_job(jid: str) -> bool:
     with db.connect() as c:
         return c.execute(update(db.jobs).where(db.jobs.c.id == jid, db.jobs.c.state.not_in(FINAL))
                          .values(state="cancelled", message=CANCELLED, updated=time.time())).rowcount > 0
+
+
+def has_ended(jid: str) -> str | None:
+    """How a job finished ("done" or "error"), or None. A database that does not answer is no reason not to run one."""
+    from sqlalchemy import select
+
+    from . import db
+
+    try:
+        with db.connect() as c:
+            state = c.execute(select(db.jobs.c.state).where(db.jobs.c.id == jid)).scalar()
+    except Exception:
+        return None
+    return state if state in ("done", "error") else None
 
 
 def stop_requested(jid: str) -> bool:

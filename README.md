@@ -182,7 +182,7 @@ This starts seven containers:
 - `redis`
 - `db`: PostgreSQL (accounts, sessions, job history and projects)
 
-Uploads and results are kept in the `storage` volume and the database in the `db` volume. To handle more jobs at once, scale the workers with `docker compose up --scale worker=3`.
+Uploads and results are kept in the `storage` volume, the database in the `db` volume and the jobs that are waiting in the `queue` volume. To handle more jobs at once, scale the workers with `docker compose up --scale worker=3`.
 
 An analysis is small when its files together have at most 20 MB and, for images, 4 million pixels × bands (`is_quick` in `backend/terrax/tasks.py`). `quick-worker` runs one of them at a time and uses about 250 MB while idle; `docker compose up --scale quick-worker=0` leaves it out. With `TERRAX_JOB_THREADS` above 1, one small analysis can likewise run beside that many others.
 
@@ -394,7 +394,7 @@ A signed-in user can watch an area (the analysis boundary, up to 14 km across) f
   - With `TERRAX_BACKUP_RESTORE_EMPTY=true`, a server that starts with an empty database restores the newest backup itself. This suits SQLite on a host whose disk is wiped on restart, with backups in a bucket.
   - With that setting, while the backups cannot be read (the bucket is unreachable or the credentials are wrong), the database does not open: every request fails, and no backup is made. This is deliberate: serving an empty database would lose the accounts, and backups of it would rotate the good ones away. Each request tries again, so once the bucket answers, the next one restores as usual.
 - **Crashed and cancelled jobs.** Every job runs in its own process, as do reading an upload, drawing a preview, a watershed, a validation sample and checking a monitor (`terrax/isolate.py`). Map tiles are drawn by up to `TERRAX_TILE_THREADS` standing processes of about 120 MB each, which end after five minutes without a tile. A crash, too much memory, the time limit or **Cancel** ends that process only: the job says what happened, and the server and other jobs go on. Closing a tool does not cancel its job; the result is in the history. A helper process keeps the tools loaded so that a job starts at once; with it, the one-container version uses about 370 MB when idle instead of 190 MB. `TERRAX_JOB_ISOLATION=false` turns all this off, as `render.yaml` does for Render's 512 MB free plan.
-- **Interrupted jobs.** Every minute, the process running or queueing a job touches its database row. A job whose row has not changed for 5 minutes is marked failed, with a message to run it again, instead of showing "running" for ever. This happens when its server restarted or crashed mid-run. With Celery, only running jobs are checked: queued ones wait in Redis, which outlives a restart.
+- **Interrupted jobs.** Every minute, the process running or queueing a job touches its database row. A job whose row has not changed for 5 minutes is marked failed, with a message to run it again, instead of showing "running" for ever. This happens when its server restarted or crashed mid-run. With Celery, queued jobs wait in Redis, which `docker-compose.yml` keeps in the `queue` volume across restarts. A queued job that Redis has lost all the same is marked failed after 5 minutes too, instead of waiting for ever.
 
 ## Monitoring
 

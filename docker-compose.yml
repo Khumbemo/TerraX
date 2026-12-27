@@ -41,7 +41,10 @@ services:
 
   redis:
     image: redis:7-alpine
-    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    # The waiting jobs are written to disk (at most a second late), so that a restart does not lose them.
+    command: ["redis-server", "--save", "", "--appendonly", "yes"]
+    volumes:
+      - queue:/data
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -87,3 +90,4 @@ services:
 volumes:
   storage:
   db:
+  queue:
