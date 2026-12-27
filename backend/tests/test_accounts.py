@@ -72,6 +72,18 @@ def test_a_guest_cannot_reach_another_guests_files_jobs_or_results(app):
     assert [f["id"] for f in mine["files"]] == [fid] and mine["usedBytes"] > 0
 
 
+def test_a_guest_cannot_compare_another_guests_images(app):
+    """Residential plot takes its images among the settings, not the inputs: they are checked all the same."""
+    a, b = new_client(app), new_client(app)
+    theirs, own = sample(a), sample(b)
+    req = {"tool": "residential", "inputs": {}, "params": {"mode": "photo", "images": [{"file": own}, {"file": theirs}]}}
+    r = b.post("/api/jobs", json=req)
+    assert r.status_code == 404
+    gone = b.post("/api/jobs", json=req | {"params": {"images": [{"file": own}, {"file": "0" * 32}]}})
+    assert gone.status_code == 404 and gone.json() == r.json()  # the same answer as for a file that does not exist
+    assert b.get("/api/jobs").json()["jobs"] == []
+
+
 def test_a_first_visit_gets_one_guest_from_its_first_write(app):
     # A browser's first page load sends many reads at once, none with a cookie. If each read handed out its own guest,
     # the browser would keep whichever answered last, and an upload made under another guest would then be "not found".
@@ -185,6 +197,26 @@ def test_bearer_tokens_work_for_scripts(app):
 
 
 # ── Projects ─────────────────────────────────────────────────────────────────
+
+
+def test_a_shared_project_is_not_overwritten_unseen(app):
+    """Two people open the same project; the second to save is told that it changed meanwhile."""
+    owner, friend = new_client(app), new_client(app)
+    signup(owner, uniq("first"))
+    fe = uniq("second")
+    signup(friend, fe)
+    pr = owner.post("/api/projects", json={"name": "Shared", "data": {"version": 1, "notes": "start"}}).json()
+    url = f"/api/projects/{pr['id']}"
+    owner.post(f"{url}/shares", json={"email": fe, "canEdit": True})
+    seen = friend.get("/api/projects").json()["projects"][0]["updated"]
+    saved = owner.put(url, json={"data": {"version": 1, "notes": "owner's"}, "seen": pr["updated"]})
+    assert saved.status_code == 200
+    late = friend.put(url, json={"data": {"version": 1, "notes": "friend's"}, "seen": seen})
+    assert late.status_code == 409 and "changed" in late.json()["detail"]
+    assert owner.get(url).json()["data"]["notes"] == "owner's"
+    # Having seen that version, or without saying what was seen (as before), the save goes through.
+    assert friend.put(url, json={"data": {"version": 1, "notes": "friend's"}, "seen": saved.json()["updated"]}).status_code == 200
+    assert owner.put(url, json={"name": "Renamed"}).status_code == 200
 
 
 def test_projects_saved_on_the_server_and_shared(app):

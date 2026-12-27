@@ -104,8 +104,9 @@ def dump(eng: Engine | None = None) -> tuple[bytes, dict[str, Any]]:
 
 
 def _read(data: bytes) -> tuple[dict[str, Any], dict[str, list[dict[str, Any]]]]:
-    lines = gzip.decompress(data).decode("utf-8").splitlines()
-    if not lines:
+    # Not splitlines(): text in a row may hold U+2028 and other characters that it takes for line ends.
+    lines = gzip.decompress(data).decode("utf-8").split("\n")
+    if not lines[0]:
         raise ValueError("The backup is empty.")
     header = json.loads(lines[0])
     if header.get("format") != FORMAT:

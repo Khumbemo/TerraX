@@ -70,6 +70,9 @@ def run_job(job_id: str) -> dict:
     Unless jobs run inline, the work happens in the job's own process and this one only watches it: a crash, too much
     memory, the time limit or a cancel ends that process and nothing else (terrax/isolate.py).
     """
+    if state := storage.has_ended(job_id):  # Redis hands a message out again when its worker went away
+        log.info("job %s has ended already (%s)", job_id, state)
+        return {"id": job_id, "state": state}
     storage.claim(job_id)
     try:
         if storage.stop_requested(job_id):  # cancelled or deleted while it waited
@@ -229,8 +232,36 @@ def submit_monitor_check(monitor_id: str) -> None:
 
 @celery_app.task(name="terrax.stale")
 def stale_task() -> list[str]:
-    # Queued Celery jobs wait in Redis, which outlives a restart, so only running ones can be orphaned.
-    return storage.fail_stale(queued_too=False)
+    ended = storage.fail_stale(queued_too=False)
+    # Queued jobs wait in Redis, which docker-compose.yml keeps across restarts. One that Redis has lost would wait for ever.
+    try:
+        lost = _not_in_queue(storage.stale("queued"))
+        if lost:
+            time.sleep(LOOK_AGAIN_S)
+            lost = _not_in_queue(lost)
+    except Exception:
+        log.exception("the job queue could not be read")
+        return ended
+    if lost:
+        log.warning("%d queued job(s) were no longer in Redis and are marked as failed", len(lost))
+    return ended + storage.fail_lost(lost)
+
+
+#: Seconds between two looks at the queue before a job counts as lost: a message that a worker takes is, for an instant, in
+#: neither place.
+LOOK_AGAIN_S = 2.0
+
+
+def _not_in_queue(ids: list[str]) -> list[str]:
+    """Which of these jobs have no message in Redis, neither waiting nor held by a worker that has not finished it."""
+    import redis
+
+    if not ids:
+        return []
+    with redis.Redis.from_url(settings().redis_url, socket_connect_timeout=5, socket_timeout=10) as r:
+        # In this order, since messages go from the lists to "unacked". Each has the job's id in its headers (argsrepr).
+        held = b"\n".join([*(m for q in ("celery", QUICK) for m in r.lrange(q, 0, -1)), *r.hvals("unacked")])
+    return [i for i in ids if i.encode() not in held]
 
 
 @worker_process_init.connect  # with a prefork pool, in each of its processes
@@ -272,9 +303,7 @@ def is_quick(job_id: str) -> bool:
     req = storage.job_request(job_id)
     if req.get("tool") in DOWNLOADERS:
         return False
-    images = (req.get("params") or {}).get("images")
-    listed = [i.get("file") for i in images if isinstance(i, dict)] if isinstance(images, list) else []
-    ids = {x for v in [*(req.get("inputs") or {}).values(), listed] for x in (v if isinstance(v, list) else [v]) if isinstance(x, str) and x}
+    ids = {x for v in [*(req.get("inputs") or {}).values(), storage.param_files(req.get("params") or {})] for x in (v if isinstance(v, list) else [v]) if isinstance(x, str) and x}
     if not ids:
         return False
     size = values = 0

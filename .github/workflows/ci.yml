@@ -58,8 +58,15 @@ jobs:
         ports: ["5432:5432"]
         options: >-
           --health-cmd "pg_isready -U terrax" --health-interval 5s --health-timeout 3s --health-retries 10
+      # Only for the tests that name it (tests/test_lost_queue.py), so not on the port the app looks at by default.
+      redis:
+        image: redis:7-alpine
+        ports: ["6380:6379"]
+        options: >-
+          --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 3s --health-retries 10
     env:
       DATABASE_URL: postgresql+psycopg://terrax:terrax@localhost:5432/terrax
+      TERRAX_TEST_REDIS: redis://localhost:6380/0
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -69,7 +76,7 @@ jobs:
           cache-dependency-path: backend/pyproject.toml
       - run: pip install -e '.[dev,postgres]'
       - name: Accounts, access, history, monitors and the API on PostgreSQL
-        run: pytest -p no:warnings tests/test_accounts.py tests/test_api.py tests/test_tools.py tests/test_hosting.py tests/test_maptiles.py tests/test_backup.py tests/test_objectstore.py tests/test_interrupted.py tests/test_monitors.py tests/test_migrations.py
+        run: pytest -p no:warnings tests/test_accounts.py tests/test_api.py tests/test_tools.py tests/test_hosting.py tests/test_maptiles.py tests/test_backup.py tests/test_objectstore.py tests/test_interrupted.py tests/test_lost_queue.py tests/test_monitors.py tests/test_migrations.py
 
   qgis-plugin:
     name: QGIS plugin

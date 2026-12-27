@@ -142,6 +142,7 @@ Results with a place on the map stay there when you open another tool or run one
 
 - Pictures stay on the server and are deleted as usual (by default after 72 hours for guests, 30 days for accounts). A result whose picture is gone stays in the list, marked "No longer on the server. Run it again.", with its legend and shapes.
 - People you share a project with see your results' names, file names, legends and shapes, but not the pictures.
+- "Update with current" asks first when the project was changed on the server since you last opened or saved it, on another device or by someone it is shared with.
 - A project with results replaces those on the map; TerraX asks first.
 
 ### Base maps and overlays
@@ -181,7 +182,7 @@ This starts seven containers:
 - `redis`
 - `db`: PostgreSQL (accounts, sessions, job history and projects)
 
-Uploads and results are kept in the `storage` volume and the database in the `db` volume. To handle more jobs at once, scale the workers with `docker compose up --scale worker=3`.
+Uploads and results are kept in the `storage` volume, the database in the `db` volume and the jobs that are waiting in the `queue` volume. To handle more jobs at once, scale the workers with `docker compose up --scale worker=3`.
 
 An analysis is small when its files together have at most 20 MB and, for images, 4 million pixels × bands (`is_quick` in `backend/terrax/tasks.py`). `quick-worker` runs one of them at a time and uses about 250 MB while idle; `docker compose up --scale quick-worker=0` leaves it out. With `TERRAX_JOB_THREADS` above 1, one small analysis can likewise run beside that many others.
 
@@ -303,7 +304,7 @@ For heavy workloads:
 - **Single sign-on (OpenID Connect).** Set `TERRAX_OIDC_ISSUER`, `TERRAX_OIDC_CLIENT_ID`, `TERRAX_OIDC_CLIENT_SECRET` and `TERRAX_OIDC_NAME` (the button label). Register `TERRAX_PUBLIC_URL/api/auth/oidc/callback` as the redirect URI. Any provider with discovery works, for example Google, Microsoft Entra ID, Okta, Auth0 or Keycloak.
   - **Flow.** The authorization-code flow with PKCE (S256), a single-use state and a nonce.
   - **Token checks.** The ID token comes straight from the provider's token endpoint over TLS, so its signature is not checked (OpenID Connect Core 3.1.3.7, step 6). Its issuer, audience, expiry and nonce are checked.
-  - **Accounts.** An identity is found by the provider's subject, or linked to an existing account when the provider says the e-mail is verified. Otherwise a new account is created; `TERRAX_OIDC_CREATE_ACCOUNTS=false` stops that.
+  - **Accounts.** An identity is found by the provider's subject, or linked to an existing account when the provider says the e-mail is verified. Otherwise a new account is created; `TERRAX_OIDC_CREATE_ACCOUNTS=false` stops that. When the existing account's address had never been confirmed, anyone could have made it, so linking removes its password, two-factor sign-in, access tokens and open sessions, and the app says so. A sign-in has to end in the browser it started in.
   - `TERRAX_OIDC_DOMAINS=example.org` limits which e-mail domains may sign in. Accounts made this way have no password; one can be added with a reset link.
 - **Audit log.** The Admin tab can filter the log by event and e-mail. It records:
   - Sign-ins and failed sign-ins, with the address they came from.
@@ -395,7 +396,7 @@ A signed-in user can watch an area (the analysis boundary, up to 14 km across) f
   - With `TERRAX_BACKUP_RESTORE_EMPTY=true`, a server that starts with an empty database restores the newest backup itself. This suits SQLite on a host whose disk is wiped on restart, with backups in a bucket.
   - With that setting, while the backups cannot be read (the bucket is unreachable or the credentials are wrong), the database does not open: every request fails, and no backup is made. This is deliberate: serving an empty database would lose the accounts, and backups of it would rotate the good ones away. Each request tries again, so once the bucket answers, the next one restores as usual.
 - **Crashed and cancelled jobs.** Every job runs in its own process, as do reading an upload, drawing a preview, a watershed, a validation sample and checking a monitor (`terrax/isolate.py`). Map tiles are drawn by up to `TERRAX_TILE_THREADS` standing processes of about 120 MB each, which end after five minutes without a tile. A crash, too much memory, the time limit or **Cancel** ends that process only: the job says what happened, and the server and other jobs go on. Closing a tool does not cancel its job; the result is in the history. A helper process keeps the tools loaded so that a job starts at once; with it, the one-container version uses about 370 MB when idle instead of 190 MB. `TERRAX_JOB_ISOLATION=false` turns all this off, as `render.yaml` does for Render's 512 MB free plan.
-- **Interrupted jobs.** Every minute, the process running or queueing a job touches its database row. A job whose row has not changed for 5 minutes is marked failed, with a message to run it again, instead of showing "running" for ever. This happens when its server restarted or crashed mid-run. With Celery, only running jobs are checked: queued ones wait in Redis, which outlives a restart.
+- **Interrupted jobs.** Every minute, the process running or queueing a job touches its database row. A job whose row has not changed for 5 minutes is marked failed, with a message to run it again, instead of showing "running" for ever. This happens when its server restarted or crashed mid-run. With Celery, queued jobs wait in Redis, which `docker-compose.yml` keeps in the `queue` volume across restarts. A queued job that Redis has lost all the same is marked failed after 5 minutes too, instead of waiting for ever.
 
 ## Monitoring
 
@@ -528,6 +529,7 @@ On any machine or VM, `docker compose up --build` runs the web app (nginx), the 
   - Until the map is validated, the area is the mapped loss, which has no interval. Report the emissions from the estimated area.
   - TerraX has no built-in IPCC default biomass values: give a biomass value from field plots or a published estimate for the area, or a biomass map.
 - **Reference labelling.** The app shows each sample point over Esri World Imagery or Sentinel-2 cloudless (2016, 2020), with its pixel outlined and without its map class. The points are shuffled, because their ids run class by class.
+  - A sample labelled in a downloaded file can come back as GeoJSON, CSV or text (as Excel saves them, in any of its encodings and separators) or an Excel workbook; it needs the `id` and `reference` columns.
   - Labels are kept in the browser until the accuracy is computed. "Can't tell" leaves a point out of the estimates.
   - Leaving many points out, especially in one class, can bias the estimates, because the estimators assume the missing points are like the labelled ones.
   - Imagery dates vary by place. For change, compare imagery from before and after the map's two dates.

@@ -14,7 +14,8 @@ from ...processing.render import hex_rgb
 from ...processing.rio import Raster, same_grid
 from ...processing.survey import parse_survey_file
 from .. import tool
-from ..common import boundary, class_geotiff, class_overlay, clean, raster, save_npz
+from ..common import bands as band_roles
+from ..common import boundary, class_geotiff, class_overlay, clean, mapping, quality, raster, save_npz
 from ..context import ToolContext, ToolError
 
 
@@ -27,7 +28,7 @@ def _radar(ctx: ToolContext, inputs: dict, params: dict, optical: Raster) -> Rad
         return None
     if f.kind != "raster":
         raise ToolError(f"{f.name} is not a GeoTIFF raster.")
-    rb = params.get("radarBands") or {}
+    rb = mapping(params, "radarBands")
     try:
         vv, vh = int(rb.get("vv", 0)), int(rb.get("vh", 1))
     except (TypeError, ValueError):
@@ -86,7 +87,7 @@ def run(ctx: ToolContext, inputs: dict, params: dict) -> dict:
         seed = int(params.get("seed", 7))
     except (TypeError, ValueError):
         raise ToolError("Bands must be band numbers and k a whole number.") from None
-    roles = {kk: int(v) for kk, v in (params.get("roles") or {}).items() if v not in (None, "")}
+    roles, qa = band_roles(params, "roles"), quality(params)
     method = params.get("method") or "kmeans"
     if method == "rf":
         f = ctx.file(inputs.get("training"))
@@ -101,7 +102,7 @@ def run(ctx: ToolContext, inputs: dict, params: dict) -> dict:
             raise ToolError(f"Choose {', '.join(map(str, FOREST_SIZES))} trees.")
         radar = _radar(ctx, inputs, params, r)
         ctx.progress(0.2, "Training the random forest")
-        res = classify_supervised(r, bands, fc, roles, params.get("labelField") or None, boundary(params), params.get("qa"), seed, trees=int(trees),
+        res = classify_supervised(r, bands, fc, roles, str(params.get("labelField") or "") or None, boundary(params), qa, seed, trees=int(trees),
                                   threads=settings().tile_threads, radar=radar)
         if radar is not None:
             res["notes"].append(radar_note(radar))
@@ -110,12 +111,14 @@ def run(ctx: ToolContext, inputs: dict, params: dict) -> dict:
         raise ToolError("Radar bands are used by the random forest only: k-means would weigh dB and reflectance by their units. Choose the random forest, with training shapes.")
     elif method == "kmeans":
         ctx.progress(0.2, "Clustering pixels")
-        res = classify_land_cover(r, bands, k, roles, boundary(params), params.get("qa"), seed)
+        res = classify_land_cover(r, bands, k, roles, boundary(params), qa, seed)
         default = unique_labels([c["suggestion"] or f"Class {c['id']}" for c in res["stats"]])
     else:
         raise ToolError("Choose k-means or random forest.")
-    given = list(params.get("labels") or [])
-    labels = [given[i] if i < len(given) and given[i] else default[i] for i in range(len(res["stats"]))]
+    given = params.get("labels") or []
+    if not isinstance(given, list):
+        raise ToolError("Give the class names as a list.")
+    labels = [str(given[i]) if i < len(given) and given[i] else default[i] for i in range(len(res["stats"]))]
     colours = class_colours(labels, [c.get("ndvi") for c in res["stats"]])
     legend = [{"id": c["id"], "label": labels[i], "color": list(hex_rgb(colours[i]))} for i, c in enumerate(res["stats"])]
     image = class_overlay(ctx, "classes.png", res["classes"], legend, r, "Land-cover classes" if method == "rf" else "Land-cover clusters")

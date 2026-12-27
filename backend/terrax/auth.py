@@ -224,6 +224,14 @@ def end_sessions(user_id: str, sid: str | None = None, keep: str | None = None) 
         return int(c.execute(q).rowcount or 0)
 
 
+def drop_credentials(user_id: str) -> None:
+    """Removes every way into an account but single sign-on: password, two-factor secret and codes, sessions, e-mailed links."""
+    with db.connect() as c:
+        c.execute(update(db.users).where(db.users.c.id == user_id).values(password_hash=NO_PASSWORD, totp_enabled=False, totp_secret=None, totp_last_step=None))
+        for t in (db.recovery_codes, db.sessions, db.tokens):
+            c.execute(delete(t).where(t.c.user_id == user_id))
+
+
 # ── One-time links (password reset, address confirmation) ───────────────────
 
 TOKEN_TTL = {"reset": 3600, "verify": 2 * 86400}

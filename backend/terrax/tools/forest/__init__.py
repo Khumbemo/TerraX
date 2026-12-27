@@ -26,7 +26,7 @@ MAX_BETWEEN = 30
 @tool("forest")
 def run(ctx: ToolContext, inputs: dict, params: dict) -> dict:
     mode = params.get("mode", "ndvi")
-    if mode not in SLOT_NAMES:
+    if str(mode) not in SLOT_NAMES:
         raise ToolError("Choose a method: ndvi, hansen or burn.")
     mmu = number(params, "mmuHa", 0, 0, 1000, "Set the minimum mapping unit between 0 (off) and 1,000 ha.")
     bnd = boundary(params)

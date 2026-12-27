@@ -61,6 +61,21 @@ def test_backup_and_restore_round_trip(client, folder):
             c.execute(db.audit.insert().values(at=time.time(), action="test.after_restore"))
 
 
+def test_text_with_unusual_line_ends_can_be_restored(client, folder):
+    """Text pasted from other programs can hold U+2028, U+2029 or U+0085, which some software takes for line ends."""
+    from terrax import backup, db
+
+    email = f"lines.{time.time_ns()}@example.org"
+    account(client, email)
+    text = "one\u2028two\u2029three\u0085four\x0bfive\x0csix\x1cseven\r\neight\nnine"
+    assert client.post("/api/projects", json={"name": "Notes", "data": {"version": 1, "notes": text}}).status_code == 201
+    made = backup.create()
+    assert backup.load(backup.read(made["name"])) == made["rows"]
+    with db.connect() as c:
+        u = c.execute(select(db.users).where(db.users.c.email == email)).first()
+        assert c.execute(select(db.projects).where(db.projects.c.owner == u.id)).first().data["notes"] == text
+
+
 def test_restore_into_a_new_database_of_another_kind(client, folder, tmp_path):
     """A logical backup: whatever the server's database, it restores into a fresh SQLite file."""
     from terrax import backup, db
@@ -112,7 +127,7 @@ def test_bad_backups_are_refused(folder, tmp_path):
     with pytest.raises(ValueError, match="not a TerraX database backup"):
         backup.load(bad.read_bytes())
     data, header = backup.dump()
-    lines = gzip.decompress(data).decode().splitlines()
+    lines = gzip.decompress(data).decode().removesuffix("\n").split("\n")
     newer = json.dumps({**header, "revision": "9999"})
     with pytest.raises(ValueError, match="unknown to this TerraX"):
         backup.load(gzip.compress(("\n".join([newer, *lines[1:]]) + "\n").encode()))

@@ -19,6 +19,7 @@ from ...services.live import (
     sas_token,
 )
 from .. import tool
+from ..common import file_ids
 from ..context import ToolContext, ToolError
 
 
@@ -145,7 +146,7 @@ def run_bandstack(ctx: ToolContext, inputs: dict, params: dict) -> dict:
     """A raw Sentinel-2 L2A or Landsat Collection 2 Level-2 download (archive or band files) stacked as one reflectance GeoTIFF upload."""
     from .bandstack import StackError, build, members, plan
 
-    ids = inputs.get("files") or []
+    ids = file_ids(inputs, "files", "List the files by their ids.")
     if not ids:
         raise ToolError("Add the downloaded product (.zip or .tar) or its band files.")
     stored = [ctx.file(str(i)) for i in ids]

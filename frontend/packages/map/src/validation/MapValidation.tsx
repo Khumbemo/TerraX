@@ -224,7 +224,7 @@ export default function MapValidation({ jobId, idPrefix, labels, classes, intro,
           <FileDrop
             id={`${idPrefix}-reference`}
             label="Labelled sample"
-            accept=".csv,.geojson,.json"
+            accept=".csv,.tsv,.txt,.xlsx,.xls,.geojson,.json"
             hint="The sample file with its “reference” column filled in"
             busy={job.busy === 'reference' || job.busy === 'assess'}
             onFile={f => assessFile(f)}
