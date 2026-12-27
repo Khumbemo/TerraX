@@ -301,7 +301,7 @@ For heavy workloads:
 - **Single sign-on (OpenID Connect).** Set `TERRAX_OIDC_ISSUER`, `TERRAX_OIDC_CLIENT_ID`, `TERRAX_OIDC_CLIENT_SECRET` and `TERRAX_OIDC_NAME` (the button label). Register `TERRAX_PUBLIC_URL/api/auth/oidc/callback` as the redirect URI. Any provider with discovery works, for example Google, Microsoft Entra ID, Okta, Auth0 or Keycloak.
   - **Flow.** The authorization-code flow with PKCE (S256), a single-use state and a nonce.
   - **Token checks.** The ID token comes straight from the provider's token endpoint over TLS, so its signature is not checked (OpenID Connect Core 3.1.3.7, step 6). Its issuer, audience, expiry and nonce are checked.
-  - **Accounts.** An identity is found by the provider's subject, or linked to an existing account when the provider says the e-mail is verified. Otherwise a new account is created; `TERRAX_OIDC_CREATE_ACCOUNTS=false` stops that.
+  - **Accounts.** An identity is found by the provider's subject, or linked to an existing account when the provider says the e-mail is verified. Otherwise a new account is created; `TERRAX_OIDC_CREATE_ACCOUNTS=false` stops that. When the existing account's address had never been confirmed, anyone could have made it, so linking removes its password, two-factor sign-in, access tokens and open sessions, and the app says so. A sign-in has to end in the browser it started in.
   - `TERRAX_OIDC_DOMAINS=example.org` limits which e-mail domains may sign in. Accounts made this way have no password; one can be added with a reset link.
 - **Audit log.** The Admin tab can filter the log by event and e-mail. It records:
   - Sign-ins and failed sign-ins, with the address they came from.

@@ -80,10 +80,13 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     const verify = q.get('verify');
     const ssoError = q.get('signin_error');
     if (!reset && !verify && !ssoError && !q.has('signin')) return;
-    for (const k of ['reset', 'verify', 'signin', 'signin_error']) q.delete(k);
+    const claimed = q.has('signin') && q.get('password') === 'removed';
+    for (const k of ['reset', 'verify', 'signin', 'signin_error', 'password']) q.delete(k);
     window.history.replaceState(null, '', url.pathname + (q.toString() ? `?${q}` : '') + url.hash); // the token must not stay in the address bar or history
     if (reset) setDialog({ tab: 'reset', token: reset });
     else if (ssoError) setDialog({ tab: 'signin', reason: ssoError });
+    else if (claimed)
+      setDialog({ tab: 'account', reason: 'You are signed in. The address of this account had not been confirmed, so the password set before was removed and other devices were signed out: someone else could have set it.' });
     else if (verify)
       request<{ email: string }>('/api/auth/verify', { method: 'POST', json: { token: verify } }).then(
         r => {

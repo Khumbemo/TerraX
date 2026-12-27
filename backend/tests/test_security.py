@@ -415,6 +415,55 @@ def test_single_sign_on_state_is_single_use(app, idp):
     assert "signin_error" in new_client(app).get("/api/auth/oidc/callback", params={"state": "forged", "code": "c"}, follow_redirects=False).headers["location"]
 
 
+def test_a_sign_in_finishes_only_in_the_browser_that_started_it(app, idp):
+    """Else a link with someone's own finished sign-in would put its reader into that person's account."""
+    started, other = new_client(app), new_client(app)
+    q = parse_qs(urlparse(started.get("/api/auth/oidc/start", follow_redirects=False).headers["location"]).query)
+    idp["claims"] = {"iss": ISS, "aud": "terrax-client", "exp": time.time() + 300, "nonce": q["nonce"][0], "sub": "sender", "email": uniq("sender"), "email_verified": True}
+    params = {"state": q["state"][0], "code": "c"}
+    where = other.get("/api/auth/oidc/callback", params=params, follow_redirects=False).headers["location"]
+    assert "did not start here" in parse_qs(urlparse(where).query)["signin_error"][0]
+    assert other.get("/api/auth/me").json()["user"] is None
+
+
+def test_two_tabs_can_both_be_signing_in(app, idp):
+    c = new_client(app)
+    first, _ = (parse_qs(urlparse(c.get("/api/auth/oidc/start", follow_redirects=False).headers["location"]).query) for _ in range(2))
+    idp["claims"] = {"iss": ISS, "aud": "terrax-client", "exp": time.time() + 300, "nonce": first["nonce"][0], "sub": "tabs", "email": uniq("tabs"), "email_verified": True}
+    assert "signin=sso" in c.get("/api/auth/oidc/callback", params={"state": first["state"][0], "code": "c"}, follow_redirects=False).headers["location"]
+
+
+def test_single_sign_on_ends_other_access_to_an_unconfirmed_account(app, idp):
+    """Someone signed up with another person's address, which they could not confirm. When its owner signs in through the
+    provider, the account becomes theirs alone."""
+    from sqlalchemy import select, update
+
+    from terrax import auth, db, totp
+
+    email = uniq("claimed")
+    squatter = new_client(app)
+    uid = signup(squatter, email, "the squatter's password")["user"]["id"]
+    secret = squatter.post("/api/auth/2fa/setup", json={}).json()["secret"]
+    assert squatter.post("/api/auth/2fa/enable", json={"code": totp.hotp(secret, totp.step())}).status_code == 200
+    reset = auth.issue_token(uid, "reset")
+    owner = new_client(app)
+    assert _sso(owner, idp, sub="the-owner", email=email, email_verified=True).endswith("/?signin=sso&password=removed")  # the app says so
+    me = owner.get("/api/auth/me").json()["user"]
+    assert me["id"] == uid and me["emailVerified"] and not me["hasPassword"] and not me["twoFactor"]
+    assert squatter.get("/api/auth/me").json()["user"] is None
+    assert new_client(app).post("/api/auth/login", json={"email": email, "password": "the squatter's password"}).status_code == 401
+    assert auth.use_token(reset, "reset") is None
+    with db.connect() as c:
+        assert c.execute(select(db.recovery_codes).where(db.recovery_codes.c.user_id == uid)).first() is None
+    # A confirmed address was the owner's already: that account keeps its password.
+    kept = uniq("confirmed")
+    kid = signup(new_client(app), kept, "my own good password")["user"]["id"]
+    with db.connect() as c:
+        c.execute(update(db.users).where(db.users.c.id == kid).values(email_verified=True))
+    assert _sso(new_client(app), idp, sub="confirmed", email=kept, email_verified=True).endswith("/?signin=sso")
+    assert new_client(app).post("/api/auth/login", json={"email": kept, "password": "my own good password"}).status_code == 200
+
+
 def test_single_sign_on_is_off_without_settings(app):
     assert new_client(app).get("/api/auth/oidc/start", follow_redirects=False).status_code == 404
     assert new_client(app).get("/api/auth/me").json()["sso"] is None

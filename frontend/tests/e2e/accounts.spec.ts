@@ -57,6 +57,12 @@ test('account: sign up keeps guest work, history and server projects follow the 
   expect(errors).toEqual([]);
 });
 
+test('single sign-on says when it removed the password of an account that was not confirmed', async ({ page }) => {
+  await page.goto('/?signin=sso&password=removed');
+  await expect(page.locator('.modal-backdrop')).toContainText('password set before was removed');
+  expect(new URL(page.url()).search).toBe('');
+});
+
 test('admin: usage, accounts and errors reported from a browser', async ({ page }) => {
   await start(page);
   // A browser error is reported to the server on its own.

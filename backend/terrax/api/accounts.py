@@ -12,6 +12,7 @@ Security events are written to the audit log (terrax.audit).
 
 from __future__ import annotations
 
+import hmac
 import json
 import secrets
 import time
@@ -382,6 +383,10 @@ def two_factor_new_codes(req: CodeIn, request: Request, p: Principal = Depends(s
 # ── Single sign-on (OpenID Connect) ──────────────────────────────────────────
 
 
+#: Ties a sign-in in progress to the browser it started in.
+OIDC_COOKIE = "terrax_oidc"
+
+
 def _redirect_uri(request: Request) -> str:
     return f"{auth.public_base_url(request)}/api/auth/oidc/callback"
 
@@ -399,15 +404,20 @@ def oidc_start(request: Request) -> RedirectResponse:
     ratelimit.check("login", auth.client_ip(request))
     try:
         state, nonce, verifier = oidc.new_flow()
-        url = oidc.authorization_url(_redirect_uri(request), state, nonce, verifier)
+        # The sign-in may finish only in the browser it started in: that one has the cookie whose digest the state carries.
+        key = request.cookies.get(OIDC_COOKIE) or secrets.token_urlsafe(32)
+        url_state = f"{state}.{auth._digest(key)}"
+        url = oidc.authorization_url(_redirect_uri(request), url_state, nonce, verifier)
     except Exception as err:  # discovery failed: the provider is down or misconfigured
         return _back(request, signin_error=f"The sign-in provider could not be reached ({type(err).__name__}).")
     p: Principal | None = getattr(request.state, "principal", None)
     now = time.time()
     with db.connect() as c:
         c.execute(delete(db.oidc_states).where(db.oidc_states.c.created < now - oidc.STATE_SECONDS))
-        c.execute(db.oidc_states.insert().values(state_hash=auth._digest(state), nonce=nonce, verifier=verifier, guest=p.owner if p and p.is_guest else "", created=now))
-    return RedirectResponse(url, status_code=303)
+        c.execute(db.oidc_states.insert().values(state_hash=auth._digest(url_state), nonce=nonce, verifier=verifier, guest=p.owner if p and p.is_guest else "", created=now))
+    response = RedirectResponse(url, status_code=303)
+    auth.set_cookie(response, request, OIDC_COOKIE, key, oidc.STATE_SECONDS)
+    return response
 
 
 @router.get("/api/auth/oidc/callback")
@@ -420,47 +430,53 @@ def oidc_callback(request: Request, state: str = Query("", max_length=200), code
             c.execute(delete(db.oidc_states).where(db.oidc_states.c.state_hash == row["state_hash"]))  # single use
     if error:
         return _back(request, signin_error=f"The sign-in provider said: {error}.")
-    if not row or row["created"] < time.time() - oidc.STATE_SECONDS or not code:
+    here = hmac.compare_digest(state.rpartition(".")[2].encode(), auth._digest(request.cookies.get(OIDC_COOKIE) or "").encode())
+    if not row or not here or row["created"] < time.time() - oidc.STATE_SECONDS or not code:
         return _back(request, signin_error="That sign-in took too long or did not start here. Try again.")
     try:
         ident = oidc.finish(code, _redirect_uri(request), row["nonce"], row["verifier"])
     except Exception as err:
         audit.record("auth.login_failed", request, detail={"method": "sso", "reason": str(err)[:200]})
         return _back(request, signin_error=str(err) if isinstance(err, ValueError) else "The sign-in could not be completed.")
-    user = _sso_account(ident)
+    user, claimed = _sso_account(ident)
     if isinstance(user, str):
         audit.record("auth.login_failed", request, target=ident.get("email", ""), detail={"method": "sso", "reason": user})
         return _back(request, signin_error=user)
-    response = _back(request, signin="sso")
+    response = _back(request, signin="sso", **({"password": "removed"} if claimed else {}))
     _signed_in(request, response, user, guest_owner=row["guest"] or None)
     metrics.count("logins")
-    audit.record("auth.login", request, actor=user, target=user["email"], detail={"method": "sso"})
+    audit.record("auth.login", request, actor=user, target=user["email"], detail={"method": "sso", **({"password": "removed"} if claimed else {})})
     return response
 
 
-def _sso_account(ident: dict[str, Any]) -> dict[str, Any] | str:
-    """The account for a single-sign-on identity: linked by subject, else by verified e-mail, else new; or why not."""
+def _sso_account(ident: dict[str, Any]) -> tuple[dict[str, Any] | str, bool]:
+    """The account for a single-sign-on identity: linked by subject, else by verified e-mail, else new; or why not. And
+    whether an earlier password was removed from it."""
+    claimed = False
     s = settings()
     email = ident["email"]
     if s.oidc_domains and email.rsplit("@", 1)[-1] not in s.oidc_domains:
-        return "Accounts from this e-mail domain cannot sign in here."
+        return "Accounts from this e-mail domain cannot sign in here.", False
     with db.connect() as c:
         u = db.row(c.execute(select(db.users).where(db.users.c.oidc_sub == ident["sub"])).first())
     if u is None and email and ident["email_verified"]:
         u = auth.user_by_email(email)
         if u is not None:
+            claimed = not u["email_verified"]
+            if claimed:  # whoever signed up may not be the address's owner, who is here now
+                auth.drop_credentials(u["id"])
             with db.connect() as c:
                 c.execute(update(db.users).where(db.users.c.id == u["id"]).values(oidc_sub=ident["sub"], email_verified=True))
             u = auth.get_user(u["id"])
     if u is None:
         if not email or not ident["email_verified"]:
-            return "The sign-in provider did not give a verified e-mail address."
+            return "The sign-in provider did not give a verified e-mail address.", False
         if not s.oidc_create_accounts or site.signup() != "open":
-            return "There is no TerraX account for this e-mail; ask an administrator to create one."
+            return "There is no TerraX account for this e-mail; ask an administrator to create one.", False
         u = auth.create_user(email, None, ident.get("name", ""), verified=True, oidc_sub=ident["sub"])
     if u["disabled"]:
-        return "This account is disabled."
-    return u
+        return "This account is disabled.", False
+    return u, claimed
 
 
 def purge_owner_data(owner: str) -> None:
