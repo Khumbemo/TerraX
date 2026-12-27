@@ -201,6 +201,8 @@ npm install
 npm run dev            # http://localhost:5173
 ```
 
+The development server answers this computer only. `npm run dev -- --host` opens it to other devices on your network, for example to try the app on a phone.
+
 To use real workers, start Redis and run these, with `TERRAX_EAGER` unset:
 
 ```bash

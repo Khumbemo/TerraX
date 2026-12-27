@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { backToTools, openLayers, openMap, mapState, openTool, start } from './helpers';
+import { backToTools, holdJobs, openLayers, openMap, mapState, openTool, start } from './helpers';
 
 test('analysis boundary clips the forest analysis and can be cleared', async ({ page }) => {
   const errors = await start(page);
@@ -86,6 +86,50 @@ test('a boundary elsewhere is named, and clearing it opens the image', async ({ 
   await page.click('#boundary-clear');
   await expect(page.locator('.report-card')).toContainText('satellite_4band_synthetic.tif');
   await expect(problem).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+for (const [name, tool, sample] of [
+  ['Terrain', 'terrain', 'button:has-text("Try synthetic DEM")'],
+  ['Satellite imagery', 'raster', 'button.chip:has-text("Synthetic 4-band scene")'],
+  ['Land cover', 'landcover', 'button:has-text("Try synthetic")'],
+  ['Forest loss', 'forest', 'button:has-text("Try synthetic sample")'],
+] as const) {
+  test(`${name}: clearing the boundary while the analysis runs gives the whole image`, async ({ page }) => {
+    const errors = await start(page);
+    await openTool(page, 'Land survey');
+    await page.click('button:has-text("Try sample plot")');
+    await page.click('#use-boundary');
+    await backToTools(page);
+
+    await openTool(page, name);
+    const release = await holdJobs(page, tool);
+    await page.locator(sample).first().click();
+    await expect(page.locator('.tool-workspace')).toContainText('Held by the test');
+    await page.click('#boundary-clear');
+    await expect(page.locator('.boundary-banner')).toHaveCount(0);
+    release();
+    await expect(page.locator('.report-card')).toBeVisible();
+    await expect(page.locator('.report-card')).not.toContainText('Limited to the analysis boundary');
+    // The job for the old boundary was stopped or left behind, and one more was run for the whole image.
+    const { jobs } = await (await page.request.get('/api/jobs')).json();
+    expect(jobs.filter((j: { tool: string }) => j.tool === tool)).toHaveLength(2);
+    expect(errors).toEqual([]);
+  });
+}
+
+test('Residential plot: clearing the property boundary while the comparison runs asks for it again', async ({ page }) => {
+  const errors = await start(page);
+  await openTool(page, 'Residential plot');
+  const release = await holdJobs(page, 'residential');
+  await page.click('button:has-text("Try synthetic plot")');
+  await expect(page.locator('.boundary-banner')).toBeVisible();
+  await page.locator('#plot-run').click();
+  await expect(page.locator('.tool-workspace')).toContainText('Held by the test');
+  await page.click('#boundary-clear');
+  release();
+  await expect(page.locator('.toast-error', { hasText: 'Set the property boundary first' })).toBeVisible();
+  await expect(page.locator('.report-card')).toHaveCount(0);
   expect(errors).toEqual([]);
 });
 

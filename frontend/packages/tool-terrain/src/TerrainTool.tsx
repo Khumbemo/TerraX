@@ -7,6 +7,7 @@ import { fmt } from '@terrax/core/stats.ts';
 import { useToast } from '@terrax/ui/toast.tsx';
 import { usePrefs } from '@terrax/ui/prefs.tsx';
 import { ACRES_PER_HA, elevationM } from '@terrax/core/units.ts';
+import { useArea } from '@terrax/ui/useArea.ts';
 import { useJob } from '@terrax/ui/useJob.ts';
 import type { ToolOutput } from '@terrax/core/output.ts';
 import type { Boundary } from '@terrax/core/zonal.ts';
@@ -104,7 +105,7 @@ export default function TerrainTool({ onOutput, boundary, onBoundary }: Props) {
   const analyse = async (f: StoredFile<RasterMeta>) => {
     if (f.meta.bands > 1) notify(`${f.name} has ${f.meta.bands} bands; band 1 is read as elevation.`);
     setProblem(null);
-    const r = await job.run('run', (signal, onProgress) => runJob<TerrainJob>('terrain', { dem: f.id }, { boundary }, { signal, onProgress }), msg => {
+    const r = await job.run('run', (signal, onProgress) => inArea(signal, (area, stop) => runJob<TerrainJob>('terrain', { dem: f.id }, { boundary: area }, { signal: stop, onProgress })), msg => {
       fail(msg);
       // Keep the reason in the panel, and the file, so that changing or clearing the boundary runs it again.
       setProblem(msg);
@@ -195,13 +196,7 @@ export default function TerrainTool({ onOutput, boundary, onBoundary }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [showContours, interval]);
 
-  const lastBoundary = useRef(boundary);
-  useEffect(() => {
-    if (lastBoundary.current === boundary) return;
-    lastBoundary.current = boundary;
-    if (dem) analyse(dem);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [boundary]);
+  const inArea = useArea(boundary, dem && !job.active.includes('run') ? () => analyse(dem) : null);
 
   const base = dem ? safeFilename(dem.name) : 'dem';
   const busy = Boolean(job.busy);

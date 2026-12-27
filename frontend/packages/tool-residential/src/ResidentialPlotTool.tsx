@@ -4,6 +4,7 @@ import { apiUrl, runJob, type Download, type ResultImage, type StoredFile } from
 import type { LatLngBounds } from '@terrax/core/geo.ts';
 import { fmt } from '@terrax/core/stats.ts';
 import { useToast } from '@terrax/ui/toast.tsx';
+import { useArea } from '@terrax/ui/useArea.ts';
 import { useJob } from '@terrax/ui/useJob.ts';
 import type { ToolOutput } from '@terrax/core/output.ts';
 import type { Boundary } from '@terrax/core/zonal.ts';
@@ -92,6 +93,8 @@ function areaText(v: number, cellM: number | null): string {
 }
 
 const rgb = (c: number[]) => `rgb(${c.join(',')})`;
+
+const NO_BOUNDARY = 'Set the property boundary first: load it here, or draw it in Land survey and use it as the analysis boundary.';
 
 export default function ResidentialPlotTool({ onOutput, boundary, onBoundary }: Props) {
   const notify = useToast();
@@ -185,26 +188,29 @@ export default function ResidentialPlotTool({ onOutput, boundary, onBoundary }: 
 
   const run = async (base = 0) => {
     if (sorted.length < 2) return fail('Add at least two images of the property from different dates.');
-    if (mode === 'geo' && !boundary) return fail('Set the property boundary first: load it here, or draw it in Land survey and use it as the analysis boundary.');
+    if (mode === 'geo' && !boundary) return fail(NO_BOUNDARY);
     const gw = Number(groundWidth);
     const r = await job.run(
       'run',
       (signal, onProgress) =>
-        runJob<ResidentialJob>(
-          'residential',
-          {},
-          {
-            mode,
-            images: sorted.map(i => ({ file: i.file.id, label: i.date ? `${i.label} (${i.date})` : i.label, date: i.date || null })),
-            boundary,
-            bufferM: buffer,
-            outline,
-            groundWidthM: groundWidth.trim() && Number.isFinite(gw) && gw > 0 ? gw : null,
-            base,
-            settings: params,
-          },
-          { signal, onProgress },
-        ),
+        inArea(signal, async (area, stop) => {
+          if (mode === 'geo' && !area) throw new Error(NO_BOUNDARY);
+          return runJob<ResidentialJob>(
+            'residential',
+            {},
+            {
+              mode,
+              images: sorted.map(i => ({ file: i.file.id, label: i.date ? `${i.label} (${i.date})` : i.label, date: i.date || null })),
+              boundary: area,
+              bufferM: buffer,
+              outline,
+              groundWidthM: groundWidth.trim() && Number.isFinite(gw) && gw > 0 ? gw : null,
+              base,
+              settings: params,
+            },
+            { signal: stop, onProgress },
+          );
+        }),
       msg => {
         fail(msg);
         setResult(null);
@@ -217,13 +223,7 @@ export default function ResidentialPlotTool({ onOutput, boundary, onBoundary }: 
   };
 
   // Re-run when the boundary changes after a result.
-  const lastBoundary = useRef(boundary);
-  useEffect(() => {
-    if (lastBoundary.current === boundary) return;
-    lastBoundary.current = boundary;
-    if (result && mode === 'geo') run(result.base);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [boundary]);
+  const inArea = useArea(boundary, result && mode === 'geo' && !job.active.includes('run') ? () => run(result.base) : null);
 
   const onTrace = (e: React.MouseEvent<SVGSVGElement>) => {
     if (!photoGrid) return;

@@ -39,6 +39,24 @@ export async function openMap(page: Page) {
   return { x: box.x + pad.left, y: box.y, width: box.width - pad.left - pad.right, height: box.height - pad.bottom };
 }
 
+/**
+ * Makes a tool's jobs look unfinished until the returned function is called, so that a test can act while one runs: the
+ * test server ends a job before it answers the request that starts it.
+ */
+export async function holdJobs(page: Page, tool: string) {
+  let held = true;
+  await page.route(/\/api\/jobs(\/[0-9a-f]{32})?$/, async route => {
+    const starts = route.request().method() === 'POST';
+    if (!held && !starts) return route.fallback();
+    const response = await route.fetch();
+    const job = await response.json();
+    return route.fulfill({ response, json: job.tool === tool && job.state === 'done' && held ? { ...job, state: 'running', progress: 0.5, message: 'Held by the test', result: undefined } : job });
+  });
+  return () => {
+    held = false;
+  };
+}
+
 export async function backToTools(page: Page) {
   await page.click('button:has-text("← All tools")');
 }

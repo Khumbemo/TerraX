@@ -4,6 +4,7 @@ import { downloadText, safeFilename } from '@terrax/core/download.ts';
 import type { LatLngBounds } from '@terrax/core/geo.ts';
 import { fmt } from '@terrax/core/stats.ts';
 import { useToast } from '@terrax/ui/toast.tsx';
+import { useArea } from '@terrax/ui/useArea.ts';
 import { useJob } from '@terrax/ui/useJob.ts';
 import type { ToolOutput } from '@terrax/core/output.ts';
 import { resultKey } from '@terrax/map/layers.ts';
@@ -114,8 +115,8 @@ export default function LandCoverTool({ onOutput, boundary }: Props) {
     if (m === 'kmeans' && (!Number.isInteger(kk) || kk < 2 || kk > MAX_K)) return fail(`Choose a whole number of classes from 2 to ${MAX_K}.`);
     if (m === 'rf' && !shapes) return fail('Add training shapes first: polygons or points with a property naming each one’s class.');
     const inputs = m === 'rf' && shapes ? { file: r.id, training: shapes.id, ...(radar ? { radar: radar.id } : {}) } : { file: r.id };
-    const params = { method: m, bands: b, k: kk, roles: r.meta.guessedBands, boundary, labels: names, labelField: labelField.trim() || undefined, trees: Number(trees), seed: 7 };
-    const res = await job.run(label, (signal, onProgress) => runJob<LandCoverJob>('landcover', inputs, params, { signal, onProgress }), msg => {
+    const params = { method: m, bands: b, k: kk, roles: r.meta.guessedBands, labels: names, labelField: labelField.trim() || undefined, trees: Number(trees), seed: 7 };
+    const res = await job.run(label, (signal, onProgress) => inArea(signal, (area, stop) => runJob<LandCoverJob>('landcover', inputs, { ...params, boundary: area }, { signal: stop, onProgress })), msg => {
       fail(msg);
       setOut(null);
       onOutput(null);
@@ -143,13 +144,7 @@ export default function LandCoverTool({ onOutput, boundary }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [labels]);
 
-  const lastBoundary = useRef(boundary);
-  useEffect(() => {
-    if (lastBoundary.current === boundary) return;
-    lastBoundary.current = boundary;
-    if (result) run();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [boundary]);
+  const inArea = useArea(boundary, result && !job.active.some(l => l === 'run' || l === 'relabel') ? () => run() : null);
 
   const exportCsv = () => {
     if (!result) return;

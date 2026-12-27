@@ -216,12 +216,16 @@ const sleep = (ms: number, signal?: AbortSignal) =>
     signal?.addEventListener('abort', onAbort, { once: true });
   });
 
+/** How often in a row a job's state is asked for without an answer: with waits of up to 3 s, for about two minutes. */
+const MAX_UNANSWERED = 40;
+
 /** Abort reason for leaving a tool while its job runs: the job goes on and its result is in the history. */
 export const LEFT = new DOMException('Left the tool', 'AbortError');
 
 /**
  * Starts a job and polls until it finishes. Rejects with the server's
- * message when the analysis fails. Aborting the signal (Cancel, or newer
+ * message when the analysis fails. A lost connection or a server that restarts
+ * does not end the wait, since the job goes on. Aborting the signal (Cancel, or newer
  * work in its place) also stops the job on the server, except with LEFT.
  */
 export async function runJob<T>(
@@ -235,12 +239,20 @@ export async function runJob<T>(
   // Not abortable: a job whose id never arrived could not be cancelled.
   let st = await request<JobStatus<T>>('/api/jobs', { method: 'POST', json: { tool, inputs, params } });
   let wait = 300;
+  let unanswered = 0;
   try {
     while (st.state === 'queued' || st.state === 'running') {
-      opts.onProgress?.({ state: st.state, progress: st.progress, message: st.message });
+      opts.onProgress?.({ state: st.state, progress: st.progress, message: unanswered ? 'No answer from the server; trying again…' : st.message });
       await sleep(wait, signal);
-      wait = Math.min(1500, wait * 1.4);
-      st = await request<JobStatus<T>>(`/api/jobs/${st.id}`, { signal });
+      wait = Math.min(unanswered ? 3000 : 1500, wait * 1.4);
+      try {
+        st = await request<JobStatus<T>>(`/api/jobs/${st.id}`, { signal });
+        unanswered = 0;
+      } catch (err) {
+        // Not reached (0), or an error of the server or of what stands before it (502 while the API restarts).
+        if (!(err instanceof ApiError) || (err.status !== 0 && err.status < 500)) throw err;
+        if (++unanswered > MAX_UNANSWERED) throw new ApiError('The TerraX server has not answered for about two minutes. If the analysis finishes, its result will be in your history.', err.status);
+      }
     }
   } catch (err) {
     if (signal?.aborted && signal.reason !== LEFT) request(`/api/jobs/${st.id}/cancel`, { method: 'POST' }).catch(() => undefined);

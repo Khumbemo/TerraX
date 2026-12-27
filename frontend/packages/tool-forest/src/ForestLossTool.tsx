@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { runJob, type Download, type RasterMeta, type ResultImage, type StoredFile } from '@terrax/core/api.ts';
 import type { LatLngBounds } from '@terrax/core/geo.ts';
@@ -7,6 +7,7 @@ import { takeForestHandoffs } from '@terrax/core/forestHandoff.ts';
 import { useToast } from '@terrax/ui/toast.tsx';
 import { usePrefs } from '@terrax/ui/prefs.tsx';
 import { areaHa } from '@terrax/core/units.ts';
+import { useArea } from '@terrax/ui/useArea.ts';
 import { useJob } from '@terrax/ui/useJob.ts';
 import type { ToolOutput } from '@terrax/core/output.ts';
 import type { BandMap } from '@terrax/core/types.ts';
@@ -233,11 +234,13 @@ export default function ForestLossTool({ onOutput, boundary }: Props) {
     const r = await job.run(
       'run',
       (signal, onProgress) =>
-        runJob<ForestJob>(
-          'forest',
-          { a: sa.file.id, b: sb?.file.id, between: m === 'ndvi' && between.length ? between.map(f => f.id) : undefined, biomass: em?.biomass, forestMap: fm?.file },
-          { mode: m, bandsA: sa.bands, bandsB: sb?.bands ?? {}, bandsBetween: sb?.bands ?? {}, lastingDrops: lasting, forestThreshold: fThr, lossThreshold: lThr, canopyThreshold: cThr, mmuHa, boundary, emissions: em?.params, forestMap: fm?.params },
-          { signal, onProgress },
+        inArea(signal, (area, stop) =>
+          runJob<ForestJob>(
+            'forest',
+            { a: sa.file.id, b: sb?.file.id, between: m === 'ndvi' && between.length ? between.map(f => f.id) : undefined, biomass: em?.biomass, forestMap: fm?.file },
+            { mode: m, bandsA: sa.bands, bandsB: sb?.bands ?? {}, bandsBetween: sb?.bands ?? {}, lastingDrops: lasting, forestThreshold: fThr, lossThreshold: lThr, canopyThreshold: cThr, mmuHa, boundary: area, emissions: em?.params, forestMap: fm?.params },
+            { signal: stop, onProgress },
+          ),
         ),
       msg => {
         fail(msg);
@@ -265,12 +268,7 @@ export default function ForestLossTool({ onOutput, boundary }: Props) {
   };
 
   // Re-run with the new boundary when it changes after an analysis.
-  const lastBoundary = useRef(boundary);
-  useEffect(() => {
-    if (lastBoundary.current === boundary) return;
-    lastBoundary.current = boundary;
-    if (result) run();
-  }, [boundary]);
+  const inArea = useArea(boundary, result && !job.active.includes('run') ? () => run() : null);
 
   const ready = mode === 'hansen' ? Boolean(a) : Boolean(a && b);
 

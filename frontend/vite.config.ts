@@ -30,8 +30,9 @@ export default defineConfig(({ mode }) => {
     // A new number for every build: the service worker is registered with it, so each release installs a fresh worker
     // that drops the previous release's cached files.
     define: { __TERRAX_BUILD__: JSON.stringify(Date.now().toString(36)) },
-    server: { port: 5173, host: '0.0.0.0', proxy, hmr: process.env.DISABLE_HMR !== 'true' },
-    preview: { port: 4173, host: '0.0.0.0', proxy },
+    // Both answer this computer only. For another device on your network, add "-- --host" to the npm command.
+    server: { port: 5173, proxy, hmr: process.env.DISABLE_HMR !== 'true' },
+    preview: { port: 4173, proxy },
     build: {
       outDir: 'dist',
       chunkSizeWarningLimit: 1500,
