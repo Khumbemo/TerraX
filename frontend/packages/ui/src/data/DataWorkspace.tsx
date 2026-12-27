@@ -1,9 +1,10 @@
-import { Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Suspense, useEffect, useState, type ReactNode } from 'react';
 import { lazyRetry } from '../chunks';
-import { apiUrl, runJob, type RasterMeta, type ResultImage, type StoredFile, type TableMeta } from '@terrax/core/api.ts';
+import { apiUrl, runJob, type JobProgress, type RasterMeta, type ResultImage, type StoredFile, type TableMeta } from '@terrax/core/api.ts';
 import type { LatLngBounds } from '@terrax/core/geo.ts';
 import { formatBytes } from '@terrax/core/report.ts';
 import { useToast } from '../toast';
+import { useArea } from '../useArea';
 import { useJob } from '../useJob';
 import type { ToolId, ToolOutput } from '@terrax/core/output.ts';
 import type { BandMap, QaMaskRef, RasterMode } from '@terrax/core/types.ts';
@@ -93,7 +94,12 @@ export default function DataWorkspace({ tool, intro, label, hint, accept, sample
 
   const openRaster = async (f: StoredFile<RasterMeta>, view: RasterMode, notes?: string[], clearOnError = false) => {
     setFailed(null);
-    const r = await job.run('run', (signal, onProgress) => runJob<RasterJob>('raster', { file: f.id }, { view, boundary }, { signal, onProgress }), msg => {
+    const analyse = (signal: AbortSignal, onProgress: (p: JobProgress) => void) =>
+      inArea(signal, (area, stop) => {
+        if (area !== boundary) clearOnError = true; // what is on show was for an earlier boundary
+        return runJob<RasterJob>('raster', { file: f.id }, { view, boundary: area }, { signal: stop, onProgress });
+      });
+    const r = await job.run('run', analyse, msg => {
       fail(msg);
       if (clearOnError || loaded?.file.id !== f.id) setFailed({ file: f, view, notes, message: msg });
       if (clearOnError) setLoaded(null);
@@ -165,14 +171,11 @@ export default function DataWorkspace({ tool, intro, label, hint, accept, sample
   }, [loaded]);
 
   // Re-read the current layer when the analysis boundary changes.
-  const lastBoundary = useRef(boundary);
-  useEffect(() => {
-    if (lastBoundary.current === boundary) return;
-    lastBoundary.current = boundary;
+  const reread = () => {
     if (failed) openRaster(failed.file, failed.view, failed.notes, true);
     else if (loaded?.kind === 'raster') changeView(loaded.job.dataset.view, true);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [boundary]);
+  };
+  const inArea = useArea(boundary, job.active.includes('run') ? null : reread);
 
   const ds = loaded?.kind === 'table' ? loaded.job.dataset : loaded?.job.dataset;
   const typeLabel = !loaded
