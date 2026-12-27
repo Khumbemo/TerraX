@@ -315,6 +315,15 @@ def test_a_boundary_that_leaves_too_little_is_named(tmp_path):
     with pytest.raises(ValueError, match=r"c0, c1.*inside the analysis boundary “plot”.*clear the boundary"):
         landcover.classify_supervised(r, [0, 1, 2], shapes, {}, "class", plot)
 
+    # On the image, but smaller than a pixel or only over its edge: it does overlap, so that is not the reason given.
+    for x0, x1, y0, y1 in ((94.2001, 94.2003, 25.3001, 25.3003), (93.9, 94.002, 25.3, 25.4)):
+        small = {"name": "plot", "areaM2": 1, "geojson": fc(square(x0, x1, y0, y1))}
+        reason = r"No pixel of scene\.tif has its centre inside the boundary “plot”.*Clear the boundary"
+        with pytest.raises(ValueError, match=reason):
+            terrain.analyze_terrain(r, small)
+        with pytest.raises(ValueError, match=reason):
+            boundary_mask(r, r.read_bands([0])[0], small)
+
     # Without a boundary the file itself is the cause, and no boundary is mentioned.
     tiny = tif(tmp_path, "tiny.tif", [b[:2, :2] for b in bands], res=0.01, epsg=4326, tie=(94, 26))
     for run in (lambda: terrain.analyze_terrain(tiny), lambda: landcover.classify_land_cover(tiny, [0, 1, 2], 5, {})):
