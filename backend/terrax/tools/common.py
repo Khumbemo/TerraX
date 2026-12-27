@@ -233,3 +233,35 @@ def save_npz(path, arrays: dict[str, np.ndarray]) -> None:
             info.compress_type = zipfile.ZIP_DEFLATED if a.dtype.kind in "iub" else zipfile.ZIP_STORED
             with z.open(info, "w", force_zip64=True) as fh:
                 np.lib.format.write_array(fh, np.ascontiguousarray(a), allow_pickle=False)
+
+
+#: Values elevation software writes for "no data". A file that does not declare one can still contain them; read as heights
+#: they make cliffs of thousands of metres at every gap and ruin every statistic.
+FILL_VALUES = (-9999.0, -99999.0, -32768.0, -32767.0, -3.4028234663852886e38)
+#: A fill value is only taken as such when every real height is at least this far above it (m).
+FILL_GAP_M = 1000.0
+
+
+def undeclared_fill(r: Raster) -> float | None:
+    """The standard fill value found in a DEM that declares no nodata: present, and far below every other value."""
+    if r.meta.nodata is not None:
+        return None
+    (v,) = r.overview([0])
+    v = v[np.isfinite(v)]
+    for fv in FILL_VALUES:
+        hit = v == np.float32(fv)
+        if hit.any() and not hit.all() and float(v[~hit].min()) >= fv + FILL_GAP_M:
+            return fv
+    return None
+
+
+FILL_NOTE = "declares no no-data value, but contains"
+
+
+def mark_undeclared_fill(r: Raster) -> None:
+    """Treats a standard fill value that a file of heights holds but does not declare as no data, with a warning."""
+    fv = undeclared_fill(r)
+    if fv is not None:
+        r.meta.nodata = fv
+        r.meta.warnings.append(f"{r.meta.filename} {FILL_NOTE} {fv:g}, a standard fill value at least {FILL_GAP_M:,.0f} m below every "
+                               f"other height; those cells were treated as no data. If {fv:g} is a real height here, set the file's no-data value to something else.")

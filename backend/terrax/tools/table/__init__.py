@@ -1,4 +1,4 @@
-"""Weather & climate: tabular time series (CSV, TSV, XLSX)."""
+"""Weather & climate: tabular time series (CSV, TSV, Excel)."""
 
 from __future__ import annotations
 
@@ -14,9 +14,10 @@ from ..context import ToolContext, ToolError
 def run(ctx: ToolContext, inputs: dict, params: dict) -> dict:
     f = ctx.file(inputs.get("file"))
     if f is None:
-        raise ToolError("Choose a CSV, TSV or XLSX file.")
+        raise ToolError("Choose a CSV, TSV or Excel file (.xlsx or .xls).")
     if f.kind != "table":
-        raise ToolError(f"{f.name} is not a table TerraX can read (CSV, TSV or XLSX).")
+        # A damaged file was found out at upload, with what to do about it.
+        raise ToolError(f.meta.get("error") or f"{f.name} is not a table TerraX can read (CSV, TSV or Excel).")
     t = read_table(f.path, f.name)
     focus = params.get("focus") or t.default_metric
     ctx.progress(0.4, "Computing statistics and trends")

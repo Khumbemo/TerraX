@@ -244,7 +244,7 @@ export default function ResidentialPlotTool({ onOutput, boundary, onBoundary }: 
           Georeferenced images (GeoTIFF)
         </button>
         <button type="button" role="radio" aria-checked={mode === 'photo'} className={mode === 'photo' ? 'active' : ''} onClick={() => switchMode('photo')}>
-          Photos / screenshots (JPG, PNG)
+          Photos / screenshots (JPG, PNG, WebP, HEIC)
         </button>
       </div>
       <p className="tool-intro">
