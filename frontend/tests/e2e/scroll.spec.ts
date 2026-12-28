@@ -87,12 +87,18 @@ test('a page opens at its top, and the list of tools where it was left', async (
   ]) {
     await page.evaluate(() => window.scrollTo(0, 700));
     // Pressed by script: Playwright's own click would first scroll the button into view.
-    await page.locator(open).evaluate((e: HTMLElement) => e.click());
+    // The browser may have moved the page a little by then, to keep the cards in place while the fonts load.
+    const left = await page.locator(open).evaluate((e: HTMLElement) => {
+      const at = Math.round(window.scrollY);
+      e.click();
+      return at;
+    });
+    expect(left).toBeGreaterThan(600);
     await expect(page.locator(there)).toBeVisible();
     await expect.poll(() => scrolled(page), { message: open }).toBe(0);
     await page.locator(back).first().click();
     await expect(page.locator('.tool-card').first()).toBeVisible();
-    await expect.poll(() => scrolled(page), { message: back }).toBe(700);
+    await expect.poll(() => scrolled(page), { message: back }).toBe(left);
   }
   await page.getByRole('button', { name: 'End session' }).click();
   await page.fill('#operator-name', 'Someone else');
