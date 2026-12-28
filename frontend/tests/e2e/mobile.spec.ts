@@ -214,3 +214,34 @@ test('phone: the first place search leaves the place in view above its card', as
   expect(pin.y).toBeLessThan(card.y);
   expect(errors).toEqual([]);
 });
+
+test('phone: a finger on the front-page map scrolls the page, and on the open map moves the map', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'on phones');
+  const errors = await start(page);
+  const centre = () => mapState<string>(page, 'm => m.getCenter().toArray().map(v => v.toFixed(3)).join()');
+  await expect.poll(centre).not.toBeNull();
+  const finger = await page.context().newCDPSession(page);
+  const swipeUp = async (y: number) => {
+    for (let i = 0; i <= 8; i++) {
+      await finger.send('Input.dispatchTouchEvent', { type: i ? 'touchMove' : 'touchStart', touchPoints: [{ x: 200, y: y - i * 18 }] });
+      await page.waitForTimeout(20);
+    }
+    await finger.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  };
+  const scrolled = () => page.evaluate(() => window.scrollY);
+  const box = (await page.locator('.map-canvas').boundingBox())!;
+  const before = await centre();
+  await swipeUp(box.y + box.height - 30);
+  await expect.poll(scrolled).toBeGreaterThan(60);
+  expect(await centre()).toBe(before);
+
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.locator('.map-canvas').tap({ position: { x: 200, y: 200 } });
+  await expect(page.locator('#map-view-back')).toBeVisible();
+  await expect.poll(() => mapState(page, 'm => m.isMoving()')).toBe(false);
+  const opened = await centre();
+  await swipeUp(320);
+  await expect.poll(centre).not.toBe(opened);
+  expect(await scrolled()).toBe(0);
+  expect(errors).toEqual([]);
+});

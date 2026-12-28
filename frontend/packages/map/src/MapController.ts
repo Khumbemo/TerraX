@@ -301,7 +301,6 @@ export class MapController {
       interactive: role === 'main',
       renderWorldCopies: true,
       maxPitch: 60,
-      cooperativeGestures: false,
     });
     if (role === 'main') this.addControls(container);
     else (window as unknown as { __terraxCompareMap?: MlMap }).__terraxCompareMap = this.map;
@@ -336,6 +335,12 @@ export class MapController {
     });
     canvas.addEventListener('webglcontextrestored', () => clearTimeout(this.lostTimer));
     this.drawTimer = window.setTimeout(() => this.checkDrawn(), DRAW_CHECK_MS);
+  }
+
+  /** On a page that scrolls, the wheel and one finger move the page; Ctrl (⌘) with the wheel, or two fingers, move the map. */
+  setInPage(on: boolean) {
+    if (on) this.map.cooperativeGestures.enable();
+    else this.map.cooperativeGestures.disable();
   }
 
   private addControls(container: HTMLElement) {

@@ -44,6 +44,8 @@ interface Props {
   onPlace?: (at: MapPlace) => void;
   /** The edges of the map that lie under panels: results, searches and the map's buttons keep clear of them. */
   insets?: Insets;
+  /** The map is one of the blocks of a page that scrolls, and must not stop the wheel (MapController.setInPage). */
+  inPage?: boolean;
   /** The Layers panel: the app holds it, since it covers part of the map. */
   layersOpen: boolean;
   onLayersOpen: (open: boolean) => void;
@@ -106,7 +108,7 @@ function usePolled<T>(url: string | null, every: number): Loaded<T> {
   return st;
 }
 
-export default function MapPanel({ target, layers: results, onLayers, boundary = null, draw = null, areas = null, pick = null, onPick, onArea, focus = null, onFocused, startAt = null, onPlace, insets = NO_INSETS, layersOpen, onLayersOpen, onCompareStart, children }: Props) {
+export default function MapPanel({ target, layers: results, onLayers, boundary = null, draw = null, areas = null, pick = null, onPick, onArea, focus = null, onFocused, startAt = null, onPlace, insets = NO_INSETS, inPage = false, layersOpen, onLayersOpen, onCompareStart, children }: Props) {
   const el = useRef<HTMLDivElement>(null);
   const ctl = useRef<MapController | null>(null);
   const [mainMap, setMainMap] = useState<MlMap | null>(null);
@@ -192,6 +194,7 @@ export default function MapPanel({ target, layers: results, onLayers, boundary =
     // The map is created once (and again only after losing its graphics); the target or startAt only sets where it starts.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mapEpoch]);
+  useEffect(() => ctl.current?.setInPage(inPage), [inPage, mapEpoch]);
 
   const onView = useCallback(
     (v: MapView) => {
