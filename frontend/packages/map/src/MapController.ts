@@ -280,6 +280,9 @@ export class MapController {
   private frames = 0;
   private drawTimer = 0;
   private lostTimer = 0;
+  private inPageTimer = 0;
+  /** When MapLibre last showed how to move the map on a page that scrolls. */
+  private hintAt = -Infinity;
   private pending = false;
   private destroyed = false;
 
@@ -325,6 +328,7 @@ export class MapController {
     // A map that draws nothing raises no error, so the Errors page would stay empty: check that it drew, and report
     // what the browser says if not.
     this.map.on('render', () => this.frames++);
+    this.map.on('cooperativegestureprevented', () => (this.hintAt = performance.now()));
     // A lost context leaves the map blank until the browser restores it, which some (a busy or blocked graphics card)
     // never do: then the map is made anew with a fresh context.
     const canvas = this.map.getCanvas();
@@ -339,7 +343,12 @@ export class MapController {
 
   /** On a page that scrolls, the wheel and one finger move the page; Ctrl (⌘) with the wheel, or two fingers, move the map. */
   setInPage(on: boolean) {
+    clearTimeout(this.inPageTimer);
+    // MapLibre (6.11) takes its hint away 100 ms after a wheel or a finger on the map, and throws when it was switched
+    // off before that.
+    const wait = this.hintAt + 150 - performance.now();
     if (on) this.map.cooperativeGestures.enable();
+    else if (wait > 0) this.inPageTimer = window.setTimeout(() => this.setInPage(false), wait);
     else this.map.cooperativeGestures.disable();
   }
 
@@ -407,6 +416,7 @@ export class MapController {
     clearTimeout(this.styleTimer);
     clearTimeout(this.drawTimer);
     clearTimeout(this.lostTimer);
+    clearTimeout(this.inPageTimer);
     window.removeEventListener('online', this.onOnline);
     for (const sid of this.tries.keys()) tileReporters.delete(this.reportName(sid));
     for (const s of this.slots.values()) s.dispose?.();

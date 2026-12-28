@@ -150,3 +150,37 @@ test('nothing on the front page has to be blurred again at each step of a scroll
   expect(await blurred()).toEqual([]);
   expect(errors).toEqual([]);
 });
+
+test('a tool can be opened, and left, right after the wheel turned over the front-page map', async ({
+  page,
+}) => {
+  const errors = await start(page);
+  const byPage = () =>
+    mapState<boolean>(page, 'm => m.cooperativeGestures.isEnabled()');
+  await expect.poll(byPage).toBe(true);
+  // MapLibre takes its hint away 100 ms after the wheel; the tool opens before that.
+  const wheelAnd = (then: string) =>
+    page.evaluate((sel) => {
+      document
+        .querySelector('.map-canvas canvas')!
+        .dispatchEvent(
+          new WheelEvent('wheel', {
+            deltaY: 100,
+            bubbles: true,
+            cancelable: true,
+          }),
+        );
+      document.querySelector<HTMLElement>(sel)!.click();
+    }, then);
+  await wheelAnd('.tool-card');
+  await expect(page.locator('.tool-workspace')).toBeVisible();
+  await expect.poll(byPage).toBe(false);
+  await page.click('.tool-workspace-head .link-btn');
+  await expect.poll(byPage).toBe(true);
+  // In and out again at once: the front page keeps the wheel.
+  await wheelAnd('.tool-card');
+  await page.click('.tool-workspace-head .link-btn');
+  await page.waitForTimeout(400);
+  expect(await byPage()).toBe(true);
+  expect(errors).toEqual([]);
+});
