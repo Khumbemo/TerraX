@@ -497,8 +497,8 @@ The root `Dockerfile` builds a single container for hosts that run one service. 
 **Hugging Face Spaces.** Hugging Face now needs a PRO subscription to host a Docker Space on its CPU tier: in November 2026, creating one on a free account was refused with "Static Spaces are free for everyone, but hosting Gradio and Docker Spaces on free cpu-basic requires a PRO subscription." (HTTP 402). Check huggingface.co/pro for the current terms.
 
 1. Create a write token at huggingface.co → Settings → Access Tokens.
-2. Upload the app: `HF_TOKEN=hf_... python deploy/huggingface/upload.py <your-name>/terrax`. This creates the Space if needed and uploads the repository with the Space README (`deploy/huggingface/README.md`).
-3. Optional: upload automatically on every push to `main`. In GitHub → Settings → Secrets and variables → Actions, add the secret `HF_TOKEN` (a Hugging Face token with write permission). The Space is the token owner's `terrax`; set the variable `HF_SPACE` (for example `khumbemo/terrax`) for another name. The **Deploy to Hugging Face Spaces** workflow then runs on each push.
+2. Upload the app: `HF_TOKEN=hf_... python deploy/huggingface/upload.py <your-name>/terrax`. This creates the Space if needed and uploads the repository with the Space README (`deploy/huggingface/README.md`). A new Space is public, and so is the code in it, unless your Hugging Face organization makes new ones private.
+3. Or upload from GitHub. In GitHub → Settings → Secrets and variables → Actions, add the secret `HF_TOKEN` (a Hugging Face token with write permission). The Space is the token owner's `terrax`; set the variable `HF_SPACE` (for example `khumbemo/terrax`) for another name. Then start the **Deploy to Hugging Face Spaces** workflow by hand: Actions → Deploy to Hugging Face Spaces → Run workflow. It does not run on its own.
 
 **Render.** [Deploy with the blueprint](https://render.com/deploy?repo=https://github.com/Khumbemo/TerraX) (`render.yaml`). The free plan has 512 MB of memory. It runs the sample data one analysis at a time, sleeps after 15 idle minutes and takes about a minute to wake. Large rasters need a paid plan.
 
