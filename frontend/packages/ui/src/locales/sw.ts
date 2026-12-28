@@ -54,7 +54,7 @@ const M: Messages = {
   'prefs.bg.saturn': 'Zohali',
   'prefs.bg.neptune': 'Neptuni',
   'prefs.spaceNote':
-    'Picha za anga za juu ni michoro ya kisanii iliyotengenezwa na TerraX (si picha halisi, wala si kwa kipimo), na ni huru kutumia chini ya leseni yake ya MIT. Kwa picha halisi, chagua "Picha yangu mwenyewe": picha za NASA kwa kawaida hazina hakimiliki, lakini angalia maelezo ya chanzo cha kila picha.',
+    'Picha za anga za juu ni michoro ya kisanii iliyotengenezwa na TerraX (si picha halisi, wala si kwa kipimo). Kwa picha halisi, chagua "Picha yangu mwenyewe": picha za NASA kwa kawaida hazina hakimiliki, lakini angalia maelezo ya chanzo cha kila picha.',
   'prefs.intro': 'Uhuishaji wa kufungua',
   'prefs.introHint': 'Cheza uhuishaji wa TerraX mara moja kila programu inapofunguliwa',
   'prefs.tour': 'Fanya ziara',

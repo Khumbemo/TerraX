@@ -154,5 +154,5 @@ def public() -> dict[str, Any]:
         "maintenance": maintenance(),
         "contact": {k: s.get(k) for k in ("contactName", "contactEmail", "contactPhone", "supportEmail", "supportUrl")},
         "version": __version__,
-        "licence": "MIT",
+        "licence": "All rights reserved",
     }

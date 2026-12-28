@@ -54,7 +54,7 @@ const M: Messages = {
   'prefs.bg.saturn': 'Saturn',
   'prefs.bg.neptune': 'Neptun',
   'prefs.spaceNote':
-    'Die Weltraumbilder sind künstlerische Darstellungen von TerraX (keine Fotos, nicht maßstabsgetreu) und unter der MIT-Lizenz frei nutzbar. Für ein echtes Foto wählen Sie „Eigenes Bild“: NASA-Bilder sind in der Regel nicht urheberrechtlich geschützt, prüfen Sie aber die Quellenangabe jedes Bildes.',
+    'Die Weltraumbilder sind künstlerische Darstellungen von TerraX (keine Fotos, nicht maßstabsgetreu). Für ein echtes Foto wählen Sie „Eigenes Bild“: NASA-Bilder sind in der Regel nicht urheberrechtlich geschützt, prüfen Sie aber die Quellenangabe jedes Bildes.',
   'prefs.intro': 'Startanimation',
   'prefs.introHint': 'Die TerraX-Animation bei jedem Öffnen der App einmal abspielen',
   'prefs.tour': 'Rundgang starten',

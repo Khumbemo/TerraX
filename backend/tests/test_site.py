@@ -51,7 +51,7 @@ def test_only_admins_change_settings_and_every_value_is_checked(app):
     adm.put("/api/admin/settings", json={"contactPhone": "+91 98765 43210, 0123-456789"})
     assert new_client(app).get("/api/site").json()["contact"]["contactPhone"] == "+91 98765 43210, 0123-456789"
     adm.put("/api/admin/settings", json={"contactPhone": None})
-    assert pub["licence"] == "MIT" and pub["version"] and pub["announcement"] is None and pub["maintenance"] is None
+    assert pub["licence"] == "All rights reserved" and pub["version"] and pub["announcement"] is None and pub["maintenance"] is None
     # Clearing a value (empty or null) removes it; the change is audited without the values.
     adm.put("/api/admin/settings", json={"supportUrl": "", "contactName": None})
     assert adm.get("/api/admin/settings").json()["settings"] == {"contactEmail": "help@example.org"}

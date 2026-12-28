@@ -307,7 +307,7 @@ test('owner controls: site settings reach everyone, About shows the contact; too
   await expect(other.locator('#about-contact a[href^="mailto:support@example.org"]')).toBeVisible();
   await expect(other.locator('#about-contact a[href="tel:+919876543210"]')).toHaveText('+91 98765 43210');
   await expect(other.locator('#about-contact a[href="tel:0123456789"]')).toBeVisible();
-  await expect(other.locator('#about-tab')).toContainText('MIT Licence');
+  await expect(other.locator('#about-tab')).toContainText('© 2026 Khumbemo T. Humtsoe. All rights reserved.');
   await other.keyboard.press('Escape');
   // A tool takes the whole screen: the side panels step aside, the open part of the map is beside the tool, and they come back after.
   await expect(other.locator('.telemetry-panel')).toBeVisible();

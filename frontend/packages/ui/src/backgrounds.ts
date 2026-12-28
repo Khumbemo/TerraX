@@ -1,6 +1,6 @@
 /**
  * Space pictures for the app background (public/backgrounds). They are artistic renderings made by
- * scripts/render-backgrounds.py from noise and sphere geometry, not photographs, and are MIT licensed with TerraX.
+ * scripts/render-backgrounds.py from noise and sphere geometry, not photographs, and belong to TerraX (see LICENSE).
  */
 export const SPACE_IMAGES = [
   ['milky-way', 'Milky Way'],

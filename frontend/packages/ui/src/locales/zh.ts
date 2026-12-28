@@ -54,7 +54,7 @@ const M: Messages = {
   'prefs.bg.saturn': '土星',
   'prefs.bg.neptune': '海王星',
   'prefs.spaceNote':
-    '太空图片是 TerraX 绘制的艺术图像（不是照片，也不按比例），可依据其 MIT 许可证自由使用。如需真实照片，请选择“我自己的图片”：NASA 的图片通常不受版权保护，但请查看每张图片的署名。',
+    '太空图片是 TerraX 绘制的艺术图像（不是照片，也不按比例）。如需真实照片，请选择“我自己的图片”：NASA 的图片通常不受版权保护，但请查看每张图片的署名。',
   'prefs.intro': '开场动画',
   'prefs.introHint': '每次打开应用时播放一次 TerraX 动画',
   'prefs.tour': '开始导览',

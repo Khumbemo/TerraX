@@ -95,7 +95,7 @@ export const EN: Messages = {
   'prefs.bg.saturn': 'Saturn',
   'prefs.bg.neptune': 'Neptune',
   'prefs.spaceNote':
-    'Space pictures are artistic renderings made by TerraX (not photographs, not to scale), free to use under its MIT licence. For a real photograph, choose “My own image”: NASA images are generally not copyrighted, but check each image’s credit.',
+    'Space pictures are artistic renderings made by TerraX (not photographs, not to scale). For a real photograph, choose “My own image”: NASA images are generally not copyrighted, but check each image’s credit.',
   'prefs.intro': 'Opening animation',
   'prefs.introHint': 'Play the TerraX animation once each time the app opens',
   'prefs.tour': 'Take the tour',

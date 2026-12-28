@@ -54,7 +54,7 @@ const M: Messages = {
   'prefs.bg.saturn': 'Sao Thổ',
   'prefs.bg.neptune': 'Sao Hải Vương',
   'prefs.spaceNote':
-    'Hình ảnh vũ trụ là tranh minh họa nghệ thuật do TerraX tạo ra (không phải ảnh chụp, không theo tỷ lệ), được dùng tự do theo giấy phép MIT. Để dùng ảnh chụp thật, hãy chọn "Ảnh của tôi": ảnh của NASA nhìn chung không có bản quyền, nhưng hãy kiểm tra ghi công của từng ảnh.',
+    'Hình ảnh vũ trụ là tranh minh họa nghệ thuật do TerraX tạo ra (không phải ảnh chụp, không theo tỷ lệ). Để dùng ảnh chụp thật, hãy chọn "Ảnh của tôi": ảnh của NASA nhìn chung không có bản quyền, nhưng hãy kiểm tra ghi công của từng ảnh.',
   'prefs.intro': 'Hoạt ảnh mở đầu',
   'prefs.introHint': 'Phát hoạt ảnh TerraX một lần mỗi khi mở ứng dụng',
   'prefs.tour': 'Xem hướng dẫn',

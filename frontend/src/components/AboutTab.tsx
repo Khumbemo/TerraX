@@ -87,9 +87,8 @@ export default function AboutTab() {
 
       <h4>Licence</h4>
       <p>
-        TerraX is open-source software under the <strong>MIT Licence</strong> (© TerraX authors). You may use, copy, change and share it, also commercially, as long as the
-        copyright and licence notice stay with it. It comes <strong>without any warranty</strong>: check results before relying on them. The full text is in the LICENSE file of the
-        source code.
+        <strong>© 2026 Khumbemo T. Humtsoe. All rights reserved.</strong> TerraX comes <strong>without any warranty</strong>: check results before relying on them. The
+        software and data listed below keep their own licences.
       </p>
 
       <h4>Data</h4>

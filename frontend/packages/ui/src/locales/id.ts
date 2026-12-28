@@ -54,7 +54,7 @@ const M: Messages = {
   'prefs.bg.saturn': 'Saturnus',
   'prefs.bg.neptune': 'Neptunus',
   'prefs.spaceNote':
-    'Gambar luar angkasa adalah karya seni buatan TerraX (bukan foto, tidak sesuai skala), bebas dipakai dengan lisensi MIT. Untuk foto asli, pilih "Gambar saya sendiri": gambar NASA umumnya tidak dilindungi hak cipta, tetapi periksa kredit setiap gambar.',
+    'Gambar luar angkasa adalah karya seni buatan TerraX (bukan foto, tidak sesuai skala). Untuk foto asli, pilih "Gambar saya sendiri": gambar NASA umumnya tidak dilindungi hak cipta, tetapi periksa kredit setiap gambar.',
   'prefs.intro': 'Animasi pembuka',
   'prefs.introHint': 'Putar animasi TerraX sekali setiap kali aplikasi dibuka',
   'prefs.tour': 'Ikuti tur',

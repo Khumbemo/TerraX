@@ -67,7 +67,7 @@ The TerraX logo is the Earth with two crossing orbits that make the X. Its land 
 
 When TerraX opens, a short animation plays once per browser tab before the start or sign-in page: stars rush past, the Earth turns into place, the orbits draw, and the name appears. Any key, a click or **Skip** ends it. It is turned off in **Settings → Opening animation**, shortened for people who ask their system for reduced motion, and can be replayed with `?intro=1`.
 
-**Settings → Background** offers the Earth at night or in live day and night, a galaxy, ten space pictures, your own image, or none. The ten pictures are the Milky Way, a nebula, a spiral galaxy, a deep field, a star field, the Moon, Mars, Jupiter, Saturn and Neptune. They are artistic renderings made by `frontend/scripts/render-backgrounds.py` from noise and sphere geometry. They are not photographs, not to scale, and only loosely follow the real objects (the Moon's maria and Saturn's ring divisions sit roughly where the real ones are). They are released with TerraX under its MIT licence. For a real photograph, use **My own image**: NASA images are generally not copyrighted, but check each image's credit.
+**Settings → Background** offers the Earth at night or in live day and night, a galaxy, ten space pictures, your own image, or none. The ten pictures are the Milky Way, a nebula, a spiral galaxy, a deep field, a star field, the Moon, Mars, Jupiter, Saturn and Neptune. They are artistic renderings made by `frontend/scripts/render-backgrounds.py` from noise and sphere geometry. They are not photographs, not to scale, and only loosely follow the real objects (the Moon's maria and Saturn's ring divisions sit roughly where the real ones are). For a real photograph, use **My own image**: NASA images are generally not copyrighted, but check each image's credit.
 
 ## Maps
 
@@ -562,4 +562,4 @@ On any machine or VM, `docker compose up --build` runs the web app (nginx), the 
 
 ## Licence
 
-TerraX is released under the [MIT License](LICENSE). The built-in maps keep their own licences (see [Maps](#maps)), and the bundled Kohima CSV series have no documented source.
+Copyright © 2026 Khumbemo T. Humtsoe. All rights reserved. See [LICENSE](LICENSE): copies released earlier under the MIT License stay under it. The built-in maps keep their own licences (see [Maps](#maps)), and the bundled Kohima CSV series have no documented source.
