@@ -1,11 +1,15 @@
 """Disturbances with a seasonal model (tools/raster/seasonal.py): any month, several breaks per pixel, recovery."""
 
+import json
+from pathlib import Path
+
 import numpy as np
 import pytest
 
 from tests.areas import ground_at
 from tests.test_tools import run, run_err
 
+SAVED = Path(__file__).parent / "fixtures" / "seasonal"
 # Monthly NDVI with an annual cycle (amplitude 0.15, peak in August), noise σ 0.02 and 30 % of dates clouded.
 T = 2017 + np.arange(72) / 12 + 1 / 24
 SEASON = 0.6 + 0.15 * np.cos(2 * np.pi * (T - 0.6))
@@ -59,6 +63,35 @@ def test_a_drop_in_the_first_year_is_not_detectable_and_causes_no_false_breaks()
 
     r = fit_seasonal(T, _pixels(np.where(T >= 2017.5, SEASON - 0.3, SEASON)), 0.15)
     assert (r["count"] == 0).all()
+
+
+def _cloudy_and_disturbed() -> np.ndarray:
+    """48 pixels with 40 % of dates missing: stable, cleared once, twice or three times, slowly degraded, hazy."""
+    rng = np.random.default_rng(12)
+    y = np.repeat(SEASON[:, None], 48, axis=1)
+    for p in range(48):
+        for cut in np.sort(rng.uniform(2018.3, 2022.3, p % 4)):
+            y[:, p] -= np.where(T >= cut, 0.3 * np.exp(-np.clip(T - cut, 0, None) * (p % 3) / 2), 0)
+        if p % 8 == 4:
+            y[:, p] -= 0.05 * (T - T[0])
+    y += rng.normal(0, 0.02, y.shape) - np.where(rng.random(y.shape) < 0.05, 0.4, 0)
+    y = np.round(y, 3)  # the same numbers on every computer
+    y[rng.random(y.shape) < 0.4] = np.nan
+    return y
+
+
+@pytest.mark.parametrize("consecutive", [2, 3])
+def test_results_are_those_of_the_model_fitted_anew_at_every_observation(consecutive):
+    """The expected results were saved from code that rebuilt the whole fit for each new observation."""
+    from terrax.tools.raster.seasonal import fit_seasonal
+
+    r = fit_seasonal(T, _cloudy_and_disturbed(), 0.15, consecutive=consecutive)
+    saved = json.loads((SAVED / f"consecutive_{consecutive}.json").read_text())
+    assert r["count"].tolist() == saved["count"] and r["valid"].tolist() == saved["valid"]
+    assert [[i for i in row if i >= 0] for row in r["index"].tolist()] == saved["index"]
+    for name in ("magnitude", "recovery"):
+        now, then = np.isnan(r[name]), np.array(saved[name], dtype=float)
+        assert (now == np.isnan(then)).all() and np.nanmax(np.abs(r[name] - then)) < 1e-9
 
 
 def test_the_series_tool_maps_repeated_disturbances_and_recovery(client, tmp_path):
