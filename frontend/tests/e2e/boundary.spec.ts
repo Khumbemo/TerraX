@@ -1,6 +1,9 @@
 import { expect, test } from '@playwright/test';
 import { backToTools, holdJobs, openLayers, openMap, mapState, openTool, start } from './helpers';
 
+// holdJobs answers for the server; requests of a page that a service worker controls can pass it by.
+test.use({ serviceWorkers: 'block' });
+
 test('analysis boundary clips the forest analysis and can be cleared', async ({ page }) => {
   const errors = await start(page);
 

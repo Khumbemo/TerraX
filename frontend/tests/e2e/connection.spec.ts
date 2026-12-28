@@ -1,6 +1,9 @@
 import { expect, test } from '@playwright/test';
 import { holdJobs, openTool, start } from './helpers';
 
+// holdJobs answers for the server; requests of a page that a service worker controls can pass it by.
+test.use({ serviceWorkers: 'block' });
+
 test('an analysis is still shown after the server was away for a moment', async ({ page }) => {
   const errors = await start(page);
   await openTool(page, 'Terrain');
