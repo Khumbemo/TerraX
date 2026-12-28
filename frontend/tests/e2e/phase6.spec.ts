@@ -181,7 +181,8 @@ test('old daytime background setting moves to the night view once; panel see-thr
   expect(errors).toEqual([]);
 });
 
-test('only visible cards blur the background, not the empty column below them', async ({ page }) => {
+test('clear panels: only visible cards blur the background, not the empty column below them', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('terrax_panels', '"clear"'));
   const errors = await start(page);
   const blurred = await page.evaluate(() =>
     [...document.querySelectorAll('*')]

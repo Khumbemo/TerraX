@@ -157,6 +157,16 @@ export default function App() {
         : NO_INSETS,
     [stageSize, narrow, toolShown, layersOpen, stop],
   );
+  // Every page opens at its top, and the list of tools where it was left.
+  const page = !session ? 'start' : view === 'reports' ? 'reports' : (tool ?? (mapView ? 'map' : 'tools'));
+  const listAt = useRef(0);
+  useLayoutEffect(() => {
+    window.scrollTo(0, page === 'tools' ? listAt.current : 0);
+    if (page !== 'tools') return;
+    const keep = () => void (listAt.current = window.scrollY);
+    window.addEventListener('scroll', keep, { passive: true });
+    return () => window.removeEventListener('scroll', keep);
+  }, [page]);
   useEffect(() => {
     const sync = () => setMapFull(document.fullscreenElement != null && document.fullscreenElement === mapStage.current);
     document.addEventListener('fullscreenchange', sync);
@@ -244,6 +254,7 @@ export default function App() {
     setOutput(null);
     setLayers(NO_LAYERS);
     startAt.current = null;
+    listAt.current = 0;
     setDrawPts(null);
     setView('explore');
   };
@@ -583,6 +594,7 @@ export default function App() {
                   startAt={startAt.current}
                   onPlace={onPlace}
                   insets={insets}
+                  inPage={!over}
                   layersOpen={layersOpen}
                   onLayersOpen={setLayersOpen}
                   onCompareStart={onCompareStart}

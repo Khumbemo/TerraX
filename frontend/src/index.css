@@ -107,14 +107,15 @@
   --danger: #fb8f9a;
 }
 
-/* With a space background on, panels become slightly see-through. */
+/* With a space background on, panels become slightly see-through. Nothing is blurred by default (backdrop-filter): the
+   browser has to blur again at each step of a scroll and each turn of the globe, which makes both stutter. */
 :root[data-bg='on'] {
-  --panel: rgba(8, 17, 31, 0.74);
-  --panel-2: rgba(11, 23, 40, 0.82);
+  --panel: rgba(8, 17, 31, 0.9);
+  --panel-2: rgba(11, 23, 40, 0.92);
 }
 :root[data-bg='on'][data-theme='galaxy'] {
-  --panel: rgba(14, 11, 38, 0.74);
-  --panel-2: rgba(21, 16, 54, 0.82);
+  --panel: rgba(14, 11, 38, 0.9);
+  --panel-2: rgba(21, 16, 54, 0.92);
 }
 :root[data-bg='on'][data-panels='clear'] {
   --panel: rgba(8, 17, 31, 0.5);
@@ -132,7 +133,7 @@
   --panel: rgba(14, 11, 38, 0.95);
   --panel-2: rgba(21, 16, 54, 0.97);
 }
-/* Stronger blur when panels are clear, so the lights behind never compete with text. */
+/* Only clear panels blur, so the lights behind never compete with text. */
 :root[data-bg='on'][data-panels='clear'] .telemetry-panel-inner,
 :root[data-bg='on'][data-panels='clear'] .right-links-panel > *,
 :root[data-bg='on'][data-panels='clear'] .tool-workspace,
@@ -145,15 +146,6 @@
 :root[data-bg='on'] .login-wrapper {
   /* The html element keeps --bg; body must not paint over the fixed background layer. */
   background: transparent;
-}
-:root[data-bg='on'] .telemetry-panel-inner,
-:root[data-bg='on'] .right-links-panel > *,
-:root[data-bg='on'] .tool-workspace,
-:root[data-bg='on'] .report-card,
-:root[data-bg='on'] .chat-panel,
-:root[data-bg='on'] .tool-card,
-:root[data-bg='on'] .top-navbar {
-  backdrop-filter: blur(10px);
 }
 .space-background {
   position: fixed;
@@ -395,8 +387,7 @@ select {
   gap: 12px 24px;
   padding: 12px var(--gutter);
   border-bottom: 1px solid var(--line);
-  background: rgba(8, 17, 31, 0.92);
-  backdrop-filter: blur(8px);
+  background: rgba(8, 17, 31, 0.96);
 }
 .brand {
   font-family: var(--mono);
@@ -458,20 +449,8 @@ select {
   flex: 1;
 }
 
-@media (min-width: 1201px) {
-  .terrax-workspace {
-    height: calc(100vh - 58px);
-    overflow: hidden;
-  }
-  .telemetry-panel,
-  .center-column,
-  .right-links-panel {
-    height: 100%;
-    overflow-y: auto;
-    overscroll-behavior: contain;
-  }
-}
-
+/* The page scrolls as a whole. Its columns are no scroll containers: with overscroll-behavior: contain those take the
+   wheel even when they have nothing to scroll (Chrome 144 and later), and the page stands still. */
 @media (max-width: 1200px) {
   .terrax-workspace {
     grid-template-columns: minmax(0, 1fr);
@@ -538,6 +517,10 @@ select {
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
+}
+/* The page's own is wide enough to take hold of. */
+html::-webkit-scrollbar {
+  width: 12px;
 }
 ::-webkit-scrollbar-thumb {
   background: var(--line-strong);
@@ -2005,8 +1988,10 @@ select {
   position: fixed;
   inset: 0;
   z-index: 1000;
-  background: rgba(3, 7, 14, 0.8);
-  backdrop-filter: blur(3px);
+  background: rgba(3, 7, 14, 0.86);
+  /* Keeps the wheel: the page behind stays where it is. */
+  overflow: hidden;
+  overscroll-behavior: contain;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -2066,6 +2051,7 @@ select {
   box-shadow: inset 3px 0 0 var(--accent);
 }
 .modal-content {
+  position: relative; /* its visually hidden parts scroll with it */
   flex: 1;
   min-width: 0;
   overflow-y: auto;
@@ -3168,8 +3154,9 @@ details[open] > summary {
   position: fixed;
   inset: 0;
   z-index: 1100;
-  background: rgba(3, 7, 14, 0.86);
-  backdrop-filter: blur(3px);
+  background: rgba(3, 7, 14, 0.9);
+  overflow: hidden;
+  overscroll-behavior: contain;
   display: flex;
   justify-content: center;
 }
@@ -3600,13 +3587,12 @@ html:is([lang='zh'], [lang='ja'], [lang='ko'], [lang='ar'], [lang='ur']) *:not(.
 }
 .place-search input {
   width: 100%;
-  background: rgba(5, 10, 20, 0.88);
+  background: rgba(5, 10, 20, 0.92);
   border: 1px solid var(--line-strong);
   border-radius: 999px;
   padding: 7px 14px;
   color: var(--text);
   font-size: 13px;
-  backdrop-filter: blur(6px);
 }
 :root[data-theme='light'] .place-search input {
   background: rgba(255, 255, 255, 0.95);
@@ -3652,7 +3638,6 @@ html:is([lang='zh'], [lang='ja'], [lang='ko'], [lang='ar'], [lang='ur']) *:not(.
   border: 1px solid var(--line-strong);
   border-radius: var(--radius);
   padding: 12px 16px;
-  backdrop-filter: blur(10px);
   font-size: 13px;
 }
 .place-head {
@@ -3785,7 +3770,6 @@ html:is([lang='zh'], [lang='ja'], [lang='ko'], [lang='ar'], [lang='ur']) *:not(.
   background: var(--panel);
   border-bottom: 1px solid var(--line);
   padding: 10px 16px;
-  backdrop-filter: blur(10px);
 }
 .map-view-bar h2 {
   margin: 0;
@@ -3805,7 +3789,7 @@ html:is([lang='zh'], [lang='ja'], [lang='ko'], [lang='ar'], [lang='ur']) *:not(.
   max-height: calc(100% - 62px);
   overflow-y: auto;
   overscroll-behavior: contain;
-  background: rgba(5, 10, 20, 0.9);
+  background: rgba(5, 10, 20, 0.94);
 }
 :root[data-theme='light'] .map-container > .place-card {
   background: rgba(255, 255, 255, 0.94);
@@ -3841,7 +3825,6 @@ html:is([lang='zh'], [lang='ja'], [lang='ko'], [lang='ar'], [lang='ur']) *:not(.
   padding: 36px 32px 28px;
   gap: 20px;
   background: var(--panel);
-  backdrop-filter: none;
 }
 .login-header {
   text-align: center;
