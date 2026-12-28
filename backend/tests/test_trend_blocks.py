@@ -87,6 +87,11 @@ def test_long_record_is_exact_in_little_memory(dry):
     assert (t.s, t.sen_slope) == LONG[dry]
 
 
+def test_slopes_too_large_for_a_number_end_with_an_error():
+    with pytest.raises(ValueError, match="too large"):
+        trend_test(np.arange(1500) * 1e-9, np.linspace(-8e307, 8e307, 1500))
+
+
 def test_each_column_is_analysed_once(client, monkeypatch):
     from terrax.processing import report
     from terrax.tools import table

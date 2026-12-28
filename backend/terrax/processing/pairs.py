@@ -67,12 +67,15 @@ def _next_above(xs, ys, p):
 
 def _pivots(xs, ys, lo: float, hi: float, share: float, rng) -> tuple[float, float]:
     """Two of the slopes strictly between lo and hi, just below and just above the one at ``share`` of their order."""
-    v = np.empty(0)
-    while not v.size:
+    for _ in range(100):  # one draw nearly always does
         i, j = rng.integers(0, xs.size, (2, DRAWS))
         apart = xs[i] != xs[j]
         v = (ys[j] - ys[i])[apart] / (xs[j] - xs[i])[apart]
         v = np.sort(v[(v > lo) & (v < hi)])
+        if v.size:
+            break
+    else:
+        raise ValueError("The values of this series are too large for a trend.")
     margin = 4 * math.sqrt(share * (1 - share) * v.size)  # four standard errors of the drawn rank
     last = v.size - 1
     return float(v[max(0, int(share * last - margin))]), float(v[min(last, int(share * last + margin) + 1)])
