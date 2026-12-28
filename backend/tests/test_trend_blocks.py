@@ -87,9 +87,23 @@ def test_long_record_is_exact_in_little_memory(dry):
     assert (t.s, t.sen_slope) == LONG[dry]
 
 
-def test_slopes_too_large_for_a_number_end_with_an_error():
-    with pytest.raises(ValueError, match="too large"):
-        trend_test(np.arange(1500) * 1e-9, np.linspace(-8e307, 8e307, 1500))
+@pytest.mark.parametrize("n", [900, 1200, 3000])
+@pytest.mark.parametrize("filled", [[(0.5, -1)], [(0.1, 1), (0.9, -1)], [(k / 50, -1) for k in range(40)]], ids=["one", "both signs", "forty"])
+def test_slopes_too_large_for_a_number_still_count(way, n, filled):
+    """Some GIS programs write "no data" as the largest number there is: a slope to such a value is infinite."""
+    x = 2000 + np.arange(n) / 365.25
+    y = np.round(20 + 2 * np.sin(np.arange(n) * 1.7) + 0.01 * np.arange(n), 1)
+    for at, sign in filled:
+        y[int(at * n)] = sign * np.finfo(float).max
+    with np.errstate(over="ignore"):
+        assert trend_test(x, y).sen_slope == _all_pairs(x, y)[1]
+
+
+@pytest.mark.parametrize("n", [900, 1500])
+@pytest.mark.parametrize("sign", [1, -1])
+def test_a_middle_slope_too_large_for_a_number_is_infinite(way, n, sign):
+    with np.errstate(over="ignore"):
+        assert trend_test(np.arange(n) * 1e-9, sign * np.linspace(-8e307, 8e307, n)).sen_slope == sign * np.inf
 
 
 def test_each_column_is_analysed_once(client, monkeypatch):

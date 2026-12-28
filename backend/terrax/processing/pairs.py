@@ -18,13 +18,19 @@ DRAWS = 200_000
 
 @njit(cache=True, nogil=True, error_model="numpy")
 def signs(xs, ys):
-    """Mann–Kendall S, and the number of pairs that have a slope."""
-    s = m = 0
+    """Mann–Kendall S, the number of pairs that have a slope, and how many slopes are −∞ and +∞ (too large for a
+    number)."""
+    s = m = low = high = 0
     for i in range(xs.size - 1):
         for j in range(i + 1, xs.size):
-            s += int(ys[j] > ys[i]) - int(ys[j] < ys[i])
-            m += int(xs[j] != xs[i])
-    return s, m
+            dy, dx = ys[j] - ys[i], xs[j] - xs[i]
+            s += int(dy > 0) - int(dy < 0)
+            if dx != 0:
+                v = dy / dx
+                m += 1
+                low += int(v == -np.inf)
+                high += int(v == np.inf)
+    return s, m, low, high
 
 
 @njit(cache=True, nogil=True, error_model="numpy")
@@ -75,19 +81,22 @@ def _pivots(xs, ys, lo: float, hi: float, share: float, rng) -> tuple[float, flo
         if v.size:
             break
     else:
-        raise ValueError("The values of this series are too large for a trend.")
+        raise ValueError("The trend of this series could not be computed.")
     margin = 4 * math.sqrt(share * (1 - share) * v.size)  # four standard errors of the drawn rank
     last = v.size - 1
     return float(v[max(0, int(share * last - margin))]), float(v[min(last, int(share * last + margin) + 1)])
 
 
-def median_slope(xs: np.ndarray, ys: np.ndarray, m: int) -> float:
-    """The exact median of the m slopes. They never exist all at once: the range that holds the middle one is narrowed
-    between slopes of the series itself, so ties cannot stall it, until what is left can be sorted."""
+def median_slope(xs: np.ndarray, ys: np.ndarray, m: int, low: int, high: int) -> float:
+    """The exact median of the m slopes, of which ``low`` are −∞ and ``high`` +∞. They never exist all at once: the
+    range that holds the middle one is narrowed between slopes of the series itself, so ties cannot stall it, until
+    what is left can be sorted."""
     rng = np.random.default_rng(0)
     k = (m - 1) // 2  # rank of the middle slope, from 0; the mean of ranks k and k + 1 when m is even
     lo, hi = -math.inf, math.inf
-    before, n = 0, m  # slopes at or below lo; slopes strictly between lo and hi
+    before, n = low, m - low - high  # slopes at or below lo; slopes strictly between lo and hi
+    if not before <= k < before + n:
+        return lo if k < before else hi
     while n > SORT_LIMIT:
         p, q = _pivots(xs, ys, lo, hi, (k - before) / n, rng)
         below, at_p, between, at_q = _count(xs, ys, lo, p, q, hi)

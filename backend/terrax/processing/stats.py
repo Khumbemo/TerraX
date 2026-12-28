@@ -96,8 +96,8 @@ def _pairs(xs: np.ndarray, ys: np.ndarray) -> tuple[int, float]:
     if xs.size > ALL_AT_ONCE:
         from . import pairs  # loads the compiler, which short tables do without
 
-        s, m = pairs.signs(xs, ys)
-        return s, pairs.median_slope(xs, ys, m) if m else 0.0
+        s, m, low, high = pairs.signs(xs, ys)
+        return s, pairs.median_slope(xs, ys, m, low, high) if m else 0.0
     i, j = np.triu_indices(xs.size, k=1)
     dy, dx = ys[j] - ys[i], xs[j] - xs[i]
     ok = dx != 0
