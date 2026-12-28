@@ -87,81 +87,28 @@ class Trend:
         return {"n": d["n"], "olsSlope": d["ols_slope"], "senSlope": d["sen_slope"], "s": d["s"], "z": d["z"], "p": d["p"], "direction": d["direction"]}
 
 
-#: Pairs held in memory at once by the Mann–Kendall and Theil–Sen computations. All n(n − 1)/2 pairs are still used;
-#: they are visited in blocks, so a 30-year daily record (60 million pairs) needs tens of MB instead of about 3 GB.
-PAIR_BLOCK = 2_000_000
-#: Slopes collected for an exact sort once the search for the median has narrowed to this many.
-SELECT_LIMIT = 1_000_000
-#: Histogram bins per narrowing pass: 60 million slopes fall to about 1,000 per bin after one pass.
-BINS = 65_536
+#: Up to this many values, every pair is held in memory at once; a longer series goes through the compiled loops.
+ALL_AT_ONCE = 1_000
 
 
-def _pair_blocks(n: int):
-    """Row ranges (i0, i1) such that the pairs (i, j > i) for i in [i0, i1) number about PAIR_BLOCK."""
-    i0 = 0
-    while i0 < n - 1:
-        rows = max(1, PAIR_BLOCK // max(1, n - i0 - 1))
-        yield i0, min(n - 1, i0 + rows)
-        i0 += rows
+def _pairs(xs: np.ndarray, ys: np.ndarray) -> tuple[int, float]:
+    """Mann–Kendall S and the median slope of all n(n − 1)/2 pairs (xs in ascending order)."""
+    if xs.size > ALL_AT_ONCE:
+        from . import pairs  # loads the compiler, which short tables do without
 
-
-def _block_pairs(xs: np.ndarray, ys: np.ndarray, i0: int, i1: int) -> tuple[np.ndarray, np.ndarray]:
-    """dy and dx of every pair (i, j) with i0 ≤ i < i1 and j > i."""
-    n = xs.size
-    i = np.arange(i0, i1)[:, None]
-    j = np.arange(i0 + 1, n)[None, :]
-    keep = j > i
-    dy = (ys[None, i0 + 1 :] - ys[i0:i1, None])[keep]
-    dx = (xs[None, i0 + 1 :] - xs[i0:i1, None])[keep]
-    return dy, dx
-
-
-def _slope_chunks(xs: np.ndarray, ys: np.ndarray):
-    for i0, i1 in _pair_blocks(xs.size):
-        dy, dx = _block_pairs(xs, ys, i0, i1)
-        ok = dx != 0
-        yield dy[ok] / dx[ok]
-
-
-def _middle(chunks, count: int, lo: float, hi: float) -> float:
-    """Median of ``count`` values in [lo, hi] streamed by ``chunks()``, exactly: the value range is narrowed with
-    histograms until the middle value(s) fall in a bin small enough to sort."""
-    k = (count - 1) // 2  # 0-based rank of the lower middle value; the upper one is k + 1 when count is even
-    want = 1 if count % 2 else 2
-    below, n, closed = 0, count, True  # values below the range; values in it; whether hi itself is in it
-    inside = lambda c: c[(c >= lo) & ((c <= hi) if closed else (c < hi))]
-    while n > SELECT_LIMIT and hi > lo:
-        edges = np.linspace(lo, hi, BINS + 1)
-        hist = np.zeros(BINS, dtype=np.int64)
-        for c in chunks():
-            hist += np.histogram(inside(c), bins=edges)[0]  # numpy's last bin includes hi
-        cum = np.cumsum(hist)
-        bin_ = int(np.searchsorted(cum, k - below, side="right"))
-        if hist[bin_] == n:
-            # No narrowing (many tied values, or a range too fine for the bins): shrink to the values' own range.
-            got = [(float(c.min()), float(c.max())) for c in map(inside, chunks()) if c.size]
-            tight = (min(g[0] for g in got), max(g[1] for g in got), True)
-            if tight == (lo, hi, closed):
-                break  # values a rounding step apart that the bins cannot split: sort them as they are
-            lo, hi, closed = tight
-            continue
-        below += int(cum[bin_ - 1]) if bin_ else 0
-        n = int(hist[bin_])
-        lo, hi = float(edges[bin_]), float(edges[bin_ + 1])
-        closed = closed and bin_ == BINS - 1
-    vals = np.full(n, lo) if not hi > lo else np.sort(np.concatenate([inside(c) for c in chunks()] or [np.empty(0)]))
-    picked = [float(vals[k - below + i]) for i in range(want) if k - below + i < vals.size]
-    if len(picked) < want:  # the upper middle value is the smallest value above this range
-        above = lambda c: c[c > hi] if closed else c[c >= hi]
-        picked.append(min(float(a.min()) for a in map(above, chunks()) if a.size))
-    return sum(picked) / len(picked)
+        s, m = pairs.signs(xs, ys)
+        return s, pairs.median_slope(xs, ys, m) if m else 0.0
+    i, j = np.triu_indices(xs.size, k=1)
+    dy, dx = ys[j] - ys[i], xs[j] - xs[i]
+    ok = dx != 0
+    return int(np.sign(dy).sum()), float(np.median(dy[ok] / dx[ok])) if ok.any() else 0.0
 
 
 def trend_test(x: Sequence[float], y: Sequence[float], alpha: float = 0.05) -> Trend | None:
     """Mann–Kendall test (tie- and continuity-corrected) with Theil–Sen and OLS slopes.
 
     ``x`` should be in decimal years so slopes are per year. Assumes serially
-    independent observations. Every pair of values is used, in blocks of PAIR_BLOCK, so memory stays bounded.
+    independent observations. Every pair of values is used, however long the series.
     """
     xa = np.asarray(x, dtype=float)
     ya = np.asarray(y, dtype=float)
@@ -174,19 +121,8 @@ def trend_test(x: Sequence[float], y: Sequence[float], alpha: float = 0.05) -> T
     ols = float(((xa - mx) * (ya - my)).sum() / sxx) if sxx > 0 else 0.0
     order = np.argsort(xa, kind="stable")
     xs, ys = xa[order], ya[order]
-    s_int = 0
-    m = 0  # pairs with distinct x, which give a slope
-    lo, hi = math.inf, -math.inf
-    for i0, i1 in _pair_blocks(n):
-        dy, dx = _block_pairs(xs, ys, i0, i1)
-        s_int += int(np.sign(dy).sum())
-        ok = dx != 0
-        if ok.any():
-            sl = dy[ok] / dx[ok]
-            m += sl.size
-            lo, hi = min(lo, float(sl.min())), max(hi, float(sl.max()))
-    s = float(s_int)
-    sen = _middle(lambda: _slope_chunks(xs, ys), m, lo, hi) if m else 0.0
+    s_int, sen = _pairs(xs, ys)
+    s, sen = float(s_int), sen + 0.0  # + 0.0: never "-0"
     _, counts = np.unique(ys, return_counts=True)
     t = counts[counts > 1].astype(float)
     var_s = (n * (n - 1) * (2 * n + 5) - float((t * (t - 1) * (2 * t + 5)).sum())) / 18
