@@ -106,6 +106,13 @@ test('phone: held sideways, TerraX is not turned; turning the phone turns it', a
   await page.touchscreen.tap(map.x + map.width / 2, map.y + map.height / 2);
   await expect(app.locator('#map-view-back')).toBeVisible();
   await app.click('#map-view-back');
+  // The taps filled the screen, and a window that fills the screen cannot be resized.
+  await page.evaluate(
+    () => document.fullscreenElement && document.exitFullscreen(),
+  );
+  await expect
+    .poll(() => page.evaluate(() => document.fullscreenElement === null))
+    .toBe(true);
   await page.setViewportSize(upright);
   await expect.poll(() => turned(page)).toBe(true);
   await expect(app.locator('.tool-card').first()).toBeVisible(); // the session goes on
