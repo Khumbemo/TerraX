@@ -1,11 +1,11 @@
 name: Deploy to Hugging Face Spaces
 
-# Runs when the repository has an HF_TOKEN secret (a Hugging Face token with write
-# permission): Settings → Secrets and variables → Actions. The Space is the token
-# owner's "terrax", or the HF_SPACE variable when it is set as <user>/<space>.
+# Runs only when it is started by hand (Actions → Deploy to Hugging Face Spaces → Run
+# workflow): a new Space is public, and so is the code in it. It needs an HF_TOKEN secret
+# (a Hugging Face token with write permission): Settings → Secrets and variables → Actions.
+# The Space is the token owner's "terrax", or the HF_SPACE variable when it is set as
+# <user>/<space>.
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
