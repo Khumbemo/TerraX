@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { mapState, openLayers, openMap, openTool, pinAndCard, start } from './helpers';
 
-test('phone layout has no horizontal scroll', async ({ page }) => {
+test('narrow layout has no horizontal scroll', async ({ page }) => {
   const errors = await start(page);
   await openTool(page, 'Forest loss');
   await page.click('button:has-text("Try synthetic sample")');
@@ -11,7 +11,7 @@ test('phone layout has no horizontal scroll', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
-test('phone: a long layer name wraps and every layer control can be reached', async ({ page }) => {
+test('narrow window: a long layer name wraps and every layer control can be reached', async ({ page }) => {
   const errors = await start(page);
   await openTool(page, 'Terrain');
   await page.click('button:has-text("Try synthetic DEM")');
@@ -39,7 +39,7 @@ test('phone: a long layer name wraps and every layer control can be reached', as
 });
 
 test.describe('sheets', () => {
-  test.skip(({ isMobile }) => !isMobile, 'on phones');
+  test.skip(({ isMobile }) => !isMobile, 'in a narrow window');
 
   /** The sheet's height as a share of the map behind it, once it has stopped moving. */
   async function sheetShare(page: Page) {
@@ -55,7 +55,7 @@ test.describe('sheets', () => {
     return last / (await page.locator('.map-container').boundingBox())!.height;
   }
 
-  test('phone: the tool is a sheet over the map', async ({ page }) => {
+  test('narrow window: the tool is a sheet over the map', async ({ page }) => {
     const errors = await start(page);
     await openTool(page, 'Terrain');
     const handle = page.locator('#sheet-handle');
@@ -92,7 +92,7 @@ test.describe('sheets', () => {
   });
 
   for (const height of ['half', 'full'])
-    test(`phone: a result shows above the sheet, run at ${height} height`, async ({ page }) => {
+    test(`narrow window: a result shows above the sheet, run at ${height} height`, async ({ page }) => {
       const errors = await start(page);
       await openTool(page, 'Terrain');
       if (height === 'full') await page.click('#sheet-handle');
@@ -108,7 +108,7 @@ test.describe('sheets', () => {
       expect(errors).toEqual([]);
     });
 
-  test('phone: layers open in the sheet’s place', async ({ page }) => {
+  test('narrow window: layers open in the sheet’s place', async ({ page }) => {
     const errors = await start(page);
     await openTool(page, 'Terrain');
     await expect(page.locator('#map-layers-panel')).toHaveCount(0);
@@ -125,7 +125,7 @@ test.describe('sheets', () => {
     expect(errors).toEqual([]);
   });
 
-  test('phone: drawing keeps the map and the Finish button in reach', async ({ page }) => {
+  test('narrow window: drawing keeps the map and the Finish button in reach', async ({ page }) => {
     const errors = await start(page);
     await openTool(page, 'Land survey');
     await page.click('#sheet-handle');
@@ -141,7 +141,7 @@ test.describe('sheets', () => {
     expect(errors).toEqual([]);
   });
 
-  test('phone: the keyboard never lands on a control the low sheet hides', async ({ page }) => {
+  test('narrow window: the keyboard never lands on a control the low sheet hides', async ({ page }) => {
     const errors = await start(page);
     await openTool(page, 'Terrain');
     const handle = page.locator('#sheet-handle');
@@ -153,7 +153,7 @@ test.describe('sheets', () => {
     expect(errors).toEqual([]);
   });
 
-  test('phone: Compare lowers the sheets and keeps its controls in reach', async ({ page }) => {
+  test('narrow window: Compare lowers the sheets and keeps its controls in reach', async ({ page }) => {
     const errors = await start(page);
     await openTool(page, 'Terrain');
     await page.click('button:has-text("Try synthetic DEM")');
@@ -179,31 +179,32 @@ test.describe('sheets', () => {
   });
 });
 
-for (const width of [412, 360]) {
-  test(`phone: the top bar is at most two short rows with every button in reach, ${width} wide`, async ({ page, isMobile }) => {
-    test.skip(!isMobile, 'on phones');
-    await page.setViewportSize({ width, height: 800 });
-    const errors = await start(page, 'Khriesinuo Angami');
-    await openTool(page, 'Terrain'); // the Assistant button is in the bar too
-    expect((await page.locator('.top-navbar').boundingBox())!.height).toBeLessThanOrEqual(100);
-    for (const b of await page.locator('.top-navbar button:visible').all()) {
-      const box = (await b.boundingBox())!;
-      expect(box.x).toBeGreaterThanOrEqual(0);
-      expect(box.x + box.width).toBeLessThanOrEqual(width);
-      expect(box.height).toBeGreaterThanOrEqual(24); // WCAG 2.5.8 target size
-    }
-    // No text lies over other text.
-    expect(await page.locator('.brand').evaluate(e => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
-    const boxes = (await Promise.all((await page.locator('.brand, .nav-links button:visible, .nav-right > :visible').all()).map(e => e.boundingBox()))).map(b => b!);
-    for (const [i, a] of boxes.entries())
-      for (const b of boxes.slice(i + 1)) expect(a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y).toBe(true);
-    await page.screenshot({ path: test.info().outputPath('bar.png') });
-    expect(errors).toEqual([]);
+for (const width of [412, 360])
+  test.describe(`${width} wide`, () => {
+    test.use({ viewport: { width, height: 800 }, screen: { width: 800, height: 1280 } });
+    test(`narrow window: the top bar is at most two short rows with every button in reach, ${width} wide`, async ({ page, isMobile }) => {
+      test.skip(!isMobile, 'in a narrow window');
+      const errors = await start(page, 'Khriesinuo Angami');
+      await openTool(page, 'Terrain'); // the Assistant button is in the bar too
+      expect((await page.locator('.top-navbar').boundingBox())!.height).toBeLessThanOrEqual(100);
+      for (const b of await page.locator('.top-navbar button:visible').all()) {
+        const box = (await b.boundingBox())!;
+        expect(box.x).toBeGreaterThanOrEqual(0);
+        expect(box.x + box.width).toBeLessThanOrEqual(width);
+        expect(box.height).toBeGreaterThanOrEqual(24); // WCAG 2.5.8 target size
+      }
+      // No text lies over other text.
+      expect(await page.locator('.brand').evaluate(e => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
+      const boxes = (await Promise.all((await page.locator('.brand, .nav-links button:visible, .nav-right > :visible').all()).map(e => e.boundingBox()))).map(b => b!);
+      for (const [i, a] of boxes.entries())
+        for (const b of boxes.slice(i + 1)) expect(a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y).toBe(true);
+      await page.screenshot({ path: test.info().outputPath('bar.png') });
+      expect(errors).toEqual([]);
+    });
   });
-}
 
-test('phone: the first place search leaves the place in view above its card', async ({ page, isMobile }) => {
-  test.skip(!isMobile, 'on phones');
+test('narrow window: the first place search leaves the place in view above its card', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'in a narrow window');
   const errors = await start(page);
   await page.fill('#place-search', 'nairobi');
   await page.press('#place-search', 'Enter');
@@ -215,8 +216,8 @@ test('phone: the first place search leaves the place in view above its card', as
   expect(errors).toEqual([]);
 });
 
-test('phone: a finger on the front-page map scrolls the page, and on the open map moves the map', async ({ page, isMobile }) => {
-  test.skip(!isMobile, 'on phones');
+test('narrow window: a finger on the front-page map scrolls the page, and on the open map moves the map', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'in a narrow window');
   const errors = await start(page);
   const centre = () => mapState<string>(page, 'm => m.getCenter().toArray().map(v => v.toFixed(3)).join()');
   await expect.poll(centre).not.toBeNull();

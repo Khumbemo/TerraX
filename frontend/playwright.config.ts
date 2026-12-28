@@ -20,8 +20,10 @@ export default defineConfig({
     trace: 'retain-on-failure',
   },
   projects: [
-    { name: 'desktop', use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 1000 } } },
-    { name: 'mobile', use: { ...devices['Pixel 7'] }, testMatch: /mobile\.spec\.ts/ },
+    { name: 'desktop', use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 1000 } }, testIgnore: /phone\.spec\.ts/ },
+    // A narrow window on a touch screen, such as a tablet that shows two apps. A phone shows TerraX in landscape (src/phone.ts).
+    { name: 'mobile', use: { ...devices['Pixel 7'], screen: { width: 800, height: 1280 } }, testMatch: /mobile\.spec\.ts/ },
+    { name: 'phone', use: { ...devices['Pixel 7'] }, testMatch: /phone\.spec\.ts/ },
   ],
   webServer: external
     ? undefined

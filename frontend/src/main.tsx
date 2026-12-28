@@ -4,6 +4,7 @@ import './tools';
 import App from './App';
 import ErrorBoundary from '@terrax/ui/ErrorBoundary.tsx';
 import IntroGate from './components/IntroGate';
+import { isPhone, showLandscape } from './phone';
 import { AccountProvider } from '@terrax/ui/account.tsx';
 import { installErrorReporting } from '@terrax/core/errorReport.ts';
 import { installChunkRecovery } from '@terrax/ui/chunks.ts';
@@ -21,20 +22,22 @@ import './index.css';
 installErrorReporting();
 installChunkRecovery();
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <PrefsProvider>
-      <ToastProvider>
-        <AccountProvider>
-          <ErrorBoundary>
-            <App />
-            <IntroGate />
-          </ErrorBoundary>
-        </AccountProvider>
-      </ToastProvider>
-    </PrefsProvider>
-  </StrictMode>,
-);
+if (isPhone()) showLandscape();
+else
+  createRoot(document.getElementById('root')!).render(
+    <StrictMode>
+      <PrefsProvider>
+        <ToastProvider>
+          <AccountProvider>
+            <ErrorBoundary>
+              <App />
+              <IntroGate />
+            </ErrorBoundary>
+          </AccountProvider>
+        </ToastProvider>
+      </PrefsProvider>
+    </StrictMode>,
+  );
 
 // Offline support for the installed app; not in development or the sandboxed preview.
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {

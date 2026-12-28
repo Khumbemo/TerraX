@@ -4171,3 +4171,15 @@ html:is([lang='zh'], [lang='ja'], [lang='ko'], [lang='ar'], [lang='ur']) *:not(.
 .auth-card.account-page {
   max-width: 400px;
 }
+
+/* TerraX on a phone: a frame in landscape (src/phone.ts), clear of the camera and the rounded corners. */
+.landscape-box {
+  position: fixed;
+  inset: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  overflow: hidden;
+}
+.landscape-box iframe {
+  display: block;
+  border: 0;
+  transform-origin: 0 0;
+}
