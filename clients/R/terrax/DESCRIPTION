@@ -7,7 +7,7 @@ Description: Runs TerraX's tools (forest loss, burn severity, land cover,
     dating) on local files from R, through the 'terrax' command, and returns
     their results and output files (GeoTIFF, GeoJSON, CSV) for use with
     'terra' and 'sf'.
-License: MIT + file LICENSE
+License: file LICENSE
 Encoding: UTF-8
 Imports: jsonlite
 Suggests: terra, sf

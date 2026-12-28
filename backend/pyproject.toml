@@ -2,7 +2,7 @@
 name = "terrax"
 version = "2.0.0"
 description = "TerraX earth-observation workbench: FastAPI API, Celery workers and Python processing."
-license = "MIT"
+license = "LicenseRef-Proprietary"
 requires-python = ">=3.11"
 dependencies = [
   "fastapi>=0.115",

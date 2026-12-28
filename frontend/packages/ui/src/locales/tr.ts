@@ -54,7 +54,7 @@ const M: Messages = {
   'prefs.bg.saturn': 'Satürn',
   'prefs.bg.neptune': 'Neptün',
   'prefs.spaceNote':
-    'Uzay görselleri TerraX’in yaptığı sanatsal çizimlerdir (fotoğraf değildir, ölçekli değildir) ve MIT lisansıyla özgürce kullanılabilir. Gerçek bir fotoğraf için “Kendi görselim”i seçin: NASA görselleri genellikle telif hakkıyla korunmaz, ama her görselin kaynak bilgisini kontrol edin.',
+    'Uzay görselleri TerraX’in yaptığı sanatsal çizimlerdir (fotoğraf değildir, ölçekli değildir). Gerçek bir fotoğraf için “Kendi görselim”i seçin: NASA görselleri genellikle telif hakkıyla korunmaz, ama her görselin kaynak bilgisini kontrol edin.',
   'prefs.intro': 'Açılış animasyonu',
   'prefs.introHint': 'Uygulama her açıldığında TerraX animasyonunu bir kez oynat',
   'prefs.tour': 'Turu başlat',

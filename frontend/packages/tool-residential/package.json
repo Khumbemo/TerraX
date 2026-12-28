@@ -2,7 +2,7 @@
   "name": "@terrax/tool-residential",
   "version": "2.0.0",
   "private": true,
-  "license": "MIT",
+  "license": "UNLICENSED",
   "type": "module",
   "description": "Residential plot: one tool of the TerraX web app.",
   "exports": {

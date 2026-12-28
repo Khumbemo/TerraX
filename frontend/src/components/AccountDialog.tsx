@@ -246,7 +246,7 @@ function SignInForm({ onDone, onForgot, onCodeStep }: { onDone: () => void; onFo
       {me?.sso && (
         <>
           <div className="auth-or">or</div>
-          <a id="signin-sso" className="btn auth-secondary" href={apiUrl('/api/auth/oidc/start')}>
+          <a id="signin-sso" className="btn auth-secondary" href={apiUrl('/api/auth/oidc/start')} target="_top">
             Continue with {me.sso.name}
           </a>
         </>

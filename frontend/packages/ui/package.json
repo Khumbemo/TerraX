@@ -2,7 +2,7 @@
   "name": "@terrax/ui",
   "version": "2.0.0",
   "private": true,
-  "license": "MIT",
+  "license": "UNLICENSED",
   "type": "module",
   "description": "The shared parts of TerraX's screens: settings, languages, messages, uploads, job progress, the data workspace and the list of tools.",
   "exports": {

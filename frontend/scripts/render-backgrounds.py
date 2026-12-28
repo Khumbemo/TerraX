@@ -2,7 +2,7 @@
 
 These are artistic renderings made from noise, simple optics and sphere geometry: not photographs, and not maps or
 data. Planet layouts (bands, ring divisions, lunar maria) only follow the real objects loosely so that each one is
-recognisable. They are made by this script and are released with TerraX under its MIT licence.
+recognisable. They are made by this script and belong to TerraX (see LICENSE).
 
 Run (needs numpy, scipy and Pillow with WebP):  python scripts/render-backgrounds.py [name ...]
 """

@@ -54,7 +54,7 @@ const M: Messages = {
   'prefs.bg.saturn': 'Saturne',
   'prefs.bg.neptune': 'Neptune',
   'prefs.spaceNote':
-    'Les images de l’espace sont des rendus artistiques créés par TerraX (ni photographies, ni à l’échelle), libres d’utilisation sous sa licence MIT. Pour une vraie photographie, choisissez « Ma propre image » : les images de la NASA ne sont en général pas protégées par le droit d’auteur, mais vérifiez le crédit de chacune.',
+    'Les images de l’espace sont des rendus artistiques créés par TerraX (ni photographies, ni à l’échelle). Pour une vraie photographie, choisissez « Ma propre image » : les images de la NASA ne sont en général pas protégées par le droit d’auteur, mais vérifiez le crédit de chacune.',
   'prefs.intro': 'Animation d’ouverture',
   'prefs.introHint': 'Lire l’animation TerraX une fois à chaque ouverture de l’application',
   'prefs.tour': 'Faire la visite guidée',

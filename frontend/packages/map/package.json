@@ -2,7 +2,7 @@
   "name": "@terrax/map",
   "version": "2.0.0",
   "private": true,
-  "license": "MIT",
+  "license": "UNLICENSED",
   "type": "module",
   "description": "The map: layers, basemaps, places, live Earth layers, and checking a map against reference points.",
   "exports": {
