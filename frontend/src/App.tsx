@@ -49,7 +49,7 @@ import { areasFromReports } from './lib/areas';
 const AI_MODE_TEXT: Record<AiMode, string> = {
   'own-key': 'AI on: using your API key(s) from this browser',
   server: 'AI on: using the TerraX server’s key',
-  off: 'AI off: built-in assistant only',
+  off: 'The built-in assistant answers: no key, no internet',
 };
 
 const Loading = () => <div className="loading-block">Loading…</div>;
@@ -708,12 +708,12 @@ export default function App() {
 
                   {output && (
                     <>
-                      <ReportPanel output={output} aiMode={aiMode} operator={session.operator} onSave={saveReport} onOpenSettings={() => setSettings({ open: true, tab: 'settings' })} />
+                      <ReportPanel output={output} aiMode={aiMode} operator={session.operator} onSave={saveReport} />
                       <ChatPanel
                         key={`chat-${output.tool}-${output.name}`}
                         id="dataset-chat"
                         title="Results assistant"
-                        greeting={`Ask about these ${info.name.toLowerCase()} results for ${output.name}.${aiMode === 'off' ? ' AI is off, so the built-in assistant answers from the computed results.' : ''}`}
+                        greeting={`Ask about these ${info.name.toLowerCase()} results for ${output.name}.${aiMode === 'off' ? ' The built-in assistant answers from the computed results.' : ''}`}
                         placeholder="Ask about these results"
                         onAsk={askData}
                         starters={['Summarise the results', 'How was this calculated?', 'How reliable is this?']}
@@ -735,7 +735,7 @@ export default function App() {
             id="guide-chat"
             variant="guide"
             title="OS Guide"
-            greeting={`Hi${session.operator ? ` ${session.operator.split(/\s+/)[0]}` : ''}! I’m the TerraX assistant. Ask me about the tools, remote-sensing terms, area units or sun times${aiMode === 'off' ? '; for open-ended questions add an API key from any AI provider in Settings' : ''}.`}
+            greeting={`Hi${session.operator ? ` ${session.operator.split(/\s+/)[0]}` : ''}! I’m the TerraX assistant. Ask me about the tools, remote-sensing terms, area units, sun times, or what a number means.`}
             placeholder="Ask about TerraX"
             onAsk={askGuide}
             starters={STARTER_SUGGESTIONS}

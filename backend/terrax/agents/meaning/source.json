@@ -1,0 +1,12 @@
+{
+ "model": "sentence-transformers/all-MiniLM-L6-v2",
+ "licence": "Apache-2.0",
+ "card": "https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2",
+ "downloaded_from": "https://chroma-onnx-models.s3.amazonaws.com/all-MiniLM-L6-v2/onnx.tar.gz",
+ "downloaded_sha256": "913d7300ceae3b2dbc2c50d1de4baacab4be7b9380491c27fab7418616a16ec3",
+ "changed": "Weights stored as 8-bit whole numbers (onnxruntime quantize_dynamic, QInt8, reduce_range), by backend/scripts/make_search_model.py: 23 MB instead of 90 MB.",
+ "sha256": {
+  "model.onnx": "3c7fa74b3f07a423acd01922dbd8260b64b019bf28879a1bf72b541d035a8877",
+  "vocab.txt": "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3"
+ }
+}

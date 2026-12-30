@@ -32,6 +32,14 @@
     "What is Hansen data?",
     "How do I export NDVI from Earth Engine?",
     "What is NDVI?"
+   ],
+   "asks": [
+    "How many hectares of trees disappeared between two dates?",
+    "Were trees cut down in this area?",
+    "Compare an old and a new image of a forest",
+    "Which areas were cleared?",
+    "What files do I need to measure deforestation?",
+    "How do I calculate forest loss?"
    ]
   },
   {
@@ -52,11 +60,19 @@
     "loss ?year",
     "tree ?cover ?2000"
    ],
-   "answer": "The **Hansen/UMD Global Forest Change** dataset (Hansen et al. 2013, *Science*) maps tree-cover loss worldwide at 30 m from Landsat. Its **lossyear** layer gives the year of stand-replacing loss (1 = 2001, 2 = 2002, …) and **treecover2000** gives canopy cover in 2000 for vegetation taller than 5 m.\n\nIn TerraX: Tools → Forest loss → **Hansen Global Forest Change**, upload the lossyear tile and optionally treecover2000. Loss is counted inside forest with canopy ≥ 30 % (adjustable) and reported by year.",
+   "answer": "The **Hansen/UMD Global Forest Change** dataset (Hansen et al. 2013, *Science*) maps tree-cover loss worldwide at 30 m from Landsat. Its **lossyear** layer gives the year of stand-replacing loss (1 = 2001, 2 = 2002, …) and **treecover2000** gives canopy cover in 2000 for vegetation taller than 5 m.\n\nIn TerraX: Tools → Forest loss → **Hansen Global Forest Change**, upload the lossyear tile and optionally treecover2000. Loss is counted inside forest with canopy ≥ 30 % (adjustable) and reported by year. Set the canopy limit to the one in the forest definition you report under: a lower limit also counts open woodland as forest, a higher one only closed forest.",
    "more": "Get tiles from the Global Forest Watch data portal or Earth Engine (`UMD/hansen/global_forest_change_2023_v1_11` or the latest version). \"Loss\" includes harvest, fire, storms and disease, not only permanent deforestation, and algorithm updates mean early and recent years are not perfectly comparable.",
    "suggestions": [
     "How do I estimate forest loss?",
     "What canopy threshold should I use?"
+   ],
+   "asks": [
+    "Is there a ready-made map of tree loss for the whole world?",
+    "Tree cover loss for each year since 2001",
+    "Where do I download lossyear and treecover2000 tiles?",
+    "Which year does the global loss map begin with?",
+    "Official deforestation data",
+    "Which canopy threshold should I choose?"
    ]
   },
   {
@@ -92,6 +108,13 @@
     "What is wood density?",
     "How do I measure a plot?",
     "How do I estimate forest loss?"
+   ],
+   "asks": [
+    "How much carbon is stored in my trees?",
+    "I measured the trunks of trees, how heavy is the forest?",
+    "Turn a tree list with diameter and height into tonnes",
+    "What is the biomass of my plantation?",
+    "Is it worth measuring tree height?"
    ]
   },
   {
@@ -110,6 +133,12 @@
    "answer": "**Wood density** (ρ, oven-dry mass ÷ green volume, g/cm³) is how heavy a species’ wood is. Two trees with the same size can differ in biomass by a factor of two because of it, so allometric equations use D, H and ρ.\n\nTerraX uses **0.57 g/cm³** by default (the tropical Asian mean in Brown 1997, FAO) and lets you enter a value per species under Carbon & biomass → Method settings. Species values are in the **Global Wood Density Database** (Zanne et al. 2009).",
    "suggestions": [
     "How do I estimate carbon?"
+   ],
+   "asks": [
+    "How heavy is the wood of a species?",
+    "Does hard or soft wood change the biomass result?",
+    "What number should I use for the timber of my trees?",
+    "Why do dense woods hold more carbon?"
    ]
   },
   {
@@ -138,6 +167,14 @@
    "suggestions": [
     "Can I draw a plot on the map?",
     "How do I estimate forest loss?"
+   ],
+   "asks": [
+    "Limit the analysis to my own land",
+    "Ignore everything outside my plot",
+    "Cut the image to a village or field",
+    "How do I remove the boundary again?",
+    "Use my polygon for all tools",
+    "Clip a result to my plot boundary"
    ]
   },
   {
@@ -164,6 +201,14 @@
    "suggestions": [
     "How do I clip an analysis to my plot?",
     "How accurate is the area?"
+   ],
+   "asks": [
+    "Can I click corners on the map to mark my field?",
+    "Save my boundary for Google Earth or a GPS",
+    "Move or delete a corner",
+    "I have no file of my land, can I draw it?",
+    "Draw a polygon on the map",
+    "Export my plot as KML or GeoJSON"
    ]
   },
   {
@@ -195,6 +240,13 @@
    "suggestions": [
     "What is the hypsometric integral?",
     "How do I clip an analysis to my plot?"
+   ],
+   "asks": [
+    "Where does water flow down the hill?",
+    "Which area drains into this stream?",
+    "Show rivers and streams from an elevation model",
+    "Draw contour lines",
+    "Outline the catchment of a point"
    ]
   },
   {
@@ -224,6 +276,13 @@
    "suggestions": [
     "What is NDVI?",
     "How do I mask clouds?"
+   ],
+   "asks": [
+    "Sort an image into forest, water, farmland and town",
+    "Make a map of land types",
+    "What is on the ground in each part of the image?",
+    "Teach it with my own examples of each class",
+    "How much of the area is farmland?"
    ]
   },
   {
@@ -250,6 +309,12 @@
    "suggestions": [
     "How do I export from earth engine",
     "What is NDVI?"
+   ],
+   "asks": [
+    "Clouds and shadows are in the way in my image",
+    "Leave cloudy pixels out",
+    "Which band says where the clouds are?",
+    "White patches spoil my satellite picture"
    ]
   },
   {
@@ -274,6 +339,12 @@
    "suggestions": [
     "How do I estimate forest loss?",
     "burn severity"
+   ],
+   "asks": [
+    "Leave out tiny patches",
+    "Ignore spots smaller than half a hectare",
+    "Too many small specks in the loss map",
+    "What is the smallest area that counts?"
    ]
   },
   {
@@ -304,11 +375,19 @@
    "suggestions": [
     "What is SPI?",
     "How do I mask clouds?"
+   ],
+   "asks": [
+    "I have no weather file, can TerraX get the data?",
+    "Rain and temperature from past years for a village",
+    "How far back do the weather records go?",
+    "Find a recent satellite image of my area",
+    "Get data without uploading",
+    "Find Sentinel-2 scenes for my area"
    ]
   },
   {
    "id": "spi",
-   "title": "Standardized Precipitation Index",
+   "title": "Standardized Precipitation Index (SPI)",
    "keywords": {
     "spi": 5,
     "drought": 4,
@@ -326,6 +405,12 @@
    "suggestions": [
     "What is the seasonal Kendall test?",
     "Fetch weather data"
+   ],
+   "asks": [
+    "Was this a drought?",
+    "Is it drier than normal for this time of year?",
+    "How severe is the dry spell?",
+    "Rainfall compared with other years as one number"
    ]
   },
   {
@@ -349,6 +434,12 @@
    "suggestions": [
     "What does the mann kendall p value mean",
     "What is SPI?"
+   ],
+   "asks": [
+    "Compare each month only with the same month of other years",
+    "Do the seasons spoil the trend test?",
+    "Was this month warmer than usual for the month?",
+    "Trend in data with a strong yearly cycle"
    ]
   },
   {
@@ -382,6 +473,13 @@
     "How do I measure a plot?",
     "Can I draw a polygon on the map",
     "How do I mask clouds?"
+   ],
+   "asks": [
+    "My neighbour moved the fence onto my land",
+    "Did someone build over my property line?",
+    "Has the wall next door crossed my boundary?",
+    "Compare old and new pictures of my house plot",
+    "Proof for a land dispute"
    ]
   },
   {
@@ -410,6 +508,13 @@
     "Convert 2 hectares to acres",
     "Which file formats work?",
     "Why is my survey file rejected?"
+   ],
+   "asks": [
+    "How big is my land?",
+    "What is the area of my field in acres?",
+    "Length of the edge of my plot",
+    "Distances and directions between corner points",
+    "I walked around my field with a GPS"
    ]
   },
   {
@@ -435,6 +540,13 @@
     "What does the trend test mean?",
     "What are IMD rainfall categories?",
     "How is soil moisture classified?"
+   ],
+   "asks": [
+    "Look at rainfall or temperature records from a spreadsheet",
+    "Is it getting warmer over the years?",
+    "What can I do with a table of daily measurements?",
+    "Which month is the wettest?",
+    "Longest time without rain"
    ]
   },
   {
@@ -461,6 +573,13 @@
     "What is NDVI?",
     "What is NDWI?",
     "What is a false-colour image?"
+   ],
+   "asks": [
+    "Show my satellite image in natural colours",
+    "Which band is red and which is near infrared?",
+    "Compute a plant index from an image",
+    "Vegetation looks red in the picture, why?",
+    "Open a Sentinel or Landsat file"
    ]
   },
   {
@@ -483,6 +602,13 @@
    "suggestions": [
     "What is the hypsometric integral?",
     "What slope is too steep?"
+   ],
+   "asks": [
+    "How steep is the land?",
+    "Which way does a hillside face?",
+    "Elevation of hills and valleys from a file",
+    "Where do I get an elevation model?",
+    "Shaded picture of the relief"
    ]
   },
   {
@@ -508,6 +634,12 @@
    "suggestions": [
     "What is VARI?",
     "What is NDVI?"
+   ],
+   "asks": [
+    "How green is this drone picture?",
+    "Share of plants in an ordinary photo",
+    "Can I use a picture from my camera?",
+    "Analyse an aerial jpg"
    ]
   },
   {
@@ -528,6 +660,13 @@
     "What is EVI?",
     "How do I export NDVI from Earth Engine?",
     "How do I estimate forest loss?"
+   ],
+   "asks": [
+    "Are my plants healthy?",
+    "What does a plant index value mean?",
+    "How green is the vegetation from space?",
+    "What number means dense forest?",
+    "A value close to zero, what is on the ground?"
    ]
   },
   {
@@ -544,6 +683,11 @@
    "suggestions": [
     "What is NDVI?",
     "What is SAVI?"
+   ],
+   "asks": [
+    "Better index for very dense rainforest",
+    "The index no longer rises in thick jungle",
+    "An alternative to NDVI that saturates less"
    ]
   },
   {
@@ -561,6 +705,11 @@
    "suggestions": [
     "What is NDVI?",
     "What is EVI?"
+   ],
+   "asks": [
+    "Index for dry land with much bare ground between plants",
+    "The soil shows through and disturbs the plant index",
+    "Vegetation index for young plantations"
    ]
   },
   {
@@ -580,6 +729,11 @@
    "suggestions": [
     "What is NDMI?",
     "How do I compute an index?"
+   ],
+   "asks": [
+    "Index that shows open water",
+    "Tell water from land in an image",
+    "Which bands show rivers and lakes?"
    ]
   },
   {
@@ -605,6 +759,13 @@
    "suggestions": [
     "What is NDWI?",
     "How do I compute an index?"
+   ],
+   "asks": [
+    "How large is the lake or pond?",
+    "Is the reservoir shrinking?",
+    "Is the water dirty or full of algae?",
+    "How often is there water here?",
+    "List all ponds with their size"
    ]
   },
   {
@@ -623,6 +784,12 @@
    "suggestions": [
     "How is soil moisture classified?",
     "What is NBR?"
+   ],
+   "asks": [
+    "Are the leaves short of water?",
+    "Drought stress of plants from a satellite",
+    "How dry is the vegetation, could it burn?",
+    "Do my crops need water?"
    ]
   },
   {
@@ -644,6 +811,12 @@
    "suggestions": [
     "What is NDMI?",
     "How do I estimate forest loss?"
+   ],
+   "asks": [
+    "How badly did the fire burn the area?",
+    "Map a burnt forest",
+    "Was the wildfire severe?",
+    "Compare before and after a fire"
    ]
   },
   {
@@ -665,6 +838,11 @@
    "suggestions": [
     "What is NDVI?",
     "How do I compute an index?"
+   ],
+   "asks": [
+    "Find towns, roofs and concrete in an image",
+    "Has the city grown?",
+    "Which index shows buildings?"
    ]
   },
   {
@@ -687,6 +865,12 @@
    "suggestions": [
     "What is the seasonal cycle?",
     "How do I analyse rainfall?"
+   ],
+   "asks": [
+    "Is the change real or only chance?",
+    "Is something rising or falling over the years?",
+    "What does the p value tell me?",
+    "How fast does it change per year?"
    ]
   },
   {
@@ -708,6 +892,12 @@
    "suggestions": [
     "How do I analyse rainfall?",
     "What does the trend test mean?"
+   ],
+   "asks": [
+    "Was the rain heavy?",
+    "What counts as a rainy day?",
+    "Names for the amounts of rain in a day",
+    "How many millimetres are very heavy rain?"
    ]
   },
   {
@@ -726,6 +916,12 @@
    "suggestions": [
     "What is NDMI?",
     "How do I analyse weather data?"
+   ],
+   "asks": [
+    "How wet is the ground?",
+    "Is the soil too dry for my crops?",
+    "What does a soil moisture value mean?",
+    "How deep does the satellite measure moisture?"
    ]
   },
   {
@@ -743,6 +939,11 @@
    "answer": "The **hypsometric integral** (Strahler 1952) = (mean − min) / (max − min) elevation. Values above about 0.6 suggest a youthful, little-eroded landscape and about 0.35 to 0.6 a mature one; lower values are found where isolated remnant hills (monadnocks) stand on worn-down land. It is most meaningful for a whole catchment.",
    "suggestions": [
     "How do I compute slope?"
+   ],
+   "asks": [
+    "Is the landscape young or old?",
+    "How much has the valley been worn down?",
+    "What does the height distribution of a catchment say?"
    ]
   },
   {
@@ -763,6 +964,12 @@
    "suggestions": [
     "How do I compute slope?",
     "What is the hypsometric integral?"
+   ],
+   "asks": [
+    "Is this hill too steep to farm or build on?",
+    "Where could landslides happen?",
+    "What counts as steep?",
+    "From how many degrees is land very steep?"
    ]
   },
   {
@@ -781,6 +988,11 @@
    "suggestions": [
     "What is NDVI?",
     "How do I analyse a photo?"
+   ],
+   "asks": [
+    "Plant index for normal colour pictures",
+    "Greenness without an infrared band",
+    "How is green measured in a photo?"
    ]
   },
   {
@@ -805,6 +1017,12 @@
    "suggestions": [
     "Which file formats work?",
     "Why is my survey file rejected?"
+   ],
+   "asks": [
+    "My map lands in the wrong place",
+    "What are EPSG codes, WGS84 and UTM?",
+    "My coordinates are large numbers in metres",
+    "Which UTM zone am I in?"
    ]
   },
   {
@@ -834,6 +1052,12 @@
     "How do I measure a plot?",
     "How do I estimate forest loss?",
     "Is my data private?"
+   ],
+   "asks": [
+    "Which files can I open?",
+    "Can I upload a zip, Excel or Google Earth file?",
+    "What kind of file does each tool need?",
+    "Does it read shapefiles?"
    ]
   },
   {
@@ -854,6 +1078,11 @@
    "suggestions": [
     "What is NDVI?",
     "How do I estimate forest loss?"
+   ],
+   "asks": [
+    "Get images out of Google Earth Engine",
+    "A script to export NDVI",
+    "How do I export a picture of my area for TerraX?"
    ]
   },
   {
@@ -875,11 +1104,17 @@
    "suggestions": [
     "Do I need an AI key?",
     "Is my data private?"
+   ],
+   "asks": [
+    "Save or print my results",
+    "Download a PDF",
+    "Where are the reports I saved?",
+    "Get the numbers as a file"
    ]
   },
   {
    "id": "ai",
-   "title": "The assistant, offline AI and AI keys",
+   "title": "The assistant and AI keys",
    "keywords": {
     "ai": 4,
     "apikey": 3,
@@ -890,8 +1125,6 @@
     "chatbot": 1,
     "assistant": 2,
     "chat": 2,
-    "offline ai": 3,
-    "local ai": 3,
     "model": 1
    },
    "phrases": [
@@ -900,11 +1133,18 @@
     "(chat|assistant|ai).*(offline|without internet)",
     "\\bneed\\b.*\\b(ai|apikey|gemini)\\b"
    ],
-   "answer": "**No key is needed.** The built-in assistant looks through TerraX’s checked help text for what you mean, works out units, sun times and value classes itself, and reads your results. It works without internet.\n\n**Offline AI (optional).** Settings → AI → **Offline AI** downloads a small open model once (1.3 or 2.7 GB). It runs on the computer TerraX runs on, without internet or a key, and nothing you type leaves it. The checked help text still comes first; the offline AI then answers your exact question from it, in its own words. It can be wrong, so go by the checked text.\n\n**An online AI with your own key** is also possible, under Settings → AI: Gemini, Claude, OpenAI, DeepSeek, Groq, OpenRouter, xAI, Mistral, Together or any OpenAI-compatible server.",
-   "more": "The offline AI needs about 2.5 GB of free memory for the small model or 4.5 GB for the larger one, and only while you chat. It is unloaded after a few minutes and whenever a tool needs the memory, so analyses are not affected.\n\nWith an online key, your question and the computed results (for tables a sample of up to 150 rows) go to that provider. Up to three keys are tried in order; they stay in this browser and the TerraX server passes them on without storing them. A server can also have its own key (`TERRAX_AI_KEY`).",
+   "answer": "**No key is needed.** The built-in assistant looks through TerraX’s checked help text for what you mean, works out units, sun times and value classes itself, and reads your results. It works without internet.\n\n**An online AI with your own key** is optional, under Settings → AI, for free conversation and a written interpretation in reports: Gemini, Claude, OpenAI, DeepSeek, Groq, OpenRouter, xAI, Mistral, Together or any OpenAI-compatible server.",
+   "more": "With an online key, your question and the computed results (for tables a sample of up to 150 rows) go to that provider. Up to three keys are tried in order; they stay in this browser and the TerraX server passes them on without storing them. A server can also have its own key (`TERRAX_AI_KEY`).",
    "suggestions": [
     "Is my data private?",
     "What can you do?"
+   ],
+   "asks": [
+    "Do I need an AI key?",
+    "Does the assistant work without internet?",
+    "Do I have to pay for the chat?",
+    "Is the chat free?",
+    "Use ChatGPT or Gemini in TerraX"
    ]
   },
   {
@@ -924,9 +1164,15 @@
     "privacy|private|is my data|where .* stored|\\bsafe\\b|who can see"
    ],
    "phraseBoost": 5,
-   "answer": "Files you add are uploaded to **the TerraX server you are using**, which runs the analysis; only you (and the server’s administrators) can see your uploads and results. As a guest they are kept for 72 hours by default (`TERRAX_RETENTION_HOURS`); signed in, for 30 days (`TERRAX_USER_RETENTION_DAYS`), and your history and projects stay on the server. Saved reports and settings also live in this browser’s local storage. The built-in assistant and the offline AI send nothing away. Only if you add your own AI key (or the server has one) are your question and the computed results (for tables a sample of up to 150 rows) sent to that provider when you use an assistant or “Add AI interpretation”.",
+   "answer": "Files you add are uploaded to **the TerraX server you are using**, which runs the analysis; only you (and the server’s administrators) can see your uploads and results. As a guest they are kept for 72 hours by default (`TERRAX_RETENTION_HOURS`); signed in, for 30 days (`TERRAX_USER_RETENTION_DAYS`), and your history and projects stay on the server. Saved reports and settings also live in this browser’s local storage. The built-in assistant sends nothing away. Only if you add your own AI key (or the server has one) are your question and the computed results (for tables a sample of up to 150 rows) sent to that provider when you use an assistant or “Add AI interpretation”.",
    "suggestions": [
     "Do I need an AI key?"
+   ],
+   "asks": [
+    "Who can see my files?",
+    "When are my uploads deleted?",
+    "Is my land data safe?",
+    "Do I have to make an account to keep my files?"
    ]
   },
   {
@@ -948,11 +1194,17 @@
    "suggestions": [
     "What is the K-index?",
     "When is sunrise?"
+   ],
+   "asks": [
+    "What are the numbers about the sun?",
+    "How high is the sun now?",
+    "What does the panel on the left show?",
+    "Why is solar time different from my clock?"
    ]
   },
   {
    "id": "kp",
-   "title": "Planetary K-index",
+   "title": "Planetary K-index (Kp)",
    "keywords": {
     "kp": 4,
     "geomagnetic": 3,
@@ -969,6 +1221,12 @@
    "answer": "The **planetary K-index (Kp)** measures geomagnetic disturbance on a 0–9 scale for each 3-hour interval (NOAA SWPC). 0–2 is quiet, 3 unsettled, 4 active, and 5 or more is a geomagnetic storm (G1 minor at Kp 5 up to G5 extreme at Kp 9). Storms can degrade GNSS/GPS accuracy and HF radio.",
    "suggestions": [
     "What does the telemetry panel show?"
+   ],
+   "asks": [
+    "Is there a solar storm?",
+    "Can the sun disturb my GPS?",
+    "Northern lights activity",
+    "What is the magnetic index?"
    ]
   },
   {
@@ -989,6 +1247,11 @@
    "suggestions": [
     "What is EVI?",
     "How do I work with satellite imagery?"
+   ],
+   "asks": [
+    "The values in my image are in the thousands",
+    "Why are numbers divided by 10,000?",
+    "Pixel values such as 2500 instead of 0.25"
    ]
   },
   {
@@ -1008,6 +1271,12 @@
    "suggestions": [
     "How do I estimate forest loss?",
     "How do I measure a plot?"
+   ],
+   "asks": [
+    "I have no data of my own, can I try it?",
+    "Just let me play with an example",
+    "Is there a demo?",
+    "Is the example data real?"
    ]
   },
   {
@@ -1030,6 +1299,15 @@
    "suggestions": [
     "Which file formats work?",
     "What is a CRS?"
+   ],
+   "asks": [
+    "My file is refused",
+    "Nothing happens after I press the button",
+    "It says the images do not match",
+    "My dates are not recognised",
+    "The index is larger than 1, what is wrong?",
+    "The analysis failed",
+    "My shapefile will not load"
    ]
   },
   {
@@ -1060,6 +1338,14 @@
    "answer": "Choose the map in **Settings → Map** or the map’s **Layers** button: one **base map** plus any number of **overlays**, each with its own opacity.\n\nIncluded: OpenStreetMap, CARTO (dark, light, Voyager), OpenFreeMap vector maps (no key), OpenTopoMap and Esri topographic, Stadia/Stamen (account or key), MapTiler (free key), Esri World Imagery, EOX Sentinel-2 cloudless 2016 and 2020, NASA MODIS and VIIRS daily true colour (pick the date), NASA Black Marble and Earth at Night, place labels, your own tile URL or WMS (e.g. ISRO Bhuvan), Protomaps from a .pmtiles file (works offline), and the built-in offline outlines.\n\nEach map’s licence is listed under Settings → Map → All maps and their terms. If a map cannot load, a note on the map says so and the offline outlines stay underneath.",
    "suggestions": [
     "How do I measure a plot?"
+   ],
+   "asks": [
+    "Change the background picture of the map",
+    "Show a street map or satellite photo behind my results",
+    "Use the map without internet",
+    "The map stays blank",
+    "Add my own map service",
+    "Switch to OpenStreetMap"
    ]
   },
   {
@@ -1085,6 +1371,12 @@
    "suggestions": [
     "How do I map a flood?",
     "Watch an area for new forest loss"
+   ],
+   "asks": [
+    "See the ground through clouds",
+    "It is always cloudy here, what else can I use?",
+    "Images that work at night and in the rain season",
+    "Search for Sentinel-1 scenes"
    ]
   },
   {
@@ -1106,6 +1398,11 @@
     "Water bodies",
     "What is NDWI?",
     "How do I use radar?"
+   ],
+   "asks": [
+    "How much land is under water after the river overflowed?",
+    "Show the flooded fields",
+    "Compare water before and after heavy rain"
    ]
   },
   {
@@ -1135,6 +1432,12 @@
    "suggestions": [
     "How do I estimate carbon?",
     "Which file formats work?"
+   ],
+   "asks": [
+    "How tall are my trees?",
+    "I have a laser scan of the forest",
+    "Count the trees from the air",
+    "Average height of the forest"
    ]
   },
   {
@@ -1162,6 +1465,12 @@
    "suggestions": [
     "How do I estimate forest loss?",
     "CO₂ emissions from forest loss"
+   ],
+   "asks": [
+    "Can I trust this map?",
+    "How many points must I check in the field?",
+    "What is the error of my result?",
+    "Check the map against the ground"
    ]
   },
   {
@@ -1185,6 +1494,11 @@
    "suggestions": [
     "How do I estimate carbon?",
     "How accurate is my map?"
+   ],
+   "asks": [
+    "How much CO₂ was released when the forest was cleared?",
+    "Climate effect of deforestation",
+    "Numbers for a REDD+ report"
    ]
   },
   {
@@ -1210,7 +1524,13 @@
     "How do I estimate forest loss?",
     "Set an analysis boundary"
    ],
-   "phraseBoost": 7
+   "phraseBoost": 7,
+   "asks": [
+    "Tell me automatically when trees are cut",
+    "Send me a message about new clearings",
+    "Check my forest every day",
+    "Keep an eye on an area"
+   ]
   },
   {
    "id": "projects",
@@ -1232,6 +1552,12 @@
    "suggestions": [
     "Reports and downloads",
     "How do I compare two results?"
+   ],
+   "asks": [
+    "Continue my work another day",
+    "Keep everything I did",
+    "Let a colleague open my work",
+    "Move my work to another computer"
    ]
   },
   {
@@ -1258,6 +1584,13 @@
    "suggestions": [
     "Projects",
     "How do I estimate forest loss?"
+   ],
+   "asks": [
+    "Show several results at once",
+    "Slide between two results",
+    "Make a result see-through",
+    "Hide or remove a result from the map",
+    "Change the order of results"
    ]
   },
   {
@@ -1284,6 +1617,12 @@
    "suggestions": [
     "How do I estimate forest loss?",
     "How do I mask clouds?"
+   ],
+   "asks": [
+    "In which year was each spot cleared?",
+    "When did the forest change?",
+    "Use many images over the years",
+    "Did the vegetation grow back afterwards?"
    ]
   },
   {
@@ -1306,6 +1645,12 @@
    "suggestions": [
     "The map and map choices",
     "Is my data private?"
+   ],
+   "asks": [
+    "Can I use it on a mobile?",
+    "The screen is turned on my phone",
+    "Does it run on a tablet?",
+    "Put it on the home screen"
    ]
   }
  ]

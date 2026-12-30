@@ -16,7 +16,6 @@ interface Props {
   aiMode: AiMode | null;
   operator: string;
   onSave: (report: ReportRecord) => void;
-  onOpenSettings: () => void;
 }
 
 function composeReport(output: ToolOutput, operator: string, ai: { text: string; model: string } | null): ReportRecord {
@@ -44,7 +43,7 @@ export async function exportReport(report: ReportRecord, kind: 'md' | 'pdf', fig
   else await downloadReportPdf(report.title, `${report.datasetName} · ${report.createdAt.slice(0, 10)}`, report.content.replace(/^# .*\n/, ''), `${base}.pdf`, figures);
 }
 
-export default function ReportPanel({ output, aiMode, operator, onSave, onOpenSettings }: Props) {
+export default function ReportPanel({ output, aiMode, operator, onSave }: Props) {
   const notify = useToast();
   const [ai, setAi] = useState<{ text: string; model: string } | null>(null);
   const [loading, setLoading] = useState(false);
@@ -102,13 +101,9 @@ export default function ReportPanel({ output, aiMode, operator, onSave, onOpenSe
           <h3>{ai ? 'Statistics with AI interpretation' : 'Computed statistics'}</h3>
         </div>
         <div className="button-row">
-          {aiMode && aiMode !== 'off' ? (
+          {(aiMode === 'own-key' || aiMode === 'server') && (
             <button type="button" className="btn btn-primary" onClick={interpret} disabled={loading}>
               {loading ? 'Interpreting…' : ai ? 'Regenerate interpretation' : 'Add AI interpretation'}
-            </button>
-          ) : (
-            <button type="button" className="btn" onClick={onOpenSettings}>
-              Set up AI
             </button>
           )}
           <button type="button" className="btn" onClick={save} disabled={saved}>

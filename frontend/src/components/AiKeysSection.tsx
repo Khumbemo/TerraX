@@ -7,7 +7,7 @@ import { useToast } from '@terrax/ui/toast.tsx';
 const MODE_TEXT: Record<AiMode, string> = {
   'own-key': 'On — using your key(s) from this browser',
   server: 'On — using the TerraX server’s key',
-  off: 'Off — statistics and the built-in assistant only',
+  off: 'Off — not needed: the built-in assistant answers',
 };
 
 export default function AiKeysSection({ onAiChange }: { onAiChange: () => void }) {
@@ -19,6 +19,7 @@ export default function AiKeysSection({ onAiChange }: { onAiChange: () => void }
   const [keyInput, setKeyInput] = useState('');
   const [baseUrl, setBaseUrl] = useState('');
   const [busy, setBusy] = useState(false);
+  const [openAtFirst] = useState(keys.length > 0);
 
   useEffect(() => {
     getAiStatus().then(setStatus);
@@ -68,8 +69,12 @@ export default function AiKeysSection({ onAiChange }: { onAiChange: () => void }
   const raise = (i: number) => update(keys.map((k, j) => (j === i - 1 ? keys[i] : j === i ? keys[i - 1] : k)));
 
   return (
-    <section aria-label="AI">
-      <h3>AI (any provider)</h3>
+    <details id="ai-online" aria-label="Online AI" open={openAtFirst}>
+      <summary>Use an online AI with your own key (optional)</summary>
+      <p className="field-hint">
+        Only for free conversation about anything, and for a written interpretation in reports. Providers may charge for each request, and the question and
+        the computed results (for tables a sample of rows) are sent to them.
+      </p>
       <p className="status-line">
         Status: <strong>{mode ? MODE_TEXT[mode] : 'Checking…'}</strong>
         {status?.configured && status.providerName ? ` · server key: ${status.providerName}` : ''}
@@ -151,6 +156,6 @@ export default function AiKeysSection({ onAiChange }: { onAiChange: () => void }
         store them. Anyone with access to this browser profile can read them. To keep keys off user devices, set <code>TERRAX_AI_KEY</code> on the server
         instead.
       </p>
-    </section>
+    </details>
   );
 }

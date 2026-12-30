@@ -10,7 +10,7 @@ TerraX is an Earth-observation workbench for forest, land, climate and imagery a
 | API | **FastAPI** (uploads, jobs, results, built-in map tiles, assistants, live data) | `backend/terrax/api/` |
 | Jobs | **Celery** workers with **Redis** as broker; Celery beat deletes old files | `backend/terrax/tasks.py` |
 | Processing | Python: **rasterio**, **GeoPandas**, **scikit-learn**, SciPy, pyproj, Shapely, NumPy, numba, Pillow | `backend/terrax/tools/` (one package per tool), `backend/terrax/processing/` (shared) |
-| Agents | Built-in assistant (no AI model) and AI agents for any provider's key (Gemini via google-genai; Claude; OpenAI-compatible APIs) | `backend/terrax/agents/` |
+| Agents | Built-in assistant (checked help text, found by meaning; works offline without a key) and optional AI from any provider's key | `backend/terrax/agents/` |
 | Accounts and data | **SQLAlchemy**: SQLite by default, **PostgreSQL** with `DATABASE_URL` (users, sessions, upload and job index, history, projects, recorded errors) | `backend/terrax/db.py`, `auth.py` |
 | Monitoring | Request IDs, JSON logs, Prometheus metrics, error records and optional Sentry | `backend/terrax/monitoring.py` |
 
@@ -223,6 +223,7 @@ Settings are environment variables (see `backend/.env.example`):
 - `TERRAX_WORKER_CONCURRENCY`: jobs at a time per Celery worker container
 - `TERRAX_JOB_MINUTES` and `TERRAX_JOB_MEMORY_MB`: limits for one job (see **Large rasters**)
 - `TERRAX_JOB_ISOLATION`: `false` runs jobs without processes of their own, for hosts with very little memory (see **Crashed and cancelled jobs**)
+- `TERRAX_HELP_SEARCH`: `meaning` (default) or `keywords`, how the built-in assistant finds help pages (see **AI**)
 - `TERRAX_AI_KEY`, `TERRAX_AI_PROVIDER`, `TERRAX_AI_MODEL`, `TERRAX_AI_BASE_URL`, `TERRAX_AI_ALLOW_PRIVATE`, `TERRAX_AI_PER_KEY_PER_MINUTE` and `TERRAX_AI_SERVER_PER_MINUTE` (see **AI**); `GEMINI_API_KEY` and `GEMINI_MODEL` are still read
 - `TERRAX_CORS`
 - `TERRAX_MAX_UPLOAD_MB`
@@ -413,7 +414,13 @@ A signed-in user can watch an area (the analysis boundary, up to 14 km across) f
 
 ## AI
 
-The assistants and "Add AI interpretation" work with an API key from almost any AI provider, through the server (`/api/agents`, `backend/terrax/agents/llm.py`).
+**No key and no internet are needed.** The built-in assistant (`backend/terrax/agents/assistant.py`) answers by itself:
+
+- *Help text.* Every tool and term has a checked page in `knowledge.json`. A small sentence model finds the page a question means, also in everyday words (`search.py`; all-MiniLM-L6-v2, Apache-2.0, 23 MB, part of TerraX). Keywords and spelling corrections help. If the best page is only likely, the answer says so and offers the next two.
+- *Numbers.* "Is a slope of 18° steep?", "SPI −1.7?", "p = 0.03?" are answered from the same class tables the tools use (`classes.py`). So are unit conversions, sun times and values from your results.
+- `TERRAX_HELP_SEARCH=keywords` leaves the sentence model out and saves about 75 MB of memory.
+
+**An online AI with your own key is optional**, for free conversation and for "Add AI interpretation" in reports. Keys from almost any AI provider work, through the server (`/api/agents`, `llm.py`).
 
 **Providers.** Three adapters cover them:
 
@@ -434,7 +441,7 @@ The assistants and "Add AI interpretation" work with an API key from almost any 
 
 1. **Up to three keys entered in Settings**, kept in that browser. They are sent with each AI request in a header and passed to the provider. The server never stores or logs them, and removes them from providers' error messages.
 2. **The server's key:** `TERRAX_AI_KEY`, with optional `TERRAX_AI_PROVIDER`, `TERRAX_AI_MODEL` and `TERRAX_AI_BASE_URL`. An unset provider is recognised from the key once and remembered. `GEMINI_API_KEY` (and `GEMINI_MODEL`) are still read when `TERRAX_AI_KEY` is unset.
-3. **The built-in assistant.** It has no AI model, and it answers questions about the tools, terms and units, sun times and the current results.
+3. **The built-in assistant**, as above.
 
 A key that fails or is over its limit is skipped, and the answer says which key answered and why an earlier one was skipped. The chat therefore always answers.
 

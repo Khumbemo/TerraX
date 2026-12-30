@@ -20,7 +20,7 @@ from typing import Any
 from ..processing.dates import format_date
 from ..processing.stats import fmt, fmt_p
 from ..services.solar import day_length_minutes, format_clock, solar_report
-from . import classes
+from . import classes, search
 from .nlp import normalize, token_match, tokens, words
 
 _KB = Path(__file__).with_name("knowledge.json")
@@ -36,6 +36,7 @@ class Topic:
     phrase_boost: float = 3.0
     more: str | None = None
     suggestions: list[str] | None = None
+    asks: list[str] = field(default_factory=list)  # the same question in everyday words, for agents/search.py
     compiled: list[list[tuple[str, float]]] = field(default_factory=list)
 
 
@@ -53,6 +54,7 @@ def knowledge() -> tuple[list[Topic], list[str]]:
             phrase_boost=t.get("phraseBoost", 3),
             more=t.get("more"),
             suggestions=t.get("suggestions"),
+            asks=t.get("asks", []),
         )
         # Multi-word keywords become token sequences; all tokens must match.
         # Synonyms can map two keywords to one token, so keep each token
@@ -328,7 +330,8 @@ def reply(question: str, ctx: Context, mode: str = "guide", state: dict[str, Any
     word_count = len(words(question))
     scored = score_topics(question)
     top = scored[0] if scored else None
-    has_topic = bool(top and top[1] >= 2)
+    found = search.find(question) if norm else []
+    has_topic = bool(top and top[1] >= 2) or bool(found and found[0][1] >= search.SURE)
 
     def topic_reply(t: Topic) -> dict[str, Any]:
         st.update(lastTopic=t.id, pending=t.more, gaveMore=False)
@@ -367,9 +370,9 @@ def reply(question: str, ctx: Context, mode: str = "guide", state: dict[str, Any
         return done(
             _reply(
                 "I’m **TerraX’s built-in assistant**. I run on the TerraX server and answer from checked help text: the tools, remote-sensing and "
-                "GIS terms, area units, value classes, sun times and your current results. I’m not a chatbot; for answers in free wording, "
-                "Settings → AI has an offline AI that is free and runs on the same computer as TerraX.",
-                ["What can you do?", "What does the offline AI do?"],
+                "GIS terms, area units, value classes, sun times and your current results. I’m not a chatbot, so "
+                "I work best with specific questions.",
+                ["What can you do?", "Do I need an AI key?"],
             )
         )
     if RE["capabilities"].search(norm) and not has_topic:
@@ -395,8 +398,8 @@ def reply(question: str, ctx: Context, mode: str = "guide", state: dict[str, Any
         return done(
             _reply(
                 "Sorry about that. I answer from TerraX’s help text, so I work best with specific questions, such as “how do I measure a plot?”, "
-                "“what is NDVI?” or “summarise the results”. For answers in free wording there is an offline AI in Settings → AI; it is free.",
-                ["What can you do?", "What does the offline AI do?"],
+                "“what is NDVI?” or “summarise the results”. If I miss, try other words.",
+                ["What can you do?"],
             )
         )
 
@@ -405,10 +408,10 @@ def reply(question: str, ctx: Context, mode: str = "guide", state: dict[str, Any
     if conversion:
         return done(_reply(conversion, ["How do I measure a plot?"], "units"))
     if classed := classes.answer(question):
-        t = topic_by_id(classed[1])
-        assert t is not None
-        st.update(lastTopic=t.id, pending=t.more, gaveMore=False)
-        return done(_reply(f"{classed[0]}\n\n---\n\n{t.answer}", t.suggestions or start, t.id))
+        page = topic_by_id(classed[1])
+        assert page is not None
+        st.update(lastTopic=page.id, pending=page.more, gaveMore=False)
+        return done(_reply(f"{classed[0]}\n\n---\n\n{page.answer}", page.suggestions or start, page.id))
     if RE["time"].search(norm):
         s = solar_report(now, ctx.target_lat, ctx.target_lon)
         return done(
@@ -458,14 +461,17 @@ def reply(question: str, ctx: Context, mode: str = "guide", state: dict[str, Any
         return done(_reply(f"That’s the main point about **{last.title.lower()}**. Related questions:", last.suggestions or start, last.id))
 
     # 5. Knowledge topics.
-    if top and top[1] >= 2:
-        second = scored[1] if len(scored) > 1 else None
-        also = f"\n\n_Also related: {second[0].title.lower()}. Ask if you want that too._" if second and second[1] >= 2 and second[1] >= top[1] * 0.8 else ""
-        r = topic_reply(top[0])
-        r["text"] += also
-        return done(r)
-    if top and top[1] >= 1:
-        return done(_reply("I’m not completely sure what you mean. Did you mean one of these?", [s[0].title for s in scored[:3]]))
+    if found and found[0][1] >= search.SURE:
+        r = topic_reply(found[0][0])
+        if found[0][1] >= search.CERTAIN:
+            return done(r)
+        # Likely, not certain: say which page this is, and offer the next two.
+        r["text"] = f"_Closest help page: {found[0][0].title}. If you meant something else, choose below or use other words._\n\n{r['text']}"
+        others = [t.title for t, _ in found[1:3]]
+        return done({**r, "suggestions": [*others, *(s for s in r["suggestions"] if s not in others)][:5], "sure": False})
+    if found and found[0][1] >= search.MAYBE:
+        r = _reply("I’m not completely sure what you mean. Did you mean one of these?", [t.title for t, _ in found[:3]])
+        return done({**r, "sure": False})
 
     # 6. Nothing matched.
     if results:
@@ -473,4 +479,5 @@ def reply(question: str, ctx: Context, mode: str = "guide", state: dict[str, Any
         text = f"I couldn’t match that to these results. Try “summarise the results”, “how was this calculated?” or ask about a specific value{extra}."
     else:
         text = "I didn’t catch that. I understand questions about TerraX’s tools, remote-sensing terms, area units, value classes and sun times. Try other words, or one of these."
-    return done(_reply(text, ["Summarise the results", "How was this calculated?", "What can you do?"] if mode == "results" else start))
+    r = _reply(text, ["Summarise the results", "How was this calculated?", "What can you do?"] if mode == "results" else start)
+    return done({**r, "sure": False})

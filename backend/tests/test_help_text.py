@@ -29,7 +29,7 @@ def test_every_tool_has_a_topic_that_says_where_it_is(title):
     ("how do i use the radar tool", "radar"), ("search sentinel-1 scenes", "radar"), ("map a flood", "floods"), ("how tall are the trees from lidar", "canopy"),
     ("how accurate is my map, can i validate it", "validation"), ("co2 emissions from the lost forest", "emissions"),
     ("email me when new forest loss happens", "monitoring"), ("save my work as a project", "projects"), ("compare two results with a slider", "layers"),
-    ("when did the disturbance happen", "disturbance"), ("does it work on my phone", "phone"), ("what does the offline ai do", "ai"),
+    ("when did the disturbance happen", "disturbance"), ("does it work on my phone", "phone"), ("does the chat work without internet", "ai"),
 ])
 def test_new_topics_are_found(q, topic):
     assert Bot().ask(q).get("topic") == topic
