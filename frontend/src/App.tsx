@@ -487,7 +487,7 @@ export default function App() {
         </nav>
         <div className="nav-right">
           <span className={`ai-pill ai-${aiMode ?? 'off'}`} title={aiMode ? AI_MODE_TEXT[aiMode] : 'Checking AI status'}>
-            {aiMode === 'off' ? 'Built-in help' : aiMode === 'offline' ? 'Offline AI' : aiMode ? 'AI on' : 'AI …'}
+            AI {aiMode === 'off' ? 'off' : aiMode ? 'on' : '…'}
           </span>
           {session.operator && !(account.user && (account.user.name || account.user.email || '').trim().toLowerCase() === session.operator.trim().toLowerCase()) && (
             <span className="operator">{session.operator}</span>

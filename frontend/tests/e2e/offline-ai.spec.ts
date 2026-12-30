@@ -32,7 +32,7 @@ async function withOfflineAi(page: Page, answer: object, delay = 0) {
 
 test('without any key: nothing asks for one, the assistant answers, and an online key is an option at the side', async ({ page }) => {
   const errors = await start(page);
-  await expect(page.locator('.ai-pill')).toHaveText('Built-in help');
+  await expect(page.locator('.ai-pill')).toHaveAttribute('title', /no key, no internet/);
   await expect(page.locator('#guide-chat')).not.toContainText(/key/i);
   await openTool(page, 'Forest loss');
   await page.click('button:has-text("Try synthetic sample")');
