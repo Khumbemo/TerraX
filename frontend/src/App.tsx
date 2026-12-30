@@ -16,6 +16,7 @@ import type { Target } from './components/SettingsModal';
 import ToolHub from './components/ToolHub';
 import ToolPanel from './components/ToolPanel';
 import { chat, getAiMode, type AiMode, type ChatTurn } from './lib/ai';
+import { offlineAnswer } from './lib/offlineAi';
 import { request } from '@terrax/core/api.ts';
 import { downloadText, safeFilename } from '@terrax/core/download.ts';
 import type { MapFocus } from '@terrax/map/MapPanel.tsx';
@@ -49,7 +50,8 @@ import { areasFromReports } from './lib/areas';
 const AI_MODE_TEXT: Record<AiMode, string> = {
   'own-key': 'AI on: using your API key(s) from this browser',
   server: 'AI on: using the TerraX server’s key',
-  off: 'AI off: built-in assistant only',
+  offline: 'The built-in assistant and the offline AI answer: no key, no internet',
+  off: 'The built-in assistant answers: no key, no internet',
 };
 
 const Loading = () => <div className="loading-block">Loading…</div>;
@@ -382,17 +384,21 @@ export default function App() {
   const ask = useCallback(
     async (agent: 'guide' | 'results', question: string, history: ChatTurn[]): Promise<ChatReply> => {
       const state = agent === 'guide' ? guideState : resultsState;
+      const results = agent === 'results' && output ? { toolName: toolInfo(output.tool).name, name: output.name, markdown: output.markdown, extraContext: output.extraContext, fileId: output.fileId, focus: output.focus } : undefined;
       const r = await chat({
         agent,
         question,
         history,
         target,
         operator: session?.operator,
-        results: agent === 'results' && output ? { toolName: toolInfo(output.tool).name, name: output.name, markdown: output.markdown, extraContext: output.extraContext, fileId: output.fileId, focus: output.focus } : undefined,
+        results,
         state: state.current,
       });
       state.current = r.state;
-      return { text: r.text, sources: r.sources, suggestions: r.suggestions };
+      const followUp = r.followUp
+        ? (signal: AbortSignal) => offlineAnswer({ agent, question, results }, signal).then(a => (a.text ? { text: a.text, label: `Offline AI (${a.model})` } : null))
+        : undefined;
+      return { text: r.text, sources: r.sources, suggestions: r.suggestions, followUp };
     },
     [target, session, output],
   );
@@ -481,7 +487,7 @@ export default function App() {
         </nav>
         <div className="nav-right">
           <span className={`ai-pill ai-${aiMode ?? 'off'}`} title={aiMode ? AI_MODE_TEXT[aiMode] : 'Checking AI status'}>
-            AI {aiMode === 'off' ? 'off' : aiMode ? 'on' : '…'}
+            {aiMode === 'off' ? 'Built-in help' : aiMode === 'offline' ? 'Offline AI' : aiMode ? 'AI on' : 'AI …'}
           </span>
           {session.operator && !(account.user && (account.user.name || account.user.email || '').trim().toLowerCase() === session.operator.trim().toLowerCase()) && (
             <span className="operator">{session.operator}</span>
@@ -708,12 +714,12 @@ export default function App() {
 
                   {output && (
                     <>
-                      <ReportPanel output={output} aiMode={aiMode} operator={session.operator} onSave={saveReport} onOpenSettings={() => setSettings({ open: true, tab: 'settings' })} />
+                      <ReportPanel output={output} aiMode={aiMode} operator={session.operator} onSave={saveReport} />
                       <ChatPanel
                         key={`chat-${output.tool}-${output.name}`}
                         id="dataset-chat"
                         title="Results assistant"
-                        greeting={`Ask about these ${info.name.toLowerCase()} results for ${output.name}.${aiMode === 'off' ? ' AI is off, so the built-in assistant answers from the computed results.' : ''}`}
+                        greeting={`Ask about these ${info.name.toLowerCase()} results for ${output.name}.${aiMode === 'off' ? ' The built-in assistant answers from the computed results.' : ''}`}
                         placeholder="Ask about these results"
                         onAsk={askData}
                         starters={['Summarise the results', 'How was this calculated?', 'How reliable is this?']}
@@ -735,7 +741,7 @@ export default function App() {
             id="guide-chat"
             variant="guide"
             title="OS Guide"
-            greeting={`Hi${session.operator ? ` ${session.operator.split(/\s+/)[0]}` : ''}! I’m the TerraX assistant. Ask me about the tools, remote-sensing terms, area units or sun times${aiMode === 'off' ? '; for open-ended questions add an API key from any AI provider in Settings' : ''}.`}
+            greeting={`Hi${session.operator ? ` ${session.operator.split(/\s+/)[0]}` : ''}! I’m the TerraX assistant. Ask me about the tools, remote-sensing terms, area units, sun times, or what a number means.`}
             placeholder="Ask about TerraX"
             onAsk={askGuide}
             starters={STARTER_SUGGESTIONS}

@@ -408,10 +408,10 @@ def reply(question: str, ctx: Context, mode: str = "guide", state: dict[str, Any
     if conversion:
         return done(_reply(conversion, ["How do I measure a plot?"], "units"))
     if classed := classes.answer(question):
-        t = topic_by_id(classed[1])
-        assert t is not None
-        st.update(lastTopic=t.id, pending=t.more, gaveMore=False)
-        return done(_reply(f"{classed[0]}\n\n---\n\n{t.answer}", t.suggestions or start, t.id))
+        page = topic_by_id(classed[1])
+        assert page is not None
+        st.update(lastTopic=page.id, pending=page.more, gaveMore=False)
+        return done(_reply(f"{classed[0]}\n\n---\n\n{page.answer}", page.suggestions or start, page.id))
     if RE["time"].search(norm):
         s = solar_report(now, ctx.target_lat, ctx.target_lon)
         return done(

@@ -3,12 +3,13 @@
 //     provider (Gemini, Claude, OpenAI, Groq, …, a local Ollama or any OpenAI-compatible server) and lists its models.
 //     The keys go with each AI request, in order, and the server passes them on without storing them.
 //  2. "server": the TerraX server has its own key (TERRAX_AI_KEY or GEMINI_API_KEY).
-//  3. "off": neither; the built-in assistant (no AI model) answers.
+//  3. "offline": no key, but the small AI model beside TerraX adds to the built-in assistant's answers (offlineAi.ts).
+//  4. "off": the built-in assistant (no AI model) answers.
 // A request tries the user's keys in order, then the server's, then the built-in assistant; each key has its own limit.
 import { request } from '@terrax/core/api.ts';
 import { getItem, removeItem, setItem } from '@terrax/core/storage.ts';
 
-export type AiMode = 'own-key' | 'server' | 'off';
+export type AiMode = 'own-key' | 'server' | 'offline' | 'off';
 
 export const MAX_KEYS = 3;
 
@@ -37,6 +38,8 @@ export interface AiStatus {
   providerName: string | null;
   defaultModel: string;
   allowPrivate: boolean;
+  /** The offline AI is downloaded and running. */
+  offline?: boolean;
   providers: ProviderInfo[];
 }
 
@@ -104,7 +107,8 @@ export function getAiStatus(): Promise<AiStatus | null> {
 
 export async function getAiMode(): Promise<AiMode> {
   if (readKeys().length) return 'own-key';
-  return (await getAiStatus())?.configured ? 'server' : 'off';
+  const status = await getAiStatus();
+  return status?.configured ? 'server' : status?.offline ? 'offline' : 'off';
 }
 
 /** Forget the cached server status (e.g. after the user changes settings). */
@@ -165,6 +169,8 @@ export interface ChatResponse {
   engine: string;
   providerName?: string;
   model?: string;
+  /** The offline AI can add something: ask offlineAnswer() (offlineAi.ts). */
+  followUp?: boolean;
 }
 
 /** One assistant turn: the first key that answers, otherwise the built-in assistant. */

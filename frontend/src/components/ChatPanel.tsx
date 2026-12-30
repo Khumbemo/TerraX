@@ -8,12 +8,16 @@ export interface ChatReply {
   sources?: Source[];
   /** Quick replies shown as chips under this answer. */
   suggestions?: string[];
+  /** A second, slower answer (the offline AI's), shown under this one when it comes; null: nothing to add. */
+  followUp?: (signal: AbortSignal) => Promise<{ text: string; label: string } | null>;
 }
 
 interface Message extends ChatTurn {
   sources?: Source[];
   suggestions?: string[];
   error?: boolean;
+  /** Who wrote it, if not TerraX's own assistant. */
+  label?: string;
 }
 
 interface Props {
@@ -47,13 +51,16 @@ export default function ChatPanel({ id, title, greeting, placeholder, onAsk, var
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState('');
   const [thinking, setThinking] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const addition = useRef<AbortController | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     const el = scrollRef.current;
     if (el) el.scrollTop = el.scrollHeight;
-  }, [messages, thinking, expanded]);
+  }, [messages, thinking, adding, expanded]);
+  useEffect(() => () => addition.current?.abort(), []);
 
   // Full screen: typing goes straight to the box, Esc closes, and the page behind does not scroll.
   useEffect(() => {
@@ -75,9 +82,24 @@ export default function ChatPanel({ id, title, greeting, placeholder, onAsk, var
     if (!expanded && onExpand) onExpand(true);
   };
 
+  const add = async (followUp: NonNullable<ChatReply['followUp']>, suggestions?: string[]) => {
+    const waiting = new AbortController();
+    addition.current = waiting;
+    setAdding(true);
+    try {
+      const more = await followUp(waiting.signal);
+      if (more && !waiting.signal.aborted) setMessages(m => [...m, { role: 'model', text: more.text, label: more.label, suggestions }]);
+    } catch {
+      // The built-in answer stands on its own.
+    } finally {
+      if (addition.current === waiting) setAdding(false);
+    }
+  };
+
   const ask = async (text: string) => {
     const question = text.trim();
     if (!question || thinking) return;
+    addition.current?.abort(); // a new question: the addition to the last answer is no longer waited for
     const history: ChatTurn[] = messages.filter(m => !m.error).map(m => ({ role: m.role, text: m.text }));
     setMessages(m => [...m, { role: 'user', text: question }]);
     setInput('');
@@ -85,6 +107,7 @@ export default function ChatPanel({ id, title, greeting, placeholder, onAsk, var
     try {
       const reply = await onAsk(question, history);
       setMessages(m => [...m, { role: 'model', text: reply.text || 'No answer was returned.', sources: reply.sources, suggestions: reply.suggestions }]);
+      if (reply.followUp) void add(reply.followUp, reply.suggestions);
     } catch (err) {
       setMessages(m => [...m, { role: 'model', text: err instanceof Error ? err.message : 'The assistant could not answer.', error: true }]);
     } finally {
@@ -124,10 +147,11 @@ export default function ChatPanel({ id, title, greeting, placeholder, onAsk, var
         </div>
         {messages.map((m, i) => (
           <div key={i} className={`chat-bubble ${m.role === 'model' ? 'bot-style' : 'user-style'} ${m.error ? 'error-style' : ''}`}>
-            <span className="sender-label">{m.role === 'model' ? 'TerraX' : 'You'}</span>
+            <span className="sender-label">{m.role === 'model' ? (m.label ?? 'TerraX') : 'You'}</span>
             <div className="chat-text markdown">
               <ReactMarkdown components={markdownComponents}>{m.text}</ReactMarkdown>
             </div>
+            {m.label && <div className="field-hint">In a small AI model’s own words; it can be wrong. The answer above it is checked.</div>}
             {m.sources && m.sources.length > 0 && (
               <ol className="source-list">
                 {m.sources.map(s => (
@@ -142,6 +166,7 @@ export default function ChatPanel({ id, title, greeting, placeholder, onAsk, var
           </div>
         ))}
         {thinking && <div className="chat-bubble bot-style typing">Thinking…</div>}
+        {adding && !thinking && <div className="chat-bubble bot-style typing">The offline AI is reading…</div>}
         {chips.length > 0 && (
           <div className="chat-chips" aria-label="Suggested questions">
             {chips.map(c => (

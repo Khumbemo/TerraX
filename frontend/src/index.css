@@ -436,6 +436,7 @@ select {
   color: var(--dim);
 }
 .ai-pill.ai-own-key,
+.ai-pill.ai-offline,
 .ai-pill.ai-server {
   border-color: rgba(52, 211, 153, 0.5);
   color: var(--green);
