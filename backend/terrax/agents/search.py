@@ -32,13 +32,14 @@ log = logging.getLogger("terrax.search")
 FOLDER = Path(__file__).with_name("meaning")
 MODEL = FOLDER / "model.onnx"
 MAX_PIECES = 256  # the length the model was trained for
-BATCH = 32
 #: Scores are the cosine similarity of the nearest text, plus up to KEYWORD_SHARE when a page's keywords cover the whole
 #: question. From SURE on the page is given; from MAYBE on the best three are offered. Chosen on 135 practice questions
 #: and 18 on other subjects.
 SURE = 0.55
 MAYBE = 0.45
 KEYWORD_SHARE = 0.3
+#: Added when meaning and keywords, each on its own, put the same page first.
+AGREEMENT = 0.05
 
 
 def pieces(text: str, vocab: dict[str, int]) -> list[int]:
@@ -68,16 +69,15 @@ class _Model:
     vocab: dict[str, int]
 
     def embed(self, texts: list[str]) -> np.ndarray:
+        """One unit vector per text. One text at a time: the 8-bit model rounds a little differently in every batch, and
+        a question must not score differently because a help page was added."""
         out = []
-        for i in range(0, len(texts), BATCH):
-            ids = [pieces(t, self.vocab) for t in texts[i : i + BATCH]]
-            width = max(map(len, ids))
-            tokens = np.array([p + [0] * (width - len(p)) for p in ids], dtype=np.int64)
-            mask = (np.arange(width)[None] < np.array([len(p) for p in ids])[:, None]).astype(np.int64)
-            hidden = self.session.run(None, {"input_ids": tokens, "attention_mask": mask, "token_type_ids": np.zeros_like(tokens)})[0]
-            mean = (hidden * mask[..., None]).sum(1) / mask.sum(1)[:, None]
-            out.append(mean / np.linalg.norm(mean, axis=1, keepdims=True))
-        return np.concatenate(out)
+        for text in texts:
+            tokens = np.array([pieces(text, self.vocab)], dtype=np.int64)
+            given = {"input_ids": tokens, "attention_mask": np.ones_like(tokens), "token_type_ids": np.zeros_like(tokens)}
+            mean = self.session.run(None, given)[0][0].mean(axis=0)
+            out.append(mean / np.linalg.norm(mean))
+        return np.array(out)
 
 
 @dataclass
@@ -186,4 +186,7 @@ def find(question: str) -> list[tuple[Topic, float]]:
         for t, b in zip(topics, best, strict=True):
             w = words.get(t.id, 0.0)
             scores.append(float(b) + (KEYWORD_SHARE * _coverage(question, t) ** 2 * w / (w + 3) if w else 0.0))
+        first = int(np.argmax(best))
+        if words and topics[first].id == max(words, key=lambda k: words[k]) and words[topics[first].id] >= 3:
+            scores[first] += AGREEMENT
     return sorted(zip(topics, scores, strict=True), key=lambda f: -f[1])

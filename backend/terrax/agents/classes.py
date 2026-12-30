@@ -118,7 +118,7 @@ def _vegetation(which: str, topic: str):
         from ..processing.metrics import PROFILES
 
         name, _, basis, table = PROFILES[which]
-        if unit or v == 2 and which == "evi" or v == int(v) and 1900 <= v <= 2100:  # EVI2 is an index of its own, 2020 a year
+        if unit or (v == 2 and which == "evi") or (v == int(v) and 1900 <= v <= 2100):  # EVI2 is an index of its own, 2020 a year
             return None
         if abs(v) > 1:
             scaled = f" It may be stored × 10,000, as in many satellite files: that would be {_num(v / 10000)}." if 100 <= abs(v) <= 10000 else ""
@@ -198,7 +198,7 @@ def answer(question: str) -> Answer | None:
         if scales != [_slope]:
             return None
         unit = "°"
-    if len(scales) != 1 or re.search(r"\b(sen|theil|kendall|dem|resolution|pixels?|per (year|decade|month)|(percent|%) of the)\b|% of the", q) and scales == [_slope]:
+    if len(scales) != 1 or (re.search(r"\b(sen|theil|kendall|dem|resolution|pixels?|per (year|decade|month)|(percent|%) of the)\b|% of the", q) and scales == [_slope]):
         return None
     after = re.match(r"\s*([a-z][a-z²³0-9]*)", rest[u.end():] if u else rest)
     if after and after.group(1) not in _MAY_FOLLOW:

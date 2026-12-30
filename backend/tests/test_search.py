@@ -1,7 +1,10 @@
 """Finding the right help page by meaning (agents/search.py), without internet and without an AI service."""
 
 import json
+import os
 import re
+import subprocess
+import sys
 import threading
 from pathlib import Path
 
@@ -23,8 +26,8 @@ def test_sentences_with_the_same_meaning_are_close():
     a, b, c = search.embed(["a man is eating food", "someone eats a meal", "the stock market fell"])
     assert a @ b > 0.5 > a @ c
     assert np.allclose(np.linalg.norm([a, b, c], axis=1), 1, atol=1e-5)
-    # A sentence means the same alone and in a batch with longer ones.
-    assert np.allclose(search.embed(["a man is eating food"])[0], a, atol=0.02)
+    # A sentence means the same whatever else is embedded with it.
+    assert np.allclose(search.embed(["a man is eating food"])[0], a)
 
 
 @pytest.mark.parametrize("q,topic", [
@@ -99,3 +102,11 @@ def test_the_model_file_is_the_one_whose_source_and_licence_are_recorded():
     assert source["licence"] == "Apache-2.0"
     for name, digest in source["sha256"].items():
         assert hashlib.sha256((search.FOLDER / name).read_bytes()).hexdigest() == digest, name
+
+
+def test_the_server_starts_and_loads_the_search_in_the_background(tmp_path):
+    code = "import time; import terrax.api.main; from terrax.agents import search\nfor _ in range(200):\n  if search._tried: break\n  time.sleep(.1)\nassert search._index is not None"
+    env = {**os.environ, "TERRAX_EAGER": "0", "TERRAX_STORAGE": str(tmp_path), "DATABASE_URL": f"sqlite:///{tmp_path}/t.db"}
+    env.pop("REDIS_URL", None)
+    done = subprocess.run([sys.executable, "-c", code], check=False, env=env, cwd=Path(__file__).parents[1], capture_output=True, text=True, timeout=120)
+    assert done.returncode == 0, done.stderr[-2000:]

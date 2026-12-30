@@ -31,6 +31,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 
 from .. import __version__, auth, db, isolate, objectstore, ratelimit, site, storage
+from ..agents import search
 from ..agents.llm import server_configured
 from ..auth import Principal, principal
 from ..config import settings

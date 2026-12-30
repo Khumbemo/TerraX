@@ -206,7 +206,9 @@
     "Can I click corners on the map to mark my field?",
     "Save my boundary for Google Earth or a GPS",
     "Move or delete a corner",
-    "I have no file of my land, can I draw it?"
+    "I have no file of my land, can I draw it?",
+    "Draw a polygon on the map",
+    "Export my plot as KML or GeoJSON"
    ]
   },
   {
