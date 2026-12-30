@@ -463,9 +463,12 @@ def reply(question: str, ctx: Context, mode: str = "guide", state: dict[str, Any
     # 5. Knowledge topics.
     if found and found[0][1] >= search.SURE:
         r = topic_reply(found[0][0])
-        if found[1][1] >= max(search.SURE, found[0][1] - 0.04):
-            r["text"] += f"\n\n_Also related: {found[1][0].title}. Ask if you want that too._"
-        return done({**r, "sure": found[0][1] >= search.CERTAIN})
+        if found[0][1] >= search.CERTAIN:
+            return done(r)
+        # Likely, not certain: say which page this is, and offer the next two.
+        r["text"] = f"_Closest help page: {found[0][0].title}. If you meant something else, choose below or use other words._\n\n{r['text']}"
+        others = [t.title for t, _ in found[1:3]]
+        return done({**r, "suggestions": [*others, *(s for s in r["suggestions"] if s not in others)][:5], "sure": False})
     if found and found[0][1] >= search.MAYBE:
         r = _reply("I’m not completely sure what you mean. Did you mean one of these?", [t.title for t, _ in found[:3]])
         return done({**r, "sure": False})

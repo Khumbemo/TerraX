@@ -56,7 +56,9 @@ def test_typing_mistakes_are_set_right_but_names_are_kept():
 def test_the_assistant_answers_by_meaning_and_says_when_it_is_not_certain():
     r = Bot().ask("did someone build over my property line")
     assert r["topic"] == "encroachment" and r["sure"] is True  # nearly the wording listed with the page
-    assert Bot().ask("is my neighbour taking some of my garden")["sure"] is False
+    assert "Closest help page" not in r["text"]
+    likely = Bot().ask("is my neighbour taking some of my garden")
+    assert likely["sure"] is False and likely["text"].startswith("_Closest help page: ") and len(likely["suggestions"]) >= 2
     maybe = Bot().ask("how tall is Mount Everest?")
     assert "Did you mean" in maybe["text"] and len(maybe["suggestions"]) == 3 and maybe["sure"] is False
 
