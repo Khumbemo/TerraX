@@ -14,6 +14,9 @@ x-backend: &backend
     DATABASE_URL: postgresql+psycopg://terrax:${POSTGRES_PASSWORD:-terrax}@db:5432/terrax
     # nginx (service "web") is the one proxy in front of the API and sets X-Forwarded-For to the client's address.
     TERRAX_TRUSTED_PROXIES: "1"
+    # The optional offline AI (service "ai" below). Without that service TerraX notices and leaves it out.
+    TERRAX_OFFLINE_AI_URL: http://ai:8080
+    TERRAX_MODELS: /data/models
   volumes:
     - storage:/data/storage
   depends_on:
@@ -54,6 +57,9 @@ services:
 
   api:
     <<: *backend
+    volumes:
+      - storage:/data/storage
+      - ai-models:/data/models # written here only: TerraX downloads the model (Settings → AI)
 
   worker:
     <<: *backend
@@ -79,6 +85,34 @@ services:
     healthcheck:
       disable: true
 
+  # Optional: a small AI model for the chat, on this computer, without internet or key. It starts only with
+  #   docker compose --profile ai up -d        (or COMPOSE_PROFILES=ai in .env, to include it every time)
+  # and answers after a model was downloaded in Settings → AI. It needs about 3 GB of free memory while it answers and
+  # 10 MB otherwise: analyses always come first (backend/terrax/agents/offline_ai.py). This is Docker's own build of
+  # llama.cpp; no port is published, so only TerraX reaches it.
+  ai:
+    profiles: ["ai"]
+    image: ${TERRAX_AI_IMAGE:-docker/model-runner@sha256:6ec669437f749139f3b092c149d8d574b9076410e9a054bef7f31ad23f69a091}
+    entrypoint: ["/app/llama-server"]
+    command: ["--host", "0.0.0.0", "--port", "8080", "--models-dir", "/models", "--models-max", "1", "--no-models-autoload", "--no-webui",
+              "--ctx-size", "8192", "--parallel", "1", "--cache-ram", "0", "--reasoning-budget", "0", "--sleep-idle-seconds", "300"]
+    volumes:
+      - ai-models:/models:ro
+    depends_on:
+      - api
+    healthcheck:
+      test: ["CMD", "curl", "-fs", "http://127.0.0.1:8080/health"]
+      interval: 30s
+      timeout: 5s
+      start_period: 20s
+    mem_limit: ${TERRAX_AI_MEMORY:-5g}
+    oom_score_adj: 1000 # if memory runs out all the same, this is what ends first
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    tmpfs: ["/tmp"]
+    restart: unless-stopped
+
   web:
     build: ./frontend
     ports:
@@ -91,3 +125,4 @@ volumes:
   storage:
   db:
   queue:
+  ai-models:

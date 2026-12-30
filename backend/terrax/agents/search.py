@@ -36,6 +36,8 @@ MAX_PIECES = 256  # the length the model was trained for
 #: question. From SURE on the page is given; from MAYBE on the best three are offered. Chosen on 135 practice questions
 #: and 18 on other subjects.
 SURE = 0.55
+#: From here on the question is nearly the page's own wording, and a language model has nothing to add.
+CERTAIN = 0.8
 MAYBE = 0.45
 KEYWORD_SHARE = 0.3
 #: Added when meaning and keywords, each on its own, put the same page first.

@@ -22,6 +22,7 @@ from celery.signals import worker_process_init, worker_ready
 from kombu import Exchange, Queue
 
 from . import isolate, storage
+from .agents import offline_ai
 from .config import settings
 from .monitoring import configure_logging, init_sentry, purge_errors, record_exception
 
@@ -77,6 +78,7 @@ def run_job(job_id: str) -> dict:
     try:
         if storage.stop_requested(job_id):  # cancelled or deleted while it waited
             return storage.record_stop(job_id)
+        offline_ai.make_room()  # the analysis gets the memory, not the chat
         storage.fetch_job(job_id)  # a worker on another machine than the API gets the request from the bucket
         if isolate.enabled():
             return _run_isolated(job_id)

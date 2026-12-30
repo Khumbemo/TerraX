@@ -461,15 +461,14 @@ def reply(question: str, ctx: Context, mode: str = "guide", state: dict[str, Any
         return done(_reply(f"That’s the main point about **{last.title.lower()}**. Related questions:", last.suggestions or start, last.id))
 
     # 5. Knowledge topics.
-    pages = [t.id for t, _ in found[:3]]  # what an AI model gets to read, if there is one
     if found and found[0][1] >= search.SURE:
         r = topic_reply(found[0][0])
         if found[1][1] >= max(search.SURE, found[0][1] - 0.04):
             r["text"] += f"\n\n_Also related: {found[1][0].title}. Ask if you want that too._"
-        return done({**r, "sure": False, "pages": pages})
+        return done({**r, "sure": found[0][1] >= search.CERTAIN})
     if found and found[0][1] >= search.MAYBE:
         r = _reply("I’m not completely sure what you mean. Did you mean one of these?", [t.title for t, _ in found[:3]])
-        return done({**r, "sure": False, "pages": pages})
+        return done({**r, "sure": False})
 
     # 6. Nothing matched.
     if results:
@@ -478,4 +477,4 @@ def reply(question: str, ctx: Context, mode: str = "guide", state: dict[str, Any
     else:
         text = "I didn’t catch that. I understand questions about TerraX’s tools, remote-sensing terms, area units, value classes and sun times. Try other words, or one of these."
     r = _reply(text, ["Summarise the results", "How was this calculated?", "What can you do?"] if mode == "results" else start)
-    return done({**r, "sure": False, "pages": pages})
+    return done({**r, "sure": False})

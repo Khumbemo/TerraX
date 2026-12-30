@@ -55,10 +55,10 @@ def test_typing_mistakes_are_set_right_but_names_are_kept():
 
 def test_the_assistant_answers_by_meaning_and_says_when_it_is_not_certain():
     r = Bot().ask("did someone build over my property line")
-    assert r["topic"] == "encroachment" and r["sure"] is False and "encroachment" in r["pages"][0]
-    assert len(r["pages"]) == 3
+    assert r["topic"] == "encroachment" and r["sure"] is True  # nearly the wording listed with the page
+    assert Bot().ask("is my neighbour taking some of my garden")["sure"] is False
     maybe = Bot().ask("how tall is Mount Everest?")
-    assert "Did you mean" in maybe["text"] and len(maybe["suggestions"]) == len(maybe["pages"]) == 3
+    assert "Did you mean" in maybe["text"] and len(maybe["suggestions"]) == 3 and maybe["sure"] is False
 
 
 def test_without_the_model_file_the_words_still_find_pages(monkeypatch):

@@ -18,7 +18,7 @@ from fastapi import APIRouter, Header, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from .. import auth, ratelimit
-from ..agents import assistant, gemini, llm
+from ..agents import assistant, gemini, llm, offline_ai
 from ..agents.prompts import DATA_SYSTEM_PROMPT, GUIDE_SYSTEM_PROMPT, REPORT_PROMPT
 from ..auth import Principal
 from ..config import settings
@@ -137,7 +137,62 @@ def _offline(req: ChatRequest, note: str = "", p: Principal | None = None) -> di
         table=_table_for(req.results, p) if req.agent == "results" else None,
     )
     r, state = assistant.reply(req.question, ctx, req.agent, req.state)
-    return {"text": note + r["text"], "suggestions": r["suggestions"], "sources": [], "state": state, "engine": "built-in"}
+    # The web app then asks /offline/answer, and shows what comes under this answer.
+    more = not r["sure"] and offline_ai.ready() and offline_ai.can_help(req.question, bool(req.agent == "results" and req.results))
+    return {"text": note + r["text"], "suggestions": r["suggestions"], "sources": [], "state": state, "engine": "built-in", "followUp": more}
+
+
+# ── The offline AI (agents/offline_ai.py) ────────────────────────────────────
+
+
+@router.get("/offline")
+def offline_status() -> dict[str, Any]:
+    return offline_ai.status()
+
+
+def _may_manage(request: Request) -> None:
+    """On a server that requires sign-in only an administrator may, since a model takes gigabytes of disk and memory;
+    where sign-in is optional (a TerraX on one's own computer) anyone using it may."""
+    if settings().auth_mode == "required":
+        auth.require_admin(request)
+
+
+@router.post("/offline/models/{model_id}")
+def offline_download(model_id: str, request: Request) -> dict[str, Any]:
+    _may_manage(request)
+    if model_id not in offline_ai.MODELS:
+        raise HTTPException(404, "TerraX does not know this model.")
+    try:
+        return offline_ai.start_download(model_id)
+    except offline_ai.OfflineAIError as err:
+        raise HTTPException(409, str(err)) from err
+
+
+@router.delete("/offline/models/{model_id}")
+def offline_remove(model_id: str, request: Request) -> dict[str, Any]:
+    _may_manage(request)
+    if model_id not in offline_ai.MODELS:
+        raise HTTPException(404, "TerraX does not know this model.")
+    try:
+        return offline_ai.remove(model_id)
+    except offline_ai.OfflineAIError as err:
+        raise HTTPException(409, str(err)) from err
+
+
+class OfflineQuestion(BaseModel):
+    agent: Literal["guide", "results"] = "guide"
+    question: str = Field(min_length=1, max_length=4000)
+    results: Results | None = None
+
+
+@router.post("/offline/answer")
+def offline_answer(req: OfflineQuestion, request: Request) -> dict[str, Any]:
+    """The offline AI's addition to the built-in answer: text, or null and the reason."""
+    ok, retry = ratelimit.allow("ai", _client_ip(request))
+    if not ok:
+        raise HTTPException(429, f"Too many AI questions. Try again in {retry} s.", headers={"Retry-After": str(retry)})
+    r = req.results if req.agent == "results" else None
+    return offline_ai.answer(req.question, (r.extraContext or r.markdown) if r else None, r.toolName if r else "")
 
 
 @router.post("/chat")
