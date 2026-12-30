@@ -55,6 +55,8 @@ class Settings:
     #: AI requests per minute with the server's own key, across all users; 0 = no cap beyond 20 per minute per client
     #: (the provider's own limit and its Retry-After still apply).
     ai_server_per_minute: int = field(default_factory=lambda: max(0, int(os.environ.get("TERRAX_AI_SERVER_PER_MINUTE", "0"))))
+    #: How the assistant finds help pages: "meaning" (a small sentence model, about 75 MB of memory) or "keywords".
+    help_search: str = field(default_factory=lambda: os.environ.get("TERRAX_HELP_SEARCH", "meaning").strip().lower())
     #: Comma-separated origins allowed to call the API from a browser.
     cors_origins: tuple[str, ...] = field(
         default_factory=lambda: tuple(o.strip() for o in os.environ.get("TERRAX_CORS", "http://localhost:5173,http://127.0.0.1:5173").split(",") if o.strip())

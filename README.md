@@ -10,7 +10,7 @@ TerraX is an Earth-observation workbench for forest, land, climate and imagery a
 | API | **FastAPI** (uploads, jobs, results, built-in map tiles, assistants, live data) | `backend/terrax/api/` |
 | Jobs | **Celery** workers with **Redis** as broker; Celery beat deletes old files | `backend/terrax/tasks.py` |
 | Processing | Python: **rasterio**, **GeoPandas**, **scikit-learn**, SciPy, pyproj, Shapely, NumPy, numba, Pillow | `backend/terrax/tools/` (one package per tool), `backend/terrax/processing/` (shared) |
-| Agents | Built-in assistant (no AI model) and AI agents for any provider's key (Gemini via google-genai; Claude; OpenAI-compatible APIs) | `backend/terrax/agents/` |
+| Agents | Built-in assistant (checked help text, found by meaning; works offline without a key) and optional AI from any provider's key | `backend/terrax/agents/` |
 | Accounts and data | **SQLAlchemy**: SQLite by default, **PostgreSQL** with `DATABASE_URL` (users, sessions, upload and job index, history, projects, recorded errors) | `backend/terrax/db.py`, `auth.py` |
 | Monitoring | Request IDs, JSON logs, Prometheus metrics, error records and optional Sentry | `backend/terrax/monitoring.py` |
 
@@ -223,6 +223,7 @@ Settings are environment variables (see `backend/.env.example`):
 - `TERRAX_WORKER_CONCURRENCY`: jobs at a time per Celery worker container
 - `TERRAX_JOB_MINUTES` and `TERRAX_JOB_MEMORY_MB`: limits for one job (see **Large rasters**)
 - `TERRAX_JOB_ISOLATION`: `false` runs jobs without processes of their own, for hosts with very little memory (see **Crashed and cancelled jobs**)
+- `TERRAX_HELP_SEARCH`: `meaning` (default) or `keywords`, how the built-in assistant finds help pages (see **AI**)
 - `TERRAX_AI_KEY`, `TERRAX_AI_PROVIDER`, `TERRAX_AI_MODEL`, `TERRAX_AI_BASE_URL`, `TERRAX_AI_ALLOW_PRIVATE`, `TERRAX_AI_PER_KEY_PER_MINUTE` and `TERRAX_AI_SERVER_PER_MINUTE` (see **AI**); `GEMINI_API_KEY` and `GEMINI_MODEL` are still read
 - `TERRAX_CORS`
 - `TERRAX_MAX_UPLOAD_MB`
@@ -413,7 +414,13 @@ A signed-in user can watch an area (the analysis boundary, up to 14 km across) f
 
 ## AI
 
-The assistants and "Add AI interpretation" work with an API key from almost any AI provider, through the server (`/api/agents`, `backend/terrax/agents/llm.py`).
+**No key and no internet are needed.** The built-in assistant (`backend/terrax/agents/assistant.py`) answers by itself:
+
+- *Help text.* Every tool and term has a checked page in `knowledge.json`. A small sentence model finds the page a question means, also in everyday words (`search.py`; all-MiniLM-L6-v2, Apache-2.0, 23 MB, part of TerraX). Keywords and spelling corrections help. If the best page is only likely, the answer says so and offers the next two.
+- *Numbers.* "Is a slope of 18° steep?", "SPI −1.7?", "p = 0.03?" are answered from the same class tables the tools use (`classes.py`). So are unit conversions, sun times and values from your results.
+- `TERRAX_HELP_SEARCH=keywords` leaves the sentence model out and saves about 75 MB of memory.
+
+**An online AI with your own key is optional**, for free conversation and for "Add AI interpretation" in reports. Keys from almost any AI provider work, through the server (`/api/agents`, `llm.py`).
 
 **Providers.** Three adapters cover them:
 
@@ -434,7 +441,7 @@ The assistants and "Add AI interpretation" work with an API key from almost any 
 
 1. **Up to three keys entered in Settings**, kept in that browser. They are sent with each AI request in a header and passed to the provider. The server never stores or logs them, and removes them from providers' error messages.
 2. **The server's key:** `TERRAX_AI_KEY`, with optional `TERRAX_AI_PROVIDER`, `TERRAX_AI_MODEL` and `TERRAX_AI_BASE_URL`. An unset provider is recognised from the key once and remembered. `GEMINI_API_KEY` (and `GEMINI_MODEL`) are still read when `TERRAX_AI_KEY` is unset.
-3. **The built-in assistant.** It has no AI model, and it answers questions about the tools, terms and units, sun times and the current results.
+3. **The built-in assistant**, as above.
 
 A key that fails or is over its limit is skipped, and the answer says which key answered and why an earlier one was skipped. The chat therefore always answers.
 
@@ -553,7 +560,7 @@ On any machine or VM, `docker compose up --build` runs the web app (nginx), the 
     - Water more than `handMax` (15 m) above its channel is removed, which takes out much of the terrain shadow and steep-slope false water.
     - Both values are settings, not calibrated: set the HAND limit from the flood heights expected locally. A channel threshold that is too small makes long, even hillslopes into channels (HAND 0).
     - The mask also removes real water perched above the drainage, such as ponds, reservoirs and terraces. Where no channel is reached inside the DEM, or the DEM is missing, nothing is removed.
-  - **Water bodies** are the 8-connected patches of water. Perimeters follow the pixel edges, so they are longer than the real shoreline (by 4/π ≈ 1.27 on average for shores in every direction, up to √2 on diagonal shores) and grow with finer pixels; shoreline development P / (2√(πA)) (Hutchinson 1957) carries the same bias. Bodies touching the image edge, the boundary, cloud or missing data are marked truncated: only their visible part is measured.
+  - **Water bodies** are the 8-connected patches of water. Perimeters are Cauchy–Crofton estimates over the grid's rows, columns and diagonals: within about 1 % for a round lake from a radius of 5 pixels and about −5 % to +2 % for a straight shore, depending on its angle. Finer pixels trace more of a ragged shore, so compare perimeters, and shoreline development P / (2√(πA)) (Hutchinson 1957), only between maps of similar resolution. Bodies touching the image edge, the boundary, cloud or missing data are marked truncated: only their visible part is measured.
   - **Water over time**: occurrence is water observations ÷ clear observations per pixel (Pekel et al. 2016); pixels with fewer than `minObs` (3) clear observations are left out. "Water almost always" (`almostPct`, 90 %) is a setting. Whether "water at times" is seasonal, a drawn-down reservoir or occasional flooding depends on when the images were taken. Areas seen on cloudy dates are only what was visible.
   - **Water quality**: NDTI = (Red − Green) / (Red + Green) rises with suspended sediment (Lacaux et al. 2007); NDCI = (Red-edge 705 nm − Red) / (Red-edge + Red) rises with chlorophyll-a (Mishra & Mishra 2012) and needs Sentinel-2 band 5 or similar. Both are computed only on interior water pixels (all 8 neighbours water), since shore pixels mix in land. They are relative indicators: converting them to turbidity (NTU) or chlorophyll-a (µg/L) needs water samples near the image date. Shallow clear water, sun glint, floating plants and haze change them; use surface reflectance (Sentinel-2 L2A digital numbers processed since January 2022 carry a −1000 offset to remove first).
 - **Trends.** The Mann–Kendall test assumes independent observations, so seasonal or autocorrelated series can look significant when they are not. Use the Seasonal Kendall test for monthly data.
