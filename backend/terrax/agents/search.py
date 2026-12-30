@@ -6,8 +6,9 @@ with its title and the everyday wordings listed under "asks" in knowledge.json; 
 its nearest text. Keywords add to that when they cover the question,
 which helps with abbreviations and names, and misspelt words are first set right from the words of the help pages.
 
-Everything runs in the API process on the CPU: no internet, no key, no AI service. It takes about 60 MB, a second or two
-the first time and a few milliseconds per question after that. If the model or onnxruntime is missing, keywords decide alone.
+Everything runs in the API process on the CPU: no internet, no key, no AI service. It takes about 75 MB, a second or two
+the first time and a few milliseconds per question after that. If the model or onnxruntime is missing, or
+TERRAX_HELP_SEARCH=keywords, keywords decide alone.
 """
 
 from __future__ import annotations
@@ -96,7 +97,11 @@ _tried = False
 
 
 def _load() -> _Index | None:
+    from ..config import settings
     from .assistant import knowledge
+
+    if settings().help_search == "keywords":
+        return None
 
     try:
         import onnxruntime as ort

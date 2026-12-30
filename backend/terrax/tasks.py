@@ -212,6 +212,7 @@ def check_monitor(monitor_id: str, now: float | None = None) -> dict:
     """One check of a monitor, in its own process like a job: a scene that crashes the reader is noted on the monitor."""
     from . import monitors
 
+    offline_ai.make_room()
     try:
         return isolate.maybe(monitors.check, monitor_id, now, timeout_s=60 * (settings().job_minutes - 1))
     except isolate.Stopped as err:

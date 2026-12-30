@@ -10,7 +10,7 @@ TerraX is an Earth-observation workbench for forest, land, climate and imagery a
 | API | **FastAPI** (uploads, jobs, results, built-in map tiles, assistants, live data) | `backend/terrax/api/` |
 | Jobs | **Celery** workers with **Redis** as broker; Celery beat deletes old files | `backend/terrax/tasks.py` |
 | Processing | Python: **rasterio**, **GeoPandas**, **scikit-learn**, SciPy, pyproj, Shapely, NumPy, numba, Pillow | `backend/terrax/tools/` (one package per tool), `backend/terrax/processing/` (shared) |
-| Agents | Built-in assistant (no AI model) and AI agents for any provider's key (Gemini via google-genai; Claude; OpenAI-compatible APIs) | `backend/terrax/agents/` |
+| Agents | Built-in assistant (checked help text, found by meaning; works offline without a key), an optional offline AI model, and optional AI from any provider's key | `backend/terrax/agents/` |
 | Accounts and data | **SQLAlchemy**: SQLite by default, **PostgreSQL** with `DATABASE_URL` (users, sessions, upload and job index, history, projects, recorded errors) | `backend/terrax/db.py`, `auth.py` |
 | Monitoring | Request IDs, JSON logs, Prometheus metrics, error records and optional Sentry | `backend/terrax/monitoring.py` |
 
@@ -413,7 +413,26 @@ A signed-in user can watch an area (the analysis boundary, up to 14 km across) f
 
 ## AI
 
-The assistants and "Add AI interpretation" work with an API key from almost any AI provider, through the server (`/api/agents`, `backend/terrax/agents/llm.py`).
+**No key and no internet are needed.** The chat answers in up to two steps, and a key for an online AI is an extra.
+
+**1. The built-in assistant** (`backend/terrax/agents/assistant.py`) always answers first.
+
+- *Help text.* Every tool and term has a checked page in `knowledge.json`. A small sentence model finds the page a question means, also in everyday words (`search.py`; all-MiniLM-L6-v2, Apache-2.0, 23 MB, part of TerraX). Keywords and spelling corrections help. If the best page is only likely, the answer says so and offers the next two.
+- *Numbers.* "Is a slope of 18° steep?", "SPI −1.7?", "p = 0.03?" are answered from the same class tables the tools use (`classes.py`), not by a language model. So are unit conversions, sun times and values from your results.
+
+**2. The offline AI** (optional; `offline_ai.py`) then adds up to three sentences in reply to the exact question. It is a small open language model, Qwen3.5 2B or 4B (Apache-2.0), run by llama.cpp beside TerraX.
+
+```bash
+docker compose --profile ai up -d     # once; or COMPOSE_PROFILES=ai in .env to include it every time
+```
+
+Then download a model in **Settings → AI** (1.3 or 2.7 GB, from Docker Hub, checked against its SHA-256). After that it works without internet.
+
+- It reads only the three nearest help pages, or the report on screen. An answer with a number that is not in that text is dropped, and so is "I don't know". It can still misread the text, so it is shown below the checked answer, under its own name.
+- *Memory.* It needs 2.4 GB of free memory (the 4B model 4.2 GB) while it answers and about 60 MB otherwise. It is loaded for a question only if that much is free and no analysis runs. A starting analysis unloads it, and so do five idle minutes.
+- Settings: `TERRAX_HELP_SEARCH` (`meaning`, or `keywords` to save about 75 MB), `TERRAX_OFFLINE_AI_URL` (empty: none), `TERRAX_MODELS` (folder of the model files), and for Compose `TERRAX_AI_MEMORY` (limit, `5g`) and `TERRAX_AI_IMAGE`.
+
+**3. An online AI with your own key** (optional) answers instead of both, for free conversation and for "Add AI interpretation" in reports. Keys from almost any AI provider work, through the server (`/api/agents`, `llm.py`).
 
 **Providers.** Three adapters cover them:
 
@@ -434,7 +453,7 @@ The assistants and "Add AI interpretation" work with an API key from almost any 
 
 1. **Up to three keys entered in Settings**, kept in that browser. They are sent with each AI request in a header and passed to the provider. The server never stores or logs them, and removes them from providers' error messages.
 2. **The server's key:** `TERRAX_AI_KEY`, with optional `TERRAX_AI_PROVIDER`, `TERRAX_AI_MODEL` and `TERRAX_AI_BASE_URL`. An unset provider is recognised from the key once and remembered. `GEMINI_API_KEY` (and `GEMINI_MODEL`) are still read when `TERRAX_AI_KEY` is unset.
-3. **The built-in assistant.** It has no AI model, and it answers questions about the tools, terms and units, sun times and the current results.
+3. **The built-in assistant** and the offline AI, as above.
 
 A key that fails or is over its limit is skipped, and the answer says which key answered and why an earlier one was skipped. The chat therefore always answers.
 

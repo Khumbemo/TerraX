@@ -55,6 +55,8 @@ class Settings:
     #: AI requests per minute with the server's own key, across all users; 0 = no cap beyond 20 per minute per client
     #: (the provider's own limit and its Retry-After still apply).
     ai_server_per_minute: int = field(default_factory=lambda: max(0, int(os.environ.get("TERRAX_AI_SERVER_PER_MINUTE", "0"))))
+    #: How the assistant finds help pages: "meaning" (a small sentence model, about 75 MB of memory) or "keywords".
+    help_search: str = field(default_factory=lambda: os.environ.get("TERRAX_HELP_SEARCH", "meaning").strip().lower())
     #: Address of the optional offline AI's server (llama.cpp; docker-compose.yml, service "ai"); empty = none.
     offline_ai_url: str = field(default_factory=lambda: os.environ.get("TERRAX_OFFLINE_AI_URL", "").strip().rstrip("/"))
     #: Where its model files are kept; the AI server reads them from the same folder.

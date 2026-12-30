@@ -64,13 +64,13 @@ class Model:
     repo: str  # on Docker Hub
     digest: str  # SHA-256 of the file, which is also its address there
     size: int
-    needs_mb: int  # memory that must be free to load it, measured with 8192 tokens of context
+    needs_mb: int  # memory that must be free to load it: 1600 and 3340 MB were measured (8192 tokens of context), plus some 800
     about: str
 
 
 MODELS = {
-    "qwen3.5-2b": Model("qwen3.5-2b", "Qwen3.5 2B", "ai/qwen3.5", "aaf42c8b7c3cab2bf3d69c355048d4a0ee9973d48f16c731c0520ee914699223", 1_280_835_840, 2800, "Smaller and faster."),
-    "qwen3.5-4b": Model("qwen3.5-4b", "Qwen3.5 4B", "ai/qwen3.5", "00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4", 2_740_937_888, 4800, "Better answers, slower."),
+    "qwen3.5-2b": Model("qwen3.5-2b", "Qwen3.5 2B", "ai/qwen3.5", "aaf42c8b7c3cab2bf3d69c355048d4a0ee9973d48f16c731c0520ee914699223", 1_280_835_840, 2400, "Smaller and faster."),
+    "qwen3.5-4b": Model("qwen3.5-4b", "Qwen3.5 4B", "ai/qwen3.5", "00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4", 2_740_937_888, 4200, "Better answers, slower."),
 }
 
 
@@ -155,7 +155,8 @@ def _unload(keep: str = "") -> bool:
 
 
 def make_room() -> None:
-    """Called when an analysis starts: gives the model's memory back. Never fails and hardly waits if there is no server."""
+    """Called when an analysis starts: gives the model's memory back. Never fails, and hardly waits unless the model is in
+    the middle of an answer, which its server gives ten seconds to end."""
     if not settings().offline_ai_url or not _running():
         return
     try:
@@ -239,7 +240,7 @@ def can_help(question: str, results: bool) -> bool:
 
 
 def _choose() -> tuple[Model | None, str]:
-    """The model to ask: one that is loaded, or the largest one that fits now; else the reason why none can answer."""
+    """The model to ask: the largest one that fits now (a loaded one has its memory); else the reason why none can answer."""
     states = _states()
     models = present()
     if any(m.id not in states for m in models):
@@ -247,12 +248,10 @@ def _choose() -> tuple[Model | None, str]:
     models = [m for m in models if m.id in states]
     if job_running():
         return None, "An analysis is running and needs the memory; the offline AI answers again after it."
-    for m in models:
-        if states[m.id] == "loaded":
-            return m, ""
     free = free_memory_mb()
+    given_back = sum(m.needs_mb for m in models if states[m.id] == "loaded")
     for m in models:
-        if free is None or free >= m.needs_mb:
+        if free is None or states[m.id] == "loaded" or free + given_back >= m.needs_mb:
             return m, ""
     if not models:
         return None, "The AI server does not see the downloaded model."

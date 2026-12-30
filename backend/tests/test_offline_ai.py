@@ -221,6 +221,8 @@ def test_the_larger_model_answers_when_it_fits(box):
     assert ai.answer("how big is my field")["model"] == "Large"
     box.loaded, box.free = False, 150
     assert ai.answer("how big is my field")["model"] == "Tiny"
+    box.loaded, box.free = True, 100  # what the loaded one holds comes back when it makes way
+    assert ai.answer("how big is my field")["model"] == "Large"
 
 
 def test_an_analysis_takes_the_memory_back_first(box, monkeypatch):

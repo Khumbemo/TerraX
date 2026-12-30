@@ -29,6 +29,9 @@ services:
         value: "100"
       - key: TERRAX_RETENTION_HOURS
         value: "24"
+      # The assistant finds help by keywords here: the sentence model takes about 75 MB. Remove this on a larger plan.
+      - key: TERRAX_HELP_SEARCH
+        value: keywords
       # Optional: the server's AI key from any provider (entered in the Render dashboard, never stored here).
       - key: TERRAX_AI_KEY
         sync: false

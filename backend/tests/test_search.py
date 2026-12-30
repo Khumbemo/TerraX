@@ -75,6 +75,16 @@ def test_without_the_model_file_the_words_still_find_pages(monkeypatch):
         search.reset()
 
 
+def test_the_model_can_be_left_out_to_save_memory(monkeypatch):
+    monkeypatch.setenv("TERRAX_HELP_SEARCH", "keywords")
+    search.reset()
+    try:
+        assert search.find("what is ndvi")[0][0].id == "ndvi" and search._index is None
+    finally:
+        monkeypatch.undo()
+        search.reset()
+
+
 def test_many_questions_at_once_load_the_model_once(monkeypatch):
     search.reset()
     loads = []
