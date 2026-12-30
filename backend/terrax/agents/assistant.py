@@ -20,6 +20,7 @@ from typing import Any
 from ..processing.dates import format_date
 from ..processing.stats import fmt, fmt_p
 from ..services.solar import day_length_minutes, format_clock, solar_report
+from . import classes
 from .nlp import normalize, token_match, tokens, words
 
 _KB = Path(__file__).with_name("knowledge.json")
@@ -225,7 +226,7 @@ def section(markdown: str, heading: str) -> str | None:
 
 
 def _reply(text: str, suggestions: list[str], topic: str | None = None) -> dict[str, Any]:
-    out: dict[str, Any] = {"text": text, "suggestions": suggestions}
+    out: dict[str, Any] = {"text": text, "suggestions": suggestions, "sure": True}
     if topic:
         out["topic"] = topic
     return out
@@ -285,21 +286,28 @@ def _results_answer(q: str, ctx: Context) -> dict[str, Any] | None:
                     span = f" from {format_date(a.start)} to {format_date(a.end)}" if ds.times else ""
                     return _reply(f"The file has {len(ds.rows)} rows; **{column}** has {s.n} numeric values{span}.", RESULT_SUGGESTIONS, "results")
 
-    # Match the question against result rows (e.g. "how much forest was lost?" → "Forest loss").
-    qt = tokens(q)
-    if qt:
-        best: tuple[tuple[str, str], float] | None = None
-        for row in table_rows(md):
-            lt = tokens(re.sub(r"\([^)]*\)", " ", row[0]))
-            if not lt:
-                continue
-            hit = sum(max(token_match(t, l) for t in qt) for l in lt)
-            score = hit / max(len(lt), 1) + hit * 0.1
-            if best is None or score > best[1]:
-                best = (row, score)
-        if best and best[1] >= 0.75:
-            return _reply(f"**{best[0][0]}:** {best[0][1]}", RESULT_SUGGESTIONS, "results")
+    best = _best_row(q, md)
+    if best and best[1] >= 0.75:
+        return _reply(f"**{best[0][0]}:** {best[0][1]}", RESULT_SUGGESTIONS, "results")
     return None
+
+
+def _best_row(q: str, md: str) -> tuple[tuple[str, str], float, bool] | None:
+    """The result row the question fits best ("how much forest was lost?" → "Forest loss"), its score, and whether the
+    question names all of a label of two or more words."""
+    qt = tokens(q)
+    if not qt:
+        return None
+    best: tuple[tuple[str, str], float, bool] | None = None
+    for row in table_rows(md):
+        lt = tokens(re.sub(r"\([^)]*\)", " ", row[0]))
+        if not lt:
+            continue
+        hits = [max(token_match(t, l) for t in qt) for l in lt]
+        score = sum(hits) / len(lt) + sum(hits) * 0.1
+        if best is None or score > best[1]:
+            best = (row, score, len(set(lt)) >= 2 and min(hits) >= 0.8)
+    return best
 
 
 # ── Engine ───────────────────────────────────────────────────────────────────
@@ -358,19 +366,20 @@ def reply(question: str, ctx: Context, mode: str = "guide", state: dict[str, Any
     if RE["whoAreYou"].search(norm):
         return done(
             _reply(
-                "I’m **TerraX’s built-in assistant**. I run on the TerraX server without any AI model: I recognise questions about the tools, "
-                "remote-sensing and GIS terms, area units, sun times and your current results. I’m not a general AI model; for open-ended "
-                "questions, turn on AI (an API key from any AI provider in Settings, or TERRAX_AI_KEY on the server).",
-                ["What can you do?", "How do I set up AI?"],
+                "I’m **TerraX’s built-in assistant**. I run on the TerraX server and answer from checked help text: the tools, remote-sensing and "
+                "GIS terms, area units, value classes, sun times and your current results. I’m not a chatbot; for answers in free wording, "
+                "Settings → AI has an offline AI that is free and runs on the same computer as TerraX.",
+                ["What can you do?", "What does the offline AI do?"],
             )
         )
     if RE["capabilities"].search(norm) and not has_topic:
         return done(
             _reply(
                 "Here’s what I can help with, without any AI model:\n\n"
-                "- **Tools:** forest loss and burn severity, carbon & biomass, land survey (upload or draw a plot), residential plot encroachment checks, weather & climate, satellite imagery, land cover, terrain and hydrology, photos\n"
+                "- **Tools:** forest loss and burn severity, carbon & biomass, canopy height, land survey (upload or draw a plot), residential plot encroachment checks, weather & climate, satellite imagery, radar, water & floods, land cover, terrain and hydrology, photos\n"
                 "- **Explain terms:** NDVI, EVI, NDWI, NBR, UTM/CRS, Mann–Kendall trends, IMD rainfall categories, hypsometric integral…\n"
                 "- **Your results:** “summarise the results”, “what is the peak?”, “is there a trend?”\n"
+                "- **What a number means:** “is a slope of 18° steep?”, “what does SPI −1.7 mean?”\n"
                 "- **Quick answers:** “convert 3 acres to hectares”, “when is sunrise?”, “what time is it?”\n"
                 "- **Troubleshooting** upload errors\n\nJust ask in your own words.",
                 start[1:],
@@ -385,9 +394,9 @@ def reply(question: str, ctx: Context, mode: str = "guide", state: dict[str, Any
     if RE["frustrated"].search(norm) and not has_topic:
         return done(
             _reply(
-                "Sorry about that. I’m a built-in assistant without an AI model, so I work best with specific questions, such as “how do I measure a plot?”, "
-                "“what is NDVI?” or “summarise the results”. For free-form conversation, turn on AI in Settings with an API key from any AI provider.",
-                ["What can you do?", "How do I set up AI?"],
+                "Sorry about that. I answer from TerraX’s help text, so I work best with specific questions, such as “how do I measure a plot?”, "
+                "“what is NDVI?” or “summarise the results”. For answers in free wording there is an offline AI in Settings → AI; it is free.",
+                ["What can you do?", "What does the offline AI do?"],
             )
         )
 
@@ -395,6 +404,11 @@ def reply(question: str, ctx: Context, mode: str = "guide", state: dict[str, Any
     conversion = convert(question)
     if conversion:
         return done(_reply(conversion, ["How do I measure a plot?"], "units"))
+    if classed := classes.answer(question):
+        t = topic_by_id(classed[1])
+        assert t is not None
+        st.update(lastTopic=t.id, pending=t.more, gaveMore=False)
+        return done(_reply(f"{classed[0]}\n\n---\n\n{t.answer}", t.suggestions or start, t.id))
     if RE["time"].search(norm):
         s = solar_report(now, ctx.target_lat, ctx.target_lon)
         return done(
@@ -429,7 +443,8 @@ def reply(question: str, ctx: Context, mode: str = "guide", state: dict[str, Any
     # 3. Questions about the current results. Definition questions ("what is NDVI?") go to the glossary instead.
     definitional = bool(re.search(r"^(what (is|are|does)( an?| the)?|define|definition of|meaning of|what do you mean by|explain( what)?)\b", norm))
     strong_topic = bool(top and top[1] >= 3)
-    if mode == "results" and not (definitional and strong_topic):
+    named = _best_row(question, str(results.get("markdown") or "")) if results else None  # "what is the mean slope?" asks for the value
+    if mode == "results" and not (definitional and strong_topic and not (named and named[2])):
         r = _results_answer(question, ctx)
         if r:
             st.update(lastTopic=r.get("topic"), pending=None)
@@ -455,7 +470,7 @@ def reply(question: str, ctx: Context, mode: str = "guide", state: dict[str, Any
     # 6. Nothing matched.
     if results:
         extra = ", such as the peak, mean or trend" if ctx.table is not None else ""
-        text = f"I couldn’t match that to these results. Try “summarise the results”, “how was this calculated?” or ask about a specific value{extra}. For open-ended questions, turn on AI in Settings."
+        text = f"I couldn’t match that to these results. Try “summarise the results”, “how was this calculated?” or ask about a specific value{extra}."
     else:
-        text = "I didn’t catch that. I understand questions about TerraX’s tools, remote-sensing terms, area units and sun times. Try one of these, or turn on AI in Settings for open-ended questions."
+        text = "I didn’t catch that. I understand questions about TerraX’s tools, remote-sensing terms, area units, value classes and sun times. Try other words, or one of these."
     return done(_reply(text, ["Summarise the results", "How was this calculated?", "What can you do?"] if mode == "results" else start))

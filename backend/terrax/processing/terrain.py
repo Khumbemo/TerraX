@@ -42,6 +42,12 @@ SLOPE_CLASSES: list[SlopeClass] = [
     {"upTo": 45, "label": "Very steep (30–45°)", "color": "#cc4125"},
     {"upTo": math.inf, "label": "Extreme (≥ 45°)", "color": "#7f1d1d"},
 ]
+#: What a hypsometric integral suggests (stages as Strahler 1952 names them; the limits are approximate).
+HYPSOMETRIC_CLASSES: list[tuple[float, str]] = [
+    (0.35, "a worn-down landscape in which isolated remnant hills stand (**monadnock phase**, below about 0.35)"),
+    (0.6, "a **mature** landscape in equilibrium (about 0.35 to 0.6)"),
+    (math.inf, "a **youthful**, less eroded landscape (above about 0.6)"),
+]
 ASPECTS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]
 DR = np.array([-1, -1, -1, 0, 0, 1, 1, 1], dtype=np.int64)
 DC = np.array([-1, 0, 1, -1, 1, -1, 0, 1], dtype=np.int64)
@@ -135,7 +141,7 @@ def analyze_terrain(raster: Raster, boundary=None) -> dict:
     notes = [
         "Slope and aspect: Horn (1981) 3×3 finite differences; aspect is the compass direction the slope faces (slopes under 2° counted as flat).",
         "Hillshade: sun from the north-west (azimuth 315°) at 45° altitude.",
-        "Hypsometric integral HI = (mean − min) / (max − min) (Strahler 1952): above ~0.6 suggests a youthful, less eroded landscape; below ~0.35 a mature one.",
+        "Hypsometric integral HI = (mean − min) / (max − min) (Strahler 1952): above ~0.6 suggests a youthful, less eroded landscape, about 0.35 to 0.6 a mature one; lower values are found where isolated remnant hills stand on worn-down land.",
         f"Elevation values are assumed to be metres. {geo.note}",
     ]
     if clip:
