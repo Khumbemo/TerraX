@@ -151,7 +151,7 @@ export default function ChatPanel({ id, title, greeting, placeholder, onAsk, var
             <div className="chat-text markdown">
               <ReactMarkdown components={markdownComponents}>{m.text}</ReactMarkdown>
             </div>
-            {m.label && <div className="field-hint">In an AI model’s own words, from TerraX’s text; it can be wrong. The answer above is checked.</div>}
+            {m.label && <div className="field-hint">In an AI model’s own words, from TerraX’s text; it can be wrong. TerraX’s own answers and help pages are checked.</div>}
             {m.sources && m.sources.length > 0 && (
               <ol className="source-list">
                 {m.sources.map(s => (

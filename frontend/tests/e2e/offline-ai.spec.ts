@@ -10,7 +10,7 @@ const model = (over: object) => ({
   label: 'Qwen3.5 4B',
   about: 'An open model.',
   bytes: 2.74 * GB,
-  needsMb: 4200,
+  needsMb: 4300,
   done: 0,
   state: 'missing',
   ...over,
@@ -68,7 +68,7 @@ test('Settings: how to start the AI server, then download, watch and remove a mo
   await expect(page.locator('#offline-ai-howto')).toHaveCount(0);
   const row = page.locator('#offline-ai-models li');
   await expect(row).toContainText('Not downloaded');
-  await expect(row).toContainText('4.1 GB of free memory');
+  await expect(row).toContainText('4.2 GB of free memory');
   await page.click('button[aria-label="Download Qwen3.5 4B"]');
   await expect(row).toContainText('(25 %)');
   state = { ...state, models: [model({ state: 'incomplete', done: 0.5 * GB, error: 'The download stopped: no connection.' })] };

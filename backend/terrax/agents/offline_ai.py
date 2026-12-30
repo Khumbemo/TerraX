@@ -72,7 +72,7 @@ class Model:
 #: Only models good enough to stand under a checked answer. On 37 unseen questions about 3 answers of the 4B model were
 #: partly off; of the 2B model (1.3 GB) about 9 of 39 were wrong, so it is not offered.
 MODELS = {
-    "qwen3.5-4b": Model("qwen3.5-4b", "Qwen3.5 4B", "ai/qwen3.5", "00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4", 2_740_937_888, 4200, "An open model by Alibaba (Apache-2.0)."),
+    "qwen3.5-4b": Model("qwen3.5-4b", "Qwen3.5 4B", "ai/qwen3.5", "00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4", 2_740_937_888, 4300, "An open model by Alibaba (Apache-2.0)."),
 }
 
 
