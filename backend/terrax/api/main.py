@@ -539,3 +539,5 @@ if (_static := settings().static_dir) is not None:
 if job_mode() == "threads":
     start_purge_thread()
 isolate.warm_up()
+if not settings().eager:
+    search.warm_up()

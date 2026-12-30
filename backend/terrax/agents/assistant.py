@@ -20,7 +20,7 @@ from typing import Any
 from ..processing.dates import format_date
 from ..processing.stats import fmt, fmt_p
 from ..services.solar import day_length_minutes, format_clock, solar_report
-from . import classes
+from . import classes, search
 from .nlp import normalize, token_match, tokens, words
 
 _KB = Path(__file__).with_name("knowledge.json")
@@ -36,6 +36,7 @@ class Topic:
     phrase_boost: float = 3.0
     more: str | None = None
     suggestions: list[str] | None = None
+    asks: list[str] = field(default_factory=list)  # the same question in everyday words, for agents/search.py
     compiled: list[list[tuple[str, float]]] = field(default_factory=list)
 
 
@@ -53,6 +54,7 @@ def knowledge() -> tuple[list[Topic], list[str]]:
             phrase_boost=t.get("phraseBoost", 3),
             more=t.get("more"),
             suggestions=t.get("suggestions"),
+            asks=t.get("asks", []),
         )
         # Multi-word keywords become token sequences; all tokens must match.
         # Synonyms can map two keywords to one token, so keep each token
@@ -328,7 +330,8 @@ def reply(question: str, ctx: Context, mode: str = "guide", state: dict[str, Any
     word_count = len(words(question))
     scored = score_topics(question)
     top = scored[0] if scored else None
-    has_topic = bool(top and top[1] >= 2)
+    found = search.find(question) if norm else []
+    has_topic = bool(top and top[1] >= 2) or bool(found and found[0][1] >= search.SURE)
 
     def topic_reply(t: Topic) -> dict[str, Any]:
         st.update(lastTopic=t.id, pending=t.more, gaveMore=False)
@@ -458,14 +461,15 @@ def reply(question: str, ctx: Context, mode: str = "guide", state: dict[str, Any
         return done(_reply(f"That’s the main point about **{last.title.lower()}**. Related questions:", last.suggestions or start, last.id))
 
     # 5. Knowledge topics.
-    if top and top[1] >= 2:
-        second = scored[1] if len(scored) > 1 else None
-        also = f"\n\n_Also related: {second[0].title.lower()}. Ask if you want that too._" if second and second[1] >= 2 and second[1] >= top[1] * 0.8 else ""
-        r = topic_reply(top[0])
-        r["text"] += also
-        return done(r)
-    if top and top[1] >= 1:
-        return done(_reply("I’m not completely sure what you mean. Did you mean one of these?", [s[0].title for s in scored[:3]]))
+    pages = [t.id for t, _ in found[:3]]  # what an AI model gets to read, if there is one
+    if found and found[0][1] >= search.SURE:
+        r = topic_reply(found[0][0])
+        if found[1][1] >= max(search.SURE, found[0][1] - 0.04):
+            r["text"] += f"\n\n_Also related: {found[1][0].title}. Ask if you want that too._"
+        return done({**r, "sure": False, "pages": pages})
+    if found and found[0][1] >= search.MAYBE:
+        r = _reply("I’m not completely sure what you mean. Did you mean one of these?", [t.title for t, _ in found[:3]])
+        return done({**r, "sure": False, "pages": pages})
 
     # 6. Nothing matched.
     if results:
@@ -473,4 +477,5 @@ def reply(question: str, ctx: Context, mode: str = "guide", state: dict[str, Any
         text = f"I couldn’t match that to these results. Try “summarise the results”, “how was this calculated?” or ask about a specific value{extra}."
     else:
         text = "I didn’t catch that. I understand questions about TerraX’s tools, remote-sensing terms, area units, value classes and sun times. Try other words, or one of these."
-    return done(_reply(text, ["Summarise the results", "How was this calculated?", "What can you do?"] if mode == "results" else start))
+    r = _reply(text, ["Summarise the results", "How was this calculated?", "What can you do?"] if mode == "results" else start)
+    return done({**r, "sure": False, "pages": pages})
