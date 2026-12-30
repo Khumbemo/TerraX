@@ -420,16 +420,16 @@ A signed-in user can watch an area (the analysis boundary, up to 14 km across) f
 - *Help text.* Every tool and term has a checked page in `knowledge.json`. A small sentence model finds the page a question means, also in everyday words (`search.py`; all-MiniLM-L6-v2, Apache-2.0, 23 MB, part of TerraX). Keywords and spelling corrections help. If the best page is only likely, the answer says so and offers the next two.
 - *Numbers.* "Is a slope of 18° steep?", "SPI −1.7?", "p = 0.03?" are answered from the same class tables the tools use (`classes.py`), not by a language model. So are unit conversions, sun times and values from your results.
 
-**2. The offline AI** (optional; `offline_ai.py`) then adds up to three sentences in reply to the exact question. It is a small open language model, Qwen3.5 2B or 4B (Apache-2.0), run by llama.cpp beside TerraX.
+**2. The offline AI** (optional; `offline_ai.py`) then adds up to three sentences in reply to the exact question. It is a small open language model, Qwen3.5 4B (Apache-2.0), run by llama.cpp beside TerraX.
 
 ```bash
 docker compose --profile ai up -d     # once; or COMPOSE_PROFILES=ai in .env to include it every time
 ```
 
-Then download a model in **Settings → AI** (1.3 or 2.7 GB, from Docker Hub, checked against its SHA-256). After that it works without internet.
+Then download the model in **Settings → AI** (2.7 GB, from Docker Hub, checked against its SHA-256). After that it works without internet.
 
-- It reads only the three nearest help pages, or the report on screen. An answer with a number that is not in that text is dropped, and so is "I don't know". It can still misread the text, so it is shown below the checked answer, under its own name.
-- *Memory.* It needs 2.4 GB of free memory (the 4B model 4.2 GB) while it answers and about 60 MB otherwise. It is loaded for a question only if that much is free and no analysis runs. A starting analysis unloads it, and so do five idle minutes.
+- It reads only the three nearest help pages, or the report on screen. An answer with a number that is not in that text is dropped, and so is "I don't know". It can still misread the text, so it is shown below the checked answer, under its own name. (On 37 unseen questions about 3 of its answers were partly off. The 1.3 GB 2B model got about 9 of 39 wrong and is not offered.)
+- *Memory.* It needs 4.2 GB of free memory while it answers and about 60 MB otherwise. It is loaded for a question only if that much is free and no analysis runs. A starting analysis unloads it, and so do five idle minutes.
 - Settings: `TERRAX_HELP_SEARCH` (`meaning`, or `keywords` to save about 75 MB), `TERRAX_OFFLINE_AI_URL` (empty: none), `TERRAX_MODELS` (folder of the model files), and for Compose `TERRAX_AI_MEMORY` (limit, `5g`) and `TERRAX_AI_IMAGE`.
 
 **3. An online AI with your own key** (optional) answers instead of both, for free conversation and for "Add AI interpretation" in reports. Keys from almost any AI provider work, through the server (`/api/agents`, `llm.py`).

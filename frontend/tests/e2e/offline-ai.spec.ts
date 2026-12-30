@@ -6,11 +6,11 @@ import { chat, openTool, start } from './helpers';
 
 const GB = 1e9;
 const model = (over: object) => ({
-  id: 'qwen3.5-2b',
-  label: 'Qwen3.5 2B',
-  about: 'Smaller and faster.',
-  bytes: 1.28 * GB,
-  needsMb: 2400,
+  id: 'qwen3.5-4b',
+  label: 'Qwen3.5 4B',
+  about: 'An open model.',
+  bytes: 2.74 * GB,
+  needsMb: 4200,
   done: 0,
   state: 'missing',
   ...over,
@@ -54,7 +54,7 @@ test('Settings: how to start the AI server, then download, watch and remove a mo
   await page.route(/\/api\/agents\/offline(\/models\/.*)?$/, async route => {
     const method = route.request().method();
     if (method !== 'GET') calls.push(`${method} ${route.request().url().split('/').pop()}`);
-    if (method === 'POST') state = { ...state, models: [model({ state: 'downloading', done: 0.32 * GB })] };
+    if (method === 'POST') state = { ...state, models: [model({ state: 'downloading', done: 0.685 * GB })] };
     if (method === 'DELETE') state = { ...state, models: [model({})] };
     await route.fulfill({ json: state });
   });
@@ -68,28 +68,28 @@ test('Settings: how to start the AI server, then download, watch and remove a mo
   await expect(page.locator('#offline-ai-howto')).toHaveCount(0);
   const row = page.locator('#offline-ai-models li');
   await expect(row).toContainText('Not downloaded');
-  await expect(row).toContainText('2.3 GB of free memory');
-  await page.click('button[aria-label="Download Qwen3.5 2B"]');
+  await expect(row).toContainText('4.1 GB of free memory');
+  await page.click('button[aria-label="Download Qwen3.5 4B"]');
   await expect(row).toContainText('(25 %)');
   state = { ...state, models: [model({ state: 'incomplete', done: 0.5 * GB, error: 'The download stopped: no connection.' })] };
   await expect(row).toContainText('The download stopped: no connection.');
-  await expect(page.locator('button[aria-label="Download Qwen3.5 2B"]')).toHaveText('Continue the download');
-  await page.click('button[aria-label="Download Qwen3.5 2B"]');
-  state = { ...state, models: [model({ state: 'ready', done: 1.28 * GB })] };
+  await expect(page.locator('button[aria-label="Download Qwen3.5 4B"]')).toHaveText('Continue the download');
+  await page.click('button[aria-label="Download Qwen3.5 4B"]');
+  state = { ...state, models: [model({ state: 'ready', done: 2.74 * GB })] };
   await expect(row).toContainText('Downloaded');
-  await page.click('button[aria-label="Remove Qwen3.5 2B"]');
+  await page.click('button[aria-label="Remove Qwen3.5 4B"]');
   await expect(row).toContainText('Not downloaded');
-  expect(calls).toEqual(['POST qwen3.5-2b', 'POST qwen3.5-2b', 'DELETE qwen3.5-2b']);
+  expect(calls).toEqual(['POST qwen3.5-4b', 'POST qwen3.5-4b', 'DELETE qwen3.5-4b']);
   expect(errors).toEqual([]);
 });
 
 test('the chat shows the built-in answer at once and the offline AI’s below it, named as such', async ({ page }) => {
-  const asked = await withOfflineAi(page, { text: 'Use Tools → Land survey.', model: 'Qwen3.5 2B', reason: '' }, 700);
+  const asked = await withOfflineAi(page, { text: 'Use Tools → Land survey.', model: 'Qwen3.5 4B', reason: '' }, 700);
   const errors = await start(page);
   expect(await chat(page, 'guide-chat', 'how big is my field')).toContain('Land survey');
   const guide = page.locator('#guide-chat-full');
   await expect(guide).toContainText('The offline AI is reading…');
-  await expect(guide.locator('.bot-style').last()).toContainText('Offline AI (Qwen3.5 2B)');
+  await expect(guide.locator('.bot-style').last()).toContainText('Offline AI (Qwen3.5 4B)');
   await expect(guide.locator('.bot-style').last()).toContainText('it can be wrong');
   await expect(guide).not.toContainText('is reading…');
   await expect(guide.locator('.chat-chip').first()).toBeVisible(); // the suggestions stay
@@ -98,7 +98,7 @@ test('the chat shows the built-in answer at once and the offline AI’s below it
 });
 
 test('a new question does not wait for the offline AI, and its late answer to the old one is dropped', async ({ page }) => {
-  await withOfflineAi(page, { text: 'LATE ANSWER', model: 'Qwen3.5 2B', reason: '' }, 1500);
+  await withOfflineAi(page, { text: 'LATE ANSWER', model: 'Qwen3.5 4B', reason: '' }, 1500);
   await start(page);
   await chat(page, 'guide-chat', 'how big is my field');
   await chat(page, 'guide-chat', 'convert 3 acres to hectares');

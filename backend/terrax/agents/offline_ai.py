@@ -41,6 +41,7 @@ ANSWER_S = 180
 PROMPT = """You help people use TerraX, a mapping and earth-observation app. People ask in everyday words, often about their own place, their own data or a number they see.
 Answer only from the text below, in at most three short sentences. Copy numbers, ranges and class names exactly as the text gives them, and check which range a number falls in.
 You cannot see their files or results: if the text names a tool or setting that would answer the question, say which one and how to use it.
+TerraX's tools are: Forest loss, Carbon & biomass, Canopy height, Land survey, Residential plot, Weather & climate, Satellite imagery, Radar (Sentinel-1), Water & floods, Land cover, Terrain, Space & aerial photos. Call nothing else a tool.
 If the text does not help with the question, reply exactly: I don't know.
 
 Text:
@@ -64,13 +65,14 @@ class Model:
     repo: str  # on Docker Hub
     digest: str  # SHA-256 of the file, which is also its address there
     size: int
-    needs_mb: int  # memory that must be free to load it: 1600 and 3340 MB were measured (8192 tokens of context), plus some 800
+    needs_mb: int  # memory that must be free to load it: 3340 MB were measured with 8192 tokens of context, plus some 800
     about: str
 
 
+#: Only models good enough to stand under a checked answer. On 37 unseen questions about 3 answers of the 4B model were
+#: partly off; of the 2B model (1.3 GB) about 9 of 39 were wrong, so it is not offered.
 MODELS = {
-    "qwen3.5-2b": Model("qwen3.5-2b", "Qwen3.5 2B", "ai/qwen3.5", "aaf42c8b7c3cab2bf3d69c355048d4a0ee9973d48f16c731c0520ee914699223", 1_280_835_840, 2400, "Smaller and faster."),
-    "qwen3.5-4b": Model("qwen3.5-4b", "Qwen3.5 4B", "ai/qwen3.5", "00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4", 2_740_937_888, 4200, "Better answers, slower."),
+    "qwen3.5-4b": Model("qwen3.5-4b", "Qwen3.5 4B", "ai/qwen3.5", "00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4", 2_740_937_888, 4200, "An open model by Alibaba (Apache-2.0)."),
 }
 
 

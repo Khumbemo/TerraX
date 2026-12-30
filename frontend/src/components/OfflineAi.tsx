@@ -51,7 +51,7 @@ export default function OfflineAi({ onAiChange }: { onAiChange: () => void }) {
       </p>
       <h4>Offline AI (optional)</h4>
       <p className="field-hint">
-        A small AI model that runs on the same computer as TerraX and adds a short answer in its own words under the built-in one. It is free, needs no key and,
+        An AI model that runs on the same computer as TerraX and adds a short answer in its own words under the built-in one. It is free, needs no key and,
         once downloaded, no internet; your questions and results stay on that computer. It reads only TerraX’s help text or the report on screen, but it can
         still misunderstand, so trust the built-in answer and the report first. An analysis takes the memory back before it starts.
       </p>
@@ -91,7 +91,8 @@ export default function OfflineAi({ onAiChange }: { onAiChange: () => void }) {
       )}
       {st && st.server !== 'off' && st.freeMemoryMb != null && (
         <p className="field-hint">
-          Free memory for TerraX now: {(st.freeMemoryMb / 1024).toFixed(1)} GB. With both models downloaded, the larger one that fits answers.
+          Free memory for TerraX now: {(st.freeMemoryMb / 1024).toFixed(1)} GB. Docker does not see how much Windows or macOS itself has left, so close large
+          programs before you use the offline AI on a computer with 16 GB or less.
         </p>
       )}
     </section>

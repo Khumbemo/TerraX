@@ -87,8 +87,8 @@ services:
 
   # Optional: a small AI model for the chat, on this computer, without internet or key. It starts only with
   #   docker compose --profile ai up -d        (or COMPOSE_PROFILES=ai in .env, to include it every time)
-  # and answers after a model was downloaded in Settings → AI. It needs 2.4 GB of free memory while it answers (the larger model
-  # 4.2 GB) and 60 MB otherwise: analyses always come first (backend/terrax/agents/offline_ai.py). This is Docker's own build of
+  # and answers after its model was downloaded in Settings → AI. It needs 4.2 GB of free memory while it answers
+  # and 60 MB otherwise: analyses always come first (backend/terrax/agents/offline_ai.py). This is Docker's own build of
   # llama.cpp; no port is published, so only TerraX reaches it.
   ai:
     profiles: ["ai"]
