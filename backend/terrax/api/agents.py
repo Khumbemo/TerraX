@@ -188,7 +188,7 @@ def interpret(req: InterpretRequest, request: Request, x_ai_credentials: str | N
     if problem and not chain:
         raise HTTPException(400, problem)
     if not chain:
-        raise HTTPException(503, "AI is not set up. Add an API key from any AI provider in Settings, or set TERRAX_AI_KEY on the TerraX server.")
+        raise HTTPException(503, "AI interpretation needs an online AI: a key in Settings → AI, or TERRAX_AI_KEY on the TerraX server. The computed report is complete without it.")
     ok, retry = ratelimit.allow("ai", _client_ip(request))
     if not ok:
         raise HTTPException(429, f"Too many AI requests. Try again in {retry} s.", headers={"Retry-After": str(retry)})

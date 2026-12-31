@@ -20,6 +20,7 @@ from typing import Any
 from ..processing.dates import format_date
 from ..processing.stats import fmt, fmt_p
 from ..services.solar import day_length_minutes, format_clock, solar_report
+from . import classes, search
 from .nlp import normalize, token_match, tokens, words
 
 _KB = Path(__file__).with_name("knowledge.json")
@@ -35,6 +36,7 @@ class Topic:
     phrase_boost: float = 3.0
     more: str | None = None
     suggestions: list[str] | None = None
+    asks: list[str] = field(default_factory=list)  # the same question in everyday words, for agents/search.py
     compiled: list[list[tuple[str, float]]] = field(default_factory=list)
 
 
@@ -52,6 +54,7 @@ def knowledge() -> tuple[list[Topic], list[str]]:
             phrase_boost=t.get("phraseBoost", 3),
             more=t.get("more"),
             suggestions=t.get("suggestions"),
+            asks=t.get("asks", []),
         )
         # Multi-word keywords become token sequences; all tokens must match.
         # Synonyms can map two keywords to one token, so keep each token
@@ -225,7 +228,7 @@ def section(markdown: str, heading: str) -> str | None:
 
 
 def _reply(text: str, suggestions: list[str], topic: str | None = None) -> dict[str, Any]:
-    out: dict[str, Any] = {"text": text, "suggestions": suggestions}
+    out: dict[str, Any] = {"text": text, "suggestions": suggestions, "sure": True}
     if topic:
         out["topic"] = topic
     return out
@@ -285,21 +288,28 @@ def _results_answer(q: str, ctx: Context) -> dict[str, Any] | None:
                     span = f" from {format_date(a.start)} to {format_date(a.end)}" if ds.times else ""
                     return _reply(f"The file has {len(ds.rows)} rows; **{column}** has {s.n} numeric values{span}.", RESULT_SUGGESTIONS, "results")
 
-    # Match the question against result rows (e.g. "how much forest was lost?" → "Forest loss").
-    qt = tokens(q)
-    if qt:
-        best: tuple[tuple[str, str], float] | None = None
-        for row in table_rows(md):
-            lt = tokens(re.sub(r"\([^)]*\)", " ", row[0]))
-            if not lt:
-                continue
-            hit = sum(max(token_match(t, l) for t in qt) for l in lt)
-            score = hit / max(len(lt), 1) + hit * 0.1
-            if best is None or score > best[1]:
-                best = (row, score)
-        if best and best[1] >= 0.75:
-            return _reply(f"**{best[0][0]}:** {best[0][1]}", RESULT_SUGGESTIONS, "results")
+    best = _best_row(q, md)
+    if best and best[1] >= 0.75:
+        return _reply(f"**{best[0][0]}:** {best[0][1]}", RESULT_SUGGESTIONS, "results")
     return None
+
+
+def _best_row(q: str, md: str) -> tuple[tuple[str, str], float, bool] | None:
+    """The result row the question fits best ("how much forest was lost?" → "Forest loss"), its score, and whether the
+    question names all of a label of two or more words."""
+    qt = tokens(q)
+    if not qt:
+        return None
+    best: tuple[tuple[str, str], float, bool] | None = None
+    for row in table_rows(md):
+        lt = tokens(re.sub(r"\([^)]*\)", " ", row[0]))
+        if not lt:
+            continue
+        hits = [max(token_match(t, l) for t in qt) for l in lt]
+        score = sum(hits) / len(lt) + sum(hits) * 0.1
+        if best is None or score > best[1]:
+            best = (row, score, len(set(lt)) >= 2 and min(hits) >= 0.8)
+    return best
 
 
 # ── Engine ───────────────────────────────────────────────────────────────────
@@ -320,7 +330,8 @@ def reply(question: str, ctx: Context, mode: str = "guide", state: dict[str, Any
     word_count = len(words(question))
     scored = score_topics(question)
     top = scored[0] if scored else None
-    has_topic = bool(top and top[1] >= 2)
+    found = search.find(question) if norm else []
+    has_topic = bool(top and top[1] >= 2) or bool(found and found[0][1] >= search.SURE)
 
     def topic_reply(t: Topic) -> dict[str, Any]:
         st.update(lastTopic=t.id, pending=t.more, gaveMore=False)
@@ -358,19 +369,20 @@ def reply(question: str, ctx: Context, mode: str = "guide", state: dict[str, Any
     if RE["whoAreYou"].search(norm):
         return done(
             _reply(
-                "I’m **TerraX’s built-in assistant**. I run on the TerraX server without any AI model: I recognise questions about the tools, "
-                "remote-sensing and GIS terms, area units, sun times and your current results. I’m not a general AI model; for open-ended "
-                "questions, turn on AI (an API key from any AI provider in Settings, or TERRAX_AI_KEY on the server).",
-                ["What can you do?", "How do I set up AI?"],
+                "I’m **TerraX’s built-in assistant**. I run on the TerraX server and answer from checked help text: the tools, remote-sensing and "
+                "GIS terms, area units, value classes, sun times and your current results. I’m not a chatbot, so "
+                "I work best with specific questions.",
+                ["What can you do?", "Do I need an AI key?"],
             )
         )
     if RE["capabilities"].search(norm) and not has_topic:
         return done(
             _reply(
                 "Here’s what I can help with, without any AI model:\n\n"
-                "- **Tools:** forest loss and burn severity, carbon & biomass, land survey (upload or draw a plot), residential plot encroachment checks, weather & climate, satellite imagery, land cover, terrain and hydrology, photos\n"
+                "- **Tools:** forest loss and burn severity, carbon & biomass, canopy height, land survey (upload or draw a plot), residential plot encroachment checks, weather & climate, satellite imagery, radar, water & floods, land cover, terrain and hydrology, photos\n"
                 "- **Explain terms:** NDVI, EVI, NDWI, NBR, UTM/CRS, Mann–Kendall trends, IMD rainfall categories, hypsometric integral…\n"
                 "- **Your results:** “summarise the results”, “what is the peak?”, “is there a trend?”\n"
+                "- **What a number means:** “is a slope of 18° steep?”, “what does SPI −1.7 mean?”\n"
                 "- **Quick answers:** “convert 3 acres to hectares”, “when is sunrise?”, “what time is it?”\n"
                 "- **Troubleshooting** upload errors\n\nJust ask in your own words.",
                 start[1:],
@@ -385,9 +397,9 @@ def reply(question: str, ctx: Context, mode: str = "guide", state: dict[str, Any
     if RE["frustrated"].search(norm) and not has_topic:
         return done(
             _reply(
-                "Sorry about that. I’m a built-in assistant without an AI model, so I work best with specific questions, such as “how do I measure a plot?”, "
-                "“what is NDVI?” or “summarise the results”. For free-form conversation, turn on AI in Settings with an API key from any AI provider.",
-                ["What can you do?", "How do I set up AI?"],
+                "Sorry about that. I answer from TerraX’s help text, so I work best with specific questions, such as “how do I measure a plot?”, "
+                "“what is NDVI?” or “summarise the results”. If I miss, try other words.",
+                ["What can you do?"],
             )
         )
 
@@ -395,6 +407,11 @@ def reply(question: str, ctx: Context, mode: str = "guide", state: dict[str, Any
     conversion = convert(question)
     if conversion:
         return done(_reply(conversion, ["How do I measure a plot?"], "units"))
+    if classed := classes.answer(question):
+        page = topic_by_id(classed[1])
+        assert page is not None
+        st.update(lastTopic=page.id, pending=page.more, gaveMore=False)
+        return done(_reply(f"{classed[0]}\n\n---\n\n{page.answer}", page.suggestions or start, page.id))
     if RE["time"].search(norm):
         s = solar_report(now, ctx.target_lat, ctx.target_lon)
         return done(
@@ -429,7 +446,8 @@ def reply(question: str, ctx: Context, mode: str = "guide", state: dict[str, Any
     # 3. Questions about the current results. Definition questions ("what is NDVI?") go to the glossary instead.
     definitional = bool(re.search(r"^(what (is|are|does)( an?| the)?|define|definition of|meaning of|what do you mean by|explain( what)?)\b", norm))
     strong_topic = bool(top and top[1] >= 3)
-    if mode == "results" and not (definitional and strong_topic):
+    named = _best_row(question, str(results.get("markdown") or "")) if results else None  # "what is the mean slope?" asks for the value
+    if mode == "results" and not (definitional and strong_topic and not (named and named[2])):
         r = _results_answer(question, ctx)
         if r:
             st.update(lastTopic=r.get("topic"), pending=None)
@@ -443,19 +461,23 @@ def reply(question: str, ctx: Context, mode: str = "guide", state: dict[str, Any
         return done(_reply(f"That’s the main point about **{last.title.lower()}**. Related questions:", last.suggestions or start, last.id))
 
     # 5. Knowledge topics.
-    if top and top[1] >= 2:
-        second = scored[1] if len(scored) > 1 else None
-        also = f"\n\n_Also related: {second[0].title.lower()}. Ask if you want that too._" if second and second[1] >= 2 and second[1] >= top[1] * 0.8 else ""
-        r = topic_reply(top[0])
-        r["text"] += also
-        return done(r)
-    if top and top[1] >= 1:
-        return done(_reply("I’m not completely sure what you mean. Did you mean one of these?", [s[0].title for s in scored[:3]]))
+    if found and found[0][1] >= search.SURE:
+        r = topic_reply(found[0][0])
+        if found[0][1] >= search.CERTAIN:
+            return done(r)
+        # Likely, not certain: say which page this is, and offer the next two.
+        r["text"] = f"_Closest help page: {found[0][0].title}. If you meant something else, choose below or use other words._\n\n{r['text']}"
+        others = [t.title for t, _ in found[1:3]]
+        return done({**r, "suggestions": [*others, *(s for s in r["suggestions"] if s not in others)][:5], "sure": False})
+    if found and found[0][1] >= search.MAYBE:
+        r = _reply("I’m not completely sure what you mean. Did you mean one of these?", [t.title for t, _ in found[:3]])
+        return done({**r, "sure": False})
 
     # 6. Nothing matched.
     if results:
         extra = ", such as the peak, mean or trend" if ctx.table is not None else ""
-        text = f"I couldn’t match that to these results. Try “summarise the results”, “how was this calculated?” or ask about a specific value{extra}. For open-ended questions, turn on AI in Settings."
+        text = f"I couldn’t match that to these results. Try “summarise the results”, “how was this calculated?” or ask about a specific value{extra}."
     else:
-        text = "I didn’t catch that. I understand questions about TerraX’s tools, remote-sensing terms, area units and sun times. Try one of these, or turn on AI in Settings for open-ended questions."
-    return done(_reply(text, ["Summarise the results", "How was this calculated?", "What can you do?"] if mode == "results" else start))
+        text = "I didn’t catch that. I understand questions about TerraX’s tools, remote-sensing terms, area units, value classes and sun times. Try other words, or one of these."
+    r = _reply(text, ["Summarise the results", "How was this calculated?", "What can you do?"] if mode == "results" else start)
+    return done({**r, "sure": False})

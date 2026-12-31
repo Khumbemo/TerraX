@@ -203,7 +203,7 @@ function BodiesTable({ bodies, units }: { bodies: Bodies; units: ReturnType<type
               <tr>
                 <th>#</th>
                 <th>Area</th>
-                <th title="Along the pixel edges: longer than the real shoreline">Perimeter (km)</th>
+                <th title="Estimated for the smooth shore (Cauchy–Crofton formula)">Perimeter (km)</th>
                 <th title="P / (2√(πA)), Hutchinson 1957: 1 for a circle">Shore dev.</th>
                 <th>Lat, lon</th>
                 {bodies.columns.map(c => (
@@ -234,7 +234,7 @@ function BodiesTable({ bodies, units }: { bodies: Bodies; units: ReturnType<type
       <p className="field-hint">
         {bodies.top.length < bodies.count ? `The ${bodies.top.length} largest are listed; the CSV and GeoJSON exports hold every body. ` : ''}
         {bodies.truncated > 0 ? '* cut by the image edge, the boundary or cloud: only the visible part is measured. ' : ''}
-        Perimeters follow pixel edges, so they run about 27 % longer than a smooth shore.
+        Perimeters are estimates for the smooth shore, within about −5 % to +2 %; finer pixels trace more of a ragged one.
       </p>
     </div>
   );

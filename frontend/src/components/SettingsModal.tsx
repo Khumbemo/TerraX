@@ -197,6 +197,12 @@ export default function SettingsModal({ initialTab = 'settings', target, onTarge
                   <p className="field-hint">{prefs.t('prefs.bgNote')}</p>
                   <p className="field-hint">{prefs.t('prefs.spaceNote')}</p>
                 </section>
+                <section aria-label="Assistant">
+                  <h3>Assistant</h3>
+                  <p className="field-hint">
+                    The built-in assistant is always on. It answers from checked help text and from your computed results, without internet, account or key.
+                  </p>
+                </section>
                 <AiKeysSection onAiChange={onAiChange} />
 
                 <section dir={prefs.dir}>
@@ -229,9 +235,9 @@ export default function SettingsModal({ initialTab = 'settings', target, onTarge
               <div className="prose">
                 <h3>How TerraX works</h3>
                 <p>
-                  TerraX is a set of tools: Forest loss, Carbon &amp; biomass, Land survey, Residential plot, Weather &amp; climate, Satellite imagery, Land cover, Terrain,
-                  and Space &amp; aerial photos. Files you add are uploaded to the TerraX server, which runs each analysis in Python (rasterio, GeoPandas, scikit-learn,
-                  SciPy) as a background job. Only you (and the server's administrators) can see your uploads and results; a guest's are kept for 72 hours by default, an account's for 30 days. When AI is on and you ask for an interpretation or use an
+                  TerraX is a set of tools: Forest loss, Carbon &amp; biomass, Canopy height, Land survey, Residential plot, Weather &amp; climate, Satellite imagery, Radar,
+                  Water &amp; floods, Land cover, Terrain, and Space &amp; aerial photos. Files you add are uploaded to the TerraX server, which runs each analysis in Python (rasterio, GeoPandas, scikit-learn,
+                  SciPy) as a background job. Only you (and the server's administrators) can see your uploads and results; a guest's are kept for 72 hours by default, an account's for 30 days. The assistant answers on that server. Only if you add a key for an online AI and ask for an interpretation or use the
                   assistant, the server sends the computed results (and for tables a sample of up to 150 rows) to the AI provider of the key in use.
                 </p>
                 <h4>Forest loss</h4>

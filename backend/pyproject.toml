@@ -28,6 +28,8 @@ dependencies = [
   "pi-heif>=1.0",
   "httpx>=0.27",
   "google-genai>=1.0",
+  # Runs the small sentence model that finds help pages by meaning (terrax/agents/search.py).
+  "onnxruntime>=1.20",
   "sqlalchemy>=2.0,<3",
   "alembic>=1.13,<2",
   # IAU SOFA routines (ERFA): Moon, Earth and planet positions for the telemetry panel's sky models.
@@ -57,7 +59,7 @@ build-backend = "setuptools.build_meta"
 include = ["terrax*"]
 
 [tool.setuptools.package-data]
-terrax = ["agents/*.json", "migrations/script.py.mako"]
+terrax = ["agents/*.json", "agents/meaning/*", "migrations/script.py.mako"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
