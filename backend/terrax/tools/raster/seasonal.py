@@ -39,37 +39,35 @@ MAX_BREAKS = 8  # recorded per pixel
 
 
 @njit(cache=True)
-def _fit(t: np.ndarray, y: np.ndarray, use: np.ndarray, start: int, stop: int) -> tuple[np.ndarray, float, int]:
-    """Least-squares season-trend coefficients over the used observations in [start, stop), their RMSE and count."""
-    xtx = np.zeros((4, 4))
-    xty = np.zeros(4)
-    x = np.empty(4)
-    n = 0
-    for i in range(start, stop):
-        if not use[i]:
-            continue
-        a = 2.0 * np.pi * t[i]
-        x[0], x[1], x[2], x[3] = 1.0, t[i], np.cos(a), np.sin(a)
-        for r in range(4):
-            xty[r] += x[r] * y[i]
-            for c in range(4):
-                xtx[r, c] += x[r] * x[c]
-        n += 1
+def _add(xtx: np.ndarray, xty: np.ndarray, x: np.ndarray, y: np.ndarray, i: int) -> None:
+    """Adds observation i to the normal equations of the least-squares fit."""
     for r in range(4):
-        xtx[r, r] += 1e-9  # keeps a degenerate window solvable; far below any real signal
-    beta = np.linalg.solve(xtx, xty)
-    rss = 0.0
-    for i in range(start, stop):
-        if use[i]:
-            e = y[i] - _predict(beta, t[i])
-            rss += e * e
-    return beta, np.sqrt(rss / max(n - 4, 1)), n
+        xty[r] += x[i, r] * y[i]
+        for c in range(4):
+            xtx[r, c] += x[i, r] * x[i, c]
 
 
 @njit(cache=True)
-def _predict(beta: np.ndarray, t: float) -> float:
-    a = 2.0 * np.pi * t
-    return beta[0] + beta[1] * t + beta[2] * np.cos(a) + beta[3] * np.sin(a)
+def _fit(xtx: np.ndarray, xty: np.ndarray, x: np.ndarray, y: np.ndarray, use: np.ndarray, start: int, stop: int) -> tuple[np.ndarray, float]:
+    """Least-squares season-trend coefficients from the normal equations of the used observations in [start, stop),
+    and their RMSE."""
+    a = xtx.copy()
+    for r in range(4):
+        a[r, r] += 1e-9  # keeps a degenerate window solvable; far below any real signal
+    beta = np.linalg.solve(a, xty)
+    rss = 0.0
+    n = 0
+    for i in range(start, stop):
+        if use[i]:
+            e = y[i] - _predict(beta, x, i)
+            rss += e * e
+            n += 1
+    return beta, np.sqrt(rss / max(n - 4, 1))
+
+
+@njit(cache=True)
+def _predict(beta: np.ndarray, x: np.ndarray, i: int) -> float:
+    return beta[0] + beta[1] * x[i, 1] + beta[2] * x[i, 2] + beta[3] * x[i, 3]
 
 
 @njit(cache=True)
@@ -89,6 +87,13 @@ def monitor(t: np.ndarray, y: np.ndarray, k: float, consecutive: int, min_drop: 
     recovery after the last one (out_recovery, NaN when its segment is too short to measure) and whether the pixel had
     enough clear observations to start a model (out_valid)."""
     n_dates, n_pix = y.shape
+    terms = np.ones((n_dates, 4))  # 1, t, cos 2πt and sin 2πt of every date
+    for d in range(n_dates):
+        a = 2.0 * np.pi * t[d]
+        terms[d, 1], terms[d, 2], terms[d, 3] = t[d], np.cos(a), np.sin(a)
+    xtx = np.empty((4, 4))
+    xty = np.empty(4)
+    xv = np.empty((n_dates, 4))  # the terms, times, values and date numbers of one pixel's clear observations
     tv = np.empty(n_dates)
     yv = np.empty(n_dates)
     di = np.empty(n_dates, dtype=np.int64)
@@ -98,6 +103,8 @@ def monitor(t: np.ndarray, y: np.ndarray, k: float, consecutive: int, min_drop: 
         for d in range(n_dates):
             if np.isfinite(y[d, p]):
                 tv[m], yv[m], di[m] = t[d], y[d, p], d
+                for c in range(4):
+                    xv[m, c] = terms[d, c]
                 m += 1
         nb = 0
         out_recovery[p] = np.nan
@@ -107,12 +114,15 @@ def monitor(t: np.ndarray, y: np.ndarray, k: float, consecutive: int, min_drop: 
             j = _init_end(tv, start, m)
             if j < 0:
                 break
+            xtx[:], xty[:] = 0.0, 0.0
             for i in range(start, m):
                 use[i] = i < j
-            beta, sigma, _ = _fit(tv, yv, use, start, j)
+                if use[i]:
+                    _add(xtx, xty, xv, yv, i)
+            beta, sigma = _fit(xtx, xty, xv, yv, use, start, j)
             limit = max(k * sigma, min_drop)
-            if (abs(beta[1]) * (tv[j - 1] - tv[start]) >= limit or abs(yv[start] - _predict(beta, tv[start])) >= limit
-                    or abs(yv[j - 1] - _predict(beta, tv[j - 1])) >= limit):
+            if (abs(beta[1]) * (tv[j - 1] - tv[start]) >= limit or abs(yv[start] - _predict(beta, xv, start)) >= limit
+                    or abs(yv[j - 1] - _predict(beta, xv, j - 1)) >= limit):
                 start += 1  # not stable yet: try the window one observation later
                 continue
             out_valid[p] = True
@@ -121,7 +131,7 @@ def monitor(t: np.ndarray, y: np.ndarray, k: float, consecutive: int, min_drop: 
             drop = 0.0
             broke = False
             for i in range(j, m):
-                r = yv[i] - _predict(beta, tv[i])
+                r = yv[i] - _predict(beta, xv, i)
                 if r <= -max(k * sigma, min_drop):
                     if run == 0:
                         first, drop = i, 0.0
@@ -139,7 +149,8 @@ def monitor(t: np.ndarray, y: np.ndarray, k: float, consecutive: int, min_drop: 
                 else:
                     run = 0
                     use[i] = True  # pending anomalies stay out of the fit
-                    beta, sigma, _ = _fit(tv, yv, use, start, i + 1)
+                    _add(xtx, xty, xv, yv, i)
+                    beta, sigma = _fit(xtx, xty, xv, yv, use, start, i + 1)
             if not broke:
                 if nb > 0 and nb <= MAX_BREAKS:  # the segment after the last break ran to the end: its trend is the recovery
                     out_recovery[p] = beta[1] * (tv[m - 1] - tv[start]) / -out_mag[p, nb - 1]

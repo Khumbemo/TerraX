@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import numpy as np
+import shapely
+from pyproj import Transformer
+from rasterio.crs import CRS
 from rasterio.features import shapes
 from rasterio.warp import transform_geom
 from scipy import ndimage
@@ -52,6 +55,16 @@ def apply_mmu(classes: np.ndarray, is_target: np.ndarray, replace_with: int, mmu
     }
 
 
+def _to_lonlat(geoms: list[MultiPolygon], crs) -> list:
+    """The geometries in WGS84 longitude and latitude, all in one step: building a transformer takes far longer than
+    using it. One that crosses the 180° line or holds a pole goes through GDAL on its own, which cuts it there."""
+    tr = Transformer.from_crs(CRS.from_user_input(crs).to_wkt(), "EPSG:4326", always_xy=True)
+    moved = shapely.transform(np.array(geoms, dtype=object), lambda xy: np.column_stack(tr.transform(xy[:, 0], xy[:, 1])))
+    west, _, east, _ = shapely.bounds(moved).T
+    whole = (east - west < 180) & (west > -180) & (east < 180)  # False too where a point has no longitude
+    return [m if ok else shape(transform_geom(crs, "EPSG:4326", mapping(g))) for m, ok, g in zip(moved, whole, geoms, strict=True)]
+
+
 def patches_to_geojson(labels: np.ndarray, n: int, area: np.ndarray, raster, props, max_patches: int = 5000) -> dict | None:
     """One WGS84 MultiPolygon per patch (largest first, at most `max_patches`).
 
@@ -68,16 +81,12 @@ def patches_to_geojson(labels: np.ndarray, n: int, area: np.ndarray, raster, pro
     parts: dict[int, list] = {}
     for geom, value in shapes(lab, mask=lab > 0, connectivity=4, transform=raster.transform):
         parts.setdefault(int(value), []).append(shape(geom))
+    ids = [i for i in ids if i in parts]
+    patches: list = [MultiPolygon(parts[i]) for i in ids]
+    if patches and not meta.geographic:
+        patches = _to_lonlat(patches, raster.crs)
     features = []
-    for i in ids:
-        polys = parts.get(i, [])
-        if not polys:
-            continue
-        mp = MultiPolygon(polys)
-        g = mapping(mp)
-        if not meta.geographic:
-            g = transform_geom(raster.crs, "EPSG:4326", g)
-        geom = shape(g)
+    for i, geom in zip(ids, patches, strict=True):
         geoms = getattr(geom, "geoms", [geom])
         mp = MultiPolygon([orient(p, sign=1.0) for p in geoms])
         coords = [[[[round(x, 7), round(y, 7)] for x, y in ring.coords] for ring in [p.exterior, *p.interiors]] for p in mp.geoms]
