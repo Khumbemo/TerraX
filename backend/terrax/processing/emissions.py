@@ -96,7 +96,9 @@ def estimate(area_ha: float, area_ci: float | None, agb: float, agb_ci: float | 
     sims = np.broadcast_to(a * np.maximum(total * scale - after_biomass, 0) * cf * CO2_PER_C, (DRAWS,))
     uncertain = any(rel.values())
     lo, med, hi = (float(v) for v in np.percentile(sims, [2.5, 50, 97.5])) if uncertain else (co2, co2, co2)
-    approach1 = math.sqrt(sum(v * v for v in rel.values())) * 100
+    # E is proportional to B − B_after, so the biomass error weighs more the more is left (IPCC 2006 Vol. 1 Ch. 3, Eq. 3.2).
+    left = rel | {"biomass": rel["biomass"] * total / (total - after_biomass) if total > after_biomass else 0.0}
+    approach1 = math.sqrt(sum(v * v for v in left.values())) * 100
 
     notes = [
         f"E = A × (B − B_after) × CF × 44/12, with B = AGB × (1 + R) (IPCC 2006 Vol. 4). R: {rule}; CF {carbon_fraction:g}"

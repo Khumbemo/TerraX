@@ -10,7 +10,7 @@ from ...processing.render import ramp_rgba
 from ...processing.report import RASTER_METHOD_NOTE, with_quality
 from ...processing.rio import Raster
 from .. import tool
-from ..common import bands, begin_tiles, boundary, class_overlay, clean, file_ids, finish_tiles, grid_crs, mapping, number, quality, raster
+from ..common import bands, begin_tiles, boundary, class_overlay, clean, file_ids, finish_tiles, grid_crs, mapping, number, quality, raster, s2_offsets
 from ..context import ToolContext, ToolError
 from .rasterset import analyze_breaks, analyze_stack, breaks_markdown, dataset, raster_report, stack_markdown
 
@@ -21,6 +21,7 @@ def run(ctx: ToolContext, inputs: dict, params: dict) -> dict:
     view = mapping(params, "view") or {"mode": "band", "band": 0}
     if view.get("mode") == "index":
         view = {**view, "index": str(view.get("index") or ""), "bands": bands(view, "bands")}
+        s2_offsets(view, [r])
     else:
         view = {**view, "band": int(number(view, "band", 0, message="Choose the band to show by its number."))}
     view["qa"] = quality(view)
@@ -54,10 +55,12 @@ def run_stack(ctx: ToolContext, inputs: dict, params: dict) -> dict:
         if f.kind != "raster":
             raise ToolError(f"{f.name} is not a GeoTIFF raster.")
         rasters.append(Raster(f.path, f.name, max_pixels=settings().max_pixels))
+        rasters[-1].key = fid
         ctx.progress(0.1 + 0.6 * i / len(ids), f"Reading {f.name}")
     qa, index = quality(params), params.get("index")
     if index is not None and not isinstance(index, str):
         raise ToolError("Name the index to follow, such as ndvi.")
+    s2_offsets(params, rasters)
     r = analyze_stack(rasters, index, bands(params, "bands"), qa, boundary(params))
     out = {"tool": "satellite", "name": f"{len(r['rows'])}-date {r['label']} series", "markdown": stack_markdown(r), "series": r}
     if params.get("mapBreaks"):

@@ -7,6 +7,7 @@ import pytest
 import rasterio
 from rasterio.transform import from_origin
 
+from terrax.processing.indices import OffsetUnknown
 from terrax.processing.rio import Raster
 from terrax.tools.raster.rasterset import analyze_breaks, analyze_stack, dataset
 
@@ -69,12 +70,33 @@ def test_unchanged_forest_is_not_mapped_as_disturbed(tmp_path):
     assert b["disturbedPixels"] == 0  # was every forest pixel (2,700 of 3,600)
 
 
-def test_undecidable_offset_is_flagged_in_a_series(tmp_path):
-    # Forest alone has no water or shadow: whether 1000 was added cannot be told, and the series says so.
-    path = tmp_path / "S2_2023-06-01.tif"
+#: Dry, bare ground (reflectance): no vegetation, water or shadow, so it fits both formats.
+DRY = {"blue": 0.12, "green": 0.16, "red": 0.21, "nir": 0.28, "swir1": 0.34, "swir2": 0.30}
+
+
+def _flat(path, cover: dict, added: int) -> Raster:
     with rasterio.open(path, "w", driver="GTiff", width=W, height=H, count=6, dtype="uint16", crs="EPSG:32646", transform=from_origin(500000, 2800000, 10, 10)) as d:
         for i, k in enumerate(ORDER):
-            d.write(np.full((H, W), round(FOREST[k] * 10_000 + 1000), dtype="uint16"), i + 1)
+            d.write(np.full((H, W), round(cover[k] * 10_000 + added), dtype="uint16"), i + 1)
+    return Raster(path, path.name)
+
+
+def test_undecidable_offset_is_asked_about_in_a_series(tmp_path):
+    # Dry ground alone has no vegetation, water or shadow: whether 1000 was added cannot be told, and no value is assumed.
     other = _tif(tmp_path / "S2_2021-06-01.tif", lambda a: a * 10_000)
-    s = analyze_stack([other, Raster(path, path.name)], "ndvi", BANDS)
-    assert any(n.startswith("For S2_2023-06-01.tif it could not be told whether the 2022 Sentinel-2 offset") for n in s["notes"])
+    dry = _flat(tmp_path / "S2_2023-06-01.tif", DRY, 1000)
+    with pytest.raises(OffsetUnknown, match=r"S2_2023-06-01\.tif") as e:
+        analyze_stack([other, dry], "ndvi", BANDS)
+    assert e.value.images == [dry]
+    dry.s2_offset = "added"
+    row = analyze_stack([other, dry], "ndvi", BANDS)["rows"][1]
+    assert row["mean"] == pytest.approx((DRY["nir"] - DRY["red"]) / (DRY["nir"] + DRY["red"]), abs=2e-3)
+
+
+@pytest.mark.parametrize(("name", "added"), [("S2_2023-06-01.tif", 1000), ("S2_2020-06-01.tif", 0)])
+def test_forest_alone_is_read_right_in_a_series(tmp_path, name, added):
+    # No water or shadow either, but the red of its leaves tells the two formats apart.
+    other = _tif(tmp_path / "S2_2021-06-01.tif", lambda a: a * 10_000)
+    s = analyze_stack([other, _flat(tmp_path / name, FOREST, added)], "ndvi", BANDS)  # asks nothing
+    row = next(r for r in s["rows"] if r["filename"] == name)
+    assert row["mean"] == pytest.approx((FOREST["nir"] - FOREST["red"]) / (FOREST["nir"] + FOREST["red"]), abs=2e-3)

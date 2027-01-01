@@ -14,6 +14,7 @@ import type { ToolOutput } from '@terrax/core/output.ts';
 import type { Boundary } from '@terrax/core/zonal.ts';
 import FileDrop from '@terrax/ui/FileDrop.tsx';
 import JobStatus from '@terrax/ui/JobStatus.tsx';
+import { S2List, S2Question, S2Select, useS2Offsets } from '@terrax/ui/S2Offset.tsx';
 import { ArtifactImage, Downloads, Notes, Stat, useUpload } from '@terrax/ui/ToolKit.tsx';
 
 type Mode = 'optical' | 'radar';
@@ -245,6 +246,7 @@ export default function WaterTool({ onOutput, boundary }: { onOutput: (out: Tool
   const { units } = usePrefs();
   const job = useJob();
   const busy = job.busy;
+  const s2 = useS2Offsets();
   const files = useUpload<RasterMeta>(['raster'], 'a GeoTIFF raster TerraX can read');
   const [mode, setMode] = useState<Mode>('optical');
   const [dates, setDates] = useState<Dates>('one');
@@ -354,6 +356,7 @@ export default function WaterTool({ onOutput, boundary }: { onOutput: (out: Tool
       params.bands = Object.fromEntries(Object.entries(override?.roles ?? roles).filter(([, v]) => v !== undefined));
       const qa = qaOf((many ? list[0] : first!).meta);
       if (qa) params.qa = qa;
+      params.s2Offset = s2.params(many ? list : [first, b]);
     } else {
       params.band = Math.max(0, Number(vv) - 1);
       params.dropDb = Number(dropDb);
@@ -373,13 +376,15 @@ export default function WaterTool({ onOutput, boundary }: { onOutput: (out: Tool
     const r = await job.run(
       'run',
       (signal, onProgress) => runJob<WaterJob>('water', inputs, params, { signal, onProgress }),
-      m => {
+      (m, err) => {
         fail(m);
+        s2.settle(err);
         setOut(null);
         onOutput(null);
       },
     );
     if (!r) return;
+    s2.settle();
     setOut(r);
     setView('classes');
     const q = r.result.quality;
@@ -462,30 +467,39 @@ export default function WaterTool({ onOutput, boundary }: { onOutput: (out: Tool
       </p>
       <div className="drop-pair">
         {dates === 'many' ? (
-          <FileDrop
-            id="water-series"
-            compact
-            label="Images from several dates"
-            accept=".tif,.tiff"
-            hint="GeoTIFFs · date in the file name"
-            busy={busy === 'series'}
-            loaded={series.length ? `${series.length} images` : null}
-            onFile={f => loadSeries([f])}
-            onFiles={loadSeries}
-          />
+          <div>
+            <FileDrop
+              id="water-series"
+              compact
+              label="Images from several dates"
+              accept=".tif,.tiff"
+              hint="GeoTIFFs · date in the file name"
+              busy={busy === 'series'}
+              loaded={series.length ? `${series.length} images` : null}
+              onFile={f => loadSeries([f])}
+              onFiles={loadSeries}
+            />
+            {mode === 'optical' && <S2List id="water-series-s2" files={series} s2={s2} />}
+          </div>
         ) : (
           <>
-            <FileDrop id="water-a" compact label="Before (or the only image)" accept=".tif,.tiff" hint="GeoTIFF" busy={job.active.includes('a')} loaded={a?.name} onFile={f => load(f, 'a')} />
-            <FileDrop
-              id="water-b"
-              compact
-              label="After (optional)"
-              accept=".tif,.tiff"
-              hint="GeoTIFF · same area"
-              busy={job.active.includes('b')}
-              loaded={b?.name}
-              onFile={f => load(f, 'b')}
-            />
+            <div>
+              <FileDrop id="water-a" compact label="Before (or the only image)" accept=".tif,.tiff" hint="GeoTIFF" busy={job.active.includes('a')} loaded={a?.name} onFile={f => load(f, 'a')} />
+              {mode === 'optical' && a && a.meta.bands > 1 && <S2Select id="water-a-s2" image={a.id} s2={s2} />}
+            </div>
+            <div>
+              <FileDrop
+                id="water-b"
+                compact
+                label="After (optional)"
+                accept=".tif,.tiff"
+                hint="GeoTIFF · same area"
+                busy={job.active.includes('b')}
+                loaded={b?.name}
+                onFile={f => load(f, 'b')}
+              />
+              {mode === 'optical' && b && b.meta.bands > 1 && <S2Select id="water-b-s2" image={b.id} s2={s2} />}
+            </div>
           </>
         )}
         <FileDrop
@@ -595,6 +609,7 @@ export default function WaterTool({ onOutput, boundary }: { onOutput: (out: Tool
           {busy === 'run' ? 'Mapping…' : dates === 'many' ? 'Map water over time' : b ? 'Map water change' : 'Map water'}
         </button>
       </div>
+      {mode === 'optical' && <S2Question s2={s2} images={dates === 'many' ? series.map(f => f.id) : [a?.id, b?.id]} />}
       <JobStatus job={job} onCancel={job.cancel} />
 
       {out && res && (

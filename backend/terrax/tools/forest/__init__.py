@@ -8,9 +8,10 @@ import numpy as np
 
 from ...config import settings
 from ...processing import emissions as em
-from ...processing.rio import Raster, ground_geometry, same_grid, warp_to_grid
+from ...processing.indices import OffsetUnknown
+from ...processing.rio import NO_DATA_BELOW, Raster, ground_geometry, left_out_note, same_grid, usable, warp_to_grid
 from .. import tool
-from ..common import bands, boundary, class_geotiff, class_overlay, clean, distinct_dates, number, raster, save_npz
+from ..common import bands, boundary, class_geotiff, class_overlay, clean, distinct_dates, number, raster, s2_offsets, save_npz
 from ..context import ToolContext, ToolError
 from . import forest as fp
 
@@ -45,12 +46,17 @@ def run(ctx: ToolContext, inputs: dict, params: dict) -> dict:
         base = _baseline(ctx, inputs, params, a) if inputs.get("forestMap") else None
         assert b is not None  # required for ndvi
         mids, mid_notes = _between(ctx, inputs, a, b)
+        s2_offsets(params, [a, b, *mids], ("a", "b"))
         try:
             r = fp.analyze_ndvi_change(a, bands(params, "bandsA"), b, bands(params, "bandsB"), f_thr, l_thr, bnd, mmu, baseline=base,
                                        between=[(m, bands(params, "bandsBetween")) for m in mids], lasting=params.get("lastingDrops", True) is not False)
+        except OffsetUnknown:
+            raise
         except ValueError as e:
             raise ToolError(str(e)) from None
     elif mode == "burn":
+        assert b is not None  # required for burn
+        s2_offsets(params, [a, b], ("a", "b"))
         r = fp.analyze_burn(a, bands(params, "bandsA"), b, bands(params, "bandsB"), bnd, mmu)
     else:
         c_thr = number(params, "canopyThreshold", 30, 0, 100, "Set the canopy threshold between 0 and 100 %.")
@@ -74,6 +80,10 @@ def run(ctx: ToolContext, inputs: dict, params: dict) -> dict:
         url = ctx.json(fname, polys["fc"])
         if image and image.get("tiles") and polys["fc"]["features"]:
             image["outline"] = url  # the patches' exact cell edges, drawn as lines over the tiles
+        if polys["truncated"]:
+            n = len(polys["fc"]["features"])
+            r["notes"].append(f"The polygon file (GeoJSON) holds only the {n:,} largest of {n + polys['truncated']:,} patches. The patch table (CSV) and the class map (GeoTIFF) hold all of them, "
+                              "and so do the areas above.")
         downloads.append(ctx.download(f"Export {kind} polygons (GeoJSON)", fname, url, "application/geo+json") | {"features": len(polys["fc"]["features"]), "truncated": polys["truncated"]})
     if tif:  # after the polygons, whose button the web app addresses by position
         downloads.append(tif)
@@ -117,7 +127,9 @@ def _align(ctx: ToolContext, a: Raster, b: Raster, names: tuple[str, str], out: 
     note = (f"The {names[1].lower()} ({b.meta.filename}, {b.meta.width}×{b.meta.height} pixels) was on a different grid, so it was resampled onto the "
             f"{names[0].lower()}'s grid ({a.meta.width}×{a.meta.height}) with bilinear interpolation. This smooths it slightly; exporting both dates "
             "with the same region, scale and CRS avoids it.")
-    return Raster(path, b.meta.filename, max_pixels=settings().max_pixels), note
+    out_raster = Raster(path, b.meta.filename, max_pixels=settings().max_pixels)
+    out_raster.key = b.key
+    return out_raster, note
 
 
 def _between(ctx: ToolContext, inputs: dict, a: Raster, b: Raster) -> tuple[list[Raster], list[str]]:
@@ -138,7 +150,9 @@ def _between(ctx: ToolContext, inputs: dict, a: Raster, b: Raster) -> tuple[list
         f = ctx.file(fid)
         if f.kind != "raster":
             raise ToolError(f"{f.name} is not a GeoTIFF raster TerraX can read.")
-        found.append((Raster(f.path, f.name, max_pixels=settings().max_pixels), date_from_filename(f.name)))
+        r = Raster(f.path, f.name, max_pixels=settings().max_pixels)
+        r.key = fid
+        found.append((r, date_from_filename(f.name)))
     undated = [r.meta.filename for r, d in found if d is None]
     if undated:
         raise ToolError(f"No date found in: {', '.join(undated)}. Put the acquisition date in each file name (for example S2_2021-01-03.tif), "
@@ -234,7 +248,8 @@ def _emissions(ctx: ToolContext, inputs: dict, params: dict, mode: str, r: dict,
     total = None
     if bio is not None:
         ctx.progress(0.85, "Reading the biomass map over the loss")
-        m = em.biomass_from_map(*_biomass_on_loss(bio, a, fp.is_loss_class(mode, r["classes"]), geo.cell_area), s["zone"], s["ratio"])
+        values, areas, gaps = _biomass_on_loss(bio, a, fp.is_loss_class(mode, r["classes"]), geo.cell_area)
+        m = em.biomass_from_map(values, areas, s["zone"], s["ratio"])
         agb, total = m["agb"], m["total"]
         agb_ci = agb * s["biomassCiPct"] / 100 if s["biomassCiPct"] else None
         source = "map"
@@ -249,6 +264,7 @@ def _emissions(ctx: ToolContext, inputs: dict, params: dict, mode: str, r: dict,
         raise ToolError(str(err)) from None
     if bio is not None:
         e["biomassMap"] = {"file": bio.meta.filename, "coveredShare": m["coveredShare"]}
+        e["notes"][:0] = gaps
         if m["coveredShare"] < 0.999:
             e["notes"].insert(0, f"{bio.meta.filename} covers {m['coveredShare'] * 100:.1f} % of the loss area; its mean biomass there is applied to all of it.")
         if not s["biomassCiPct"]:
@@ -258,8 +274,12 @@ def _emissions(ctx: ToolContext, inputs: dict, params: dict, mode: str, r: dict,
     return e
 
 
-def _biomass_on_loss(bio: Raster, grid: Raster, loss: np.ndarray, row_area: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """Each loss cell's biomass, read from `bio` resampled onto the loss map's grid (area-weighted average), and its area."""
+#: No stand holds this much (t/ha): the highest values of 16-bit numbers mark gaps.
+BIOMASS_TOP = 32_767
+
+
+def _biomass_on_loss(bio: Raster, grid: Raster, loss: np.ndarray, row_area: np.ndarray) -> tuple[np.ndarray, np.ndarray, list[str]]:
+    """Each loss cell's biomass, read from `bio` resampled onto the loss map's grid (area-weighted average), and its area; notes on gaps the file does not declare."""
     import rasterio
     from rasterio.enums import Resampling
     from rasterio.vrt import WarpedVRT
@@ -269,7 +289,7 @@ def _biomass_on_loss(bio: Raster, grid: Raster, loss: np.ndarray, row_area: np.n
         raise ToolError("The biomass map and the forest images both need georeferencing (a CRS) so they can be lined up.")
     h, w = loss.shape
     values, areas = [], []
-    with rasterio.open(bio.path) as ds, WarpedVRT(ds, crs=grid.crs, transform=grid.transform, width=w, height=h, resampling=Resampling.average,
+    with usable(bio.path, grid, lambda v: (v > NO_DATA_BELOW) & (v < BIOMASS_TOP)) as c, rasterio.open(c.path) as ds, WarpedVRT(ds, crs=grid.crs, transform=grid.transform, width=w, height=h, resampling=Resampling.average,
                                                   src_nodata=ds.nodata, nodata=np.nan, dtype="float32") as vrt:
         step = max(1, 4_000_000 // max(1, w))
         for r0 in range(0, h, step):
@@ -282,4 +302,5 @@ def _biomass_on_loss(bio: Raster, grid: Raster, loss: np.ndarray, row_area: np.n
             areas.append(np.broadcast_to(row_area[r0:r1, None], mask.shape)[mask])
     if not values:
         raise ToolError("There is no forest loss to estimate emissions for.")
-    return np.concatenate(values).astype(np.float64), np.concatenate(areas)
+    gaps = [left_out_note(bio.meta.filename, c, "no biomass in t/ha")] if c.kinds else []
+    return np.concatenate(values).astype(np.float64), np.concatenate(areas), gaps

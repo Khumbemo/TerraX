@@ -27,7 +27,7 @@
     "trees? (cut|lost|removed)"
    ],
    "answer": "**Forest loss** (Tools → Forest loss) compares two dates:\n\n1. Upload an **earlier** and a **later** image of the same area, exported on the same grid (same region, scale and CRS). Each can be a single-band NDVI GeoTIFF, or a multi-band scene where you pick the red and NIR bands.\n2. Set the thresholds: forest = NDVI ≥ 0.5 on the earlier image; loss = a drop of 0.2 or more.\n3. Choose **Estimate forest loss** to get forest area, loss and regrowth in hectares plus a change map.\n\nNo data yet? Choose **Try synthetic sample**.",
-   "more": "Tips for reliable results:\n\n- Use images from the **same season** so leaf fall or crop cycles are not counted as loss.\n- Mask clouds and shadows first (the Earth Engine manual in Settings shows how).\n- NDVI thresholds are a proxy: they do not apply the FAO forest definition (≥ 0.5 ha, trees ≥ 5 m, ≥ 10 % canopy cover).\n- For official, consistent loss maps, switch the method to **Hansen Global Forest Change** and upload a lossyear tile.",
+   "more": "Tips for reliable results:\n\n- Use images from the **same season** so leaf fall or crop cycles are not counted as loss.\n- Mask clouds and shadows first (the Earth Engine manual in Settings shows how).\n- NDVI thresholds are a proxy: they do not apply the FAO forest definition (≥ 0.5 ha, trees ≥ 5 m, ≥ 10 % canopy cover).\n- NDVI misses part of the loss: storm and insect damage often stays green, and cleared land greens up again. Use images close together in time, or add images in between.\n- For official, consistent loss maps, switch the method to **Hansen Global Forest Change** and upload a lossyear tile.",
    "suggestions": [
     "What is Hansen data?",
     "How do I export NDVI from Earth Engine?",
@@ -1243,7 +1243,7 @@
    "phrases": [
     "10,?000|reflectance|scale factor"
    ],
-   "answer": "Sentinel-2 Level-2A and many Earth Engine exports store surface reflectance as integers ×10,000 (so 0.25 is stored as 2500). Ratio indices like NDVI are unaffected, but EVI and SAVI need real reflectance, so TerraX divides by 10,000 when bands look scaled. Raw ESA L2A files from processing baseline 04.00 (January 2022) onward also carry a −1000 offset that must be removed first; the Earth Engine “HARMONIZED” collection already handles this.",
+   "answer": "Sentinel-2 Level-2A and many Earth Engine exports store surface reflectance as integers ×10,000 (so 0.25 is stored as 2500). Dividing by 10,000 does not change ratio indices like NDVI, but EVI and SAVI need real reflectance, so TerraX divides when bands look scaled. Raw ESA L2A files from processing baseline 04.00 (January 2022) onward also have 1000 added to every number. That changes every index, NDVI too, so it has to be taken off first; the Earth Engine “HARMONIZED” collection has already done so.\n\nTerraX works out from dense vegetation, water or shadow in the image whether 1000 was added. Where the image shows too little of them, Forest loss, Water & floods and Satellite imagery stop and ask: choose **+1000 added** or **Not added** under **Sentinel-2 numbers** and run again.",
    "suggestions": [
     "What is EVI?",
     "How do I work with satellite imagery?"

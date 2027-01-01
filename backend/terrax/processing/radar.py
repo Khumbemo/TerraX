@@ -149,20 +149,21 @@ def scale_from_name(filename: str) -> str | None:
 
 def detect_scale(r: Raster, band: int) -> str:
     """The band's scale: from an ASF RTC file name when it has one, else "db" when the band looks logarithmic (land
-    backscatter in dB is mostly negative), else "linear". Amplitude cannot be told from power by the values alone."""
+    backscatter in dB is mostly negative), else "linear". Amplitude cannot be told from power by the values alone.
+    Values of exactly 0 are left out: they are edges written without a declared no-data value, in dB as in power."""
     named = scale_from_name(r.meta.filename)
     if named:
         return named
     (o,) = r.overview([band], max_side=256)
-    v = o[np.isfinite(o)]
+    v = o[np.isfinite(o) & (o != 0)]
     return "db" if v.size and float(np.median(v)) < 0 else "linear"
 
 
 def median_db(r: Raster, band: int, scale: str) -> float | None:
-    """Median backscatter of a band in dB, from a small overview (None when it has no valid values)."""
+    """Median backscatter of a band in dB, from a small overview without its zeros (None when it has no valid values)."""
     sc = detect_scale(r, band) if scale == "auto" else scale
     (o,) = r.overview([band], max_side=256)
-    v = o[np.isfinite(o)].astype(np.float64)
+    v = o[np.isfinite(o) & (o != 0)].astype(np.float64)
     if sc != "db":
         v = to_linear(v, sc)
         v = v[np.isfinite(v)]

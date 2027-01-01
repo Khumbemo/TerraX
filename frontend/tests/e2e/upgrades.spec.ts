@@ -30,6 +30,7 @@ test('forest: burn severity, minimum mapping unit and polygon export', async ({ 
   await page.click('button[role=radio]:has-text("Burn severity")');
   await page.click('button:has-text("Try synthetic sample")');
   await expect(page.locator('.stat', { hasText: 'Burned area' })).toContainText('ha');
+  await expect(page.locator('#forest-burn-hint')).toContainText('Clear-cuts');
   await expect(page.locator('.report-card')).toContainText('Key & Benson 2006');
   await expect(page.locator('.result-block .stat', { hasText: 'Area with data on both dates' })).toContainText(/\d+\.\d % of /);
   await expect(page.locator('.report-card')).toContainText('With data on the pre-fire / post-fire image');
@@ -474,6 +475,8 @@ cut, regrowing, end = base.copy(), base.copy(), base.copy()
 cut[10:20, 10:20] = 0.2
 regrowing[10:20, 10:20] = 0.5
 end[59, 59] = 0.79
+regrowing[40:50, 10:20] = np.nan
+end[40:50, 10:20] = 0.3
 write('ndvi_2018-01-04.tif', base); write('ndvi_2019-01-24.tif', cut); write('ndvi_2020-01-14.tif', regrowing); write('ndvi_2021-01-03.tif', end)
 `]);
   const errors = await start(page);
@@ -495,6 +498,10 @@ write('ndvi_2018-01-04.tif', base); write('ndvi_2019-01-24.tif', cut); write('nd
   await expect(steps).toHaveCount(3);
   await expect(steps.nth(0)).toContainText('ndvi_2018-01-04.tif');
   await expect(steps.nth(0)).toContainText('ndvi_2019-01-24.tif');
+  // Cloud hid another plot in 2020, so its loss, first seen in 2021, may be from the step before.
+  await expect(steps.nth(0).locator('td').nth(3)).toHaveText('—');
+  await expect(steps.nth(1).locator('td').nth(4)).toHaveText('97.2 %');
+  await expect(steps.nth(2).locator('td').nth(3)).toContainText('1 ha');
   await expect(loss).not.toHaveText(twoDate);
   await expect(page.locator('.result-block')).toContainText('from any image to the next one with data');
   // On by default: the cut is still 0.3 below the start a year later, so it lasted.

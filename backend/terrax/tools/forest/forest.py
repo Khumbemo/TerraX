@@ -26,7 +26,7 @@ from typing import Any, TypedDict
 
 import numpy as np
 
-from ...processing.indices import IndexPlan, plan_index
+from ...processing.indices import IndexPlan, all_told, plan_index
 from ...processing.patches import apply_mmu, label_patches, patch_areas, patches_to_geojson
 from ...processing.rio import Raster, ground_geometry, same_grid
 from ...processing.stats import fmt
@@ -142,6 +142,7 @@ class _Values:
             a, b = roles
             labels = {"nir": "NIR", "red": "red", "swir2": "SWIR2"}
             self.note = f"{raster.meta.filename}: {index.upper()} from band {int(bands[a]) + 1} ({labels[a]}) and band {int(bands[b]) + 1} ({labels[b]})."
+            self.note = " ".join([self.note, *self.plan.notes[1:]])  # how the stored numbers were read, when the index depends on it
 
     def rows(self, r0: int, r1: int) -> np.ndarray:
         if self.plan is None:
@@ -236,7 +237,8 @@ def _coverage(tallies: list[np.ndarray], notes: list[str], clipped: bool, images
     unit = lambda i: {"pixels": int(s[i, 0]), "ha": None if np.isnan(s[i, 1]) else float(s[i, 1]) / 10_000}
     cov: dict[str, Any] = {"area": unit(0), "before": unit(1), "after": unit(2), "both": unit(3)}
     n = s[0, 0]
-    share = {k: (float(s[i, 0] / n) if n else 0.0) for i, k in ((1, "before"), (2, "after"), (3, "both"))}
+    col = 0 if np.isnan(s[0, 1]) else 1  # shares of the land where its area is known: cells of a grid in degrees differ in size
+    share = {k: (float(s[i, col] / s[0, col]) if n else 0.0) for i, k in ((1, "before"), (2, "after"), (3, "both"))}
     cov["share"] = share
     where = "inside the boundary" if clipped else "of the image"
     pct = lambda v: f"{v * 100:.1f} %"
@@ -267,6 +269,13 @@ def _range_error(counts: list[tuple[int, int]], name: str, what: str, hint: str)
         raise ValueError(f"{name} has values outside −1…1, so it does not look like {what}. {hint}")
 
 
+#: Measured here on the DISFOR places (people's labels on Sentinel-2 series, Europe, 2017 to 2024) with forest NDVI ≥ 0.5 and a drop of 0.2.
+MISSED = ("A drop in NDVI misses part of the loss: thinned or damaged forest (storms, insects) often stays green, and cleared land greens up again as plants regrow, "
+          "so the further apart the images, the more is missed. The loss given here is more likely too small than too large.")
+MISSED_MEASURED = (" In a test on places in Europe labelled by people (DISFOR), these limits found 68 % of the losses between one summer and the next, 61 % over three years, "
+                   "44 % over five and 28 % over seven. Tropical forest was not tested.")
+
+
 def analyze_ndvi_change(before: Raster, before_bands: dict, after: Raster, after_bands: dict, forest_thr: float, loss_thr: float, boundary=None, mmu_ha: float = 0,
                         baseline=None, between: list[tuple[Raster, dict]] | None = None, lasting: bool = True) -> dict:
     """NDVI change. Forest at the start is NDVI ≥ `forest_thr` on the earlier image, or, with a `baseline`
@@ -285,17 +294,17 @@ def analyze_ndvi_change(before: Raster, before_bands: dict, after: Raster, after
             raise ValueError(f"{r.meta.filename} is on a different grid from {before.meta.filename} ({r.meta.width}×{r.meta.height} vs {before.meta.width}×{before.meta.height}, or a different extent or CRS). Export every date with the same region, scale and CRS so pixels line up.")
     if loss_thr >= 0:
         raise ValueError("The loss threshold must be negative (a drop in NDVI).")
-    vb = _Values(before, before_bands, "ndvi", ("nir", "red"))
-    va = _Values(after, after_bands, "ndvi", ("nir", "red"))
-    vm = [_Values(r, bd, "ndvi", ("nir", "red")) for r, bd in between]
+    vb, va, *vm = all_told([(before, before_bands), (after, after_bands), *between], lambda x: _Values(x[0], x[1], "ndvi", ("nir", "red")))
     plan = StripPlan(before, boundary)
     classes = np.zeros((plan.height, plan.width), dtype=np.uint8)
     # Step (1 = first image to the next) of each loss cell's first drop, when there are images in between.
     steps = np.zeros((plan.height, plan.width), dtype=np.uint8) if between else None
+    # Of those, the cells without data on the image before the drop was seen: the loss may belong to an earlier step.
+    unseen = np.zeros((plan.height, plan.width), dtype=bool) if between else None
 
     thresholds = _nearby_thresholds(forest_thr) if baseline is None else []
 
-    def work(st: Strip) -> tuple[int, float, int, tuple[int, int], tuple[int, int], np.ndarray, np.ndarray, tuple[np.ndarray, np.ndarray], np.ndarray, list[tuple[int, int]]]:
+    def work(st: Strip) -> tuple[int, float, int, tuple[int, int], tuple[int, int], np.ndarray, np.ndarray, tuple[np.ndarray, np.ndarray], np.ndarray, list[tuple[int, int]], list[tuple[float, float]]]:
         b, a = vb.rows(st.r0, st.r1), va.rows(st.r0, st.r1)
         mids = [v.rows(st.r0, st.r1) for v in vm]
         rb, ra = _out_of_range(b), _out_of_range(a)
@@ -312,7 +321,8 @@ def analyze_ndvi_change(before: Raster, before_bands: dict, after: Raster, after
         gain = valid & ~forest & (d >= -loss_thr)
         c[forest] = 1
         drop = d  # the change that makes a loss cell: the two-date ΔNDVI, or each cell's largest step drop
-        if steps is None:
+        on_forest: list[tuple[float, float]] = []  # starting forest, and the part of it with data on each later image
+        if steps is None or unseen is None:
             c[forest & (d <= loss_thr)] = 2
         else:
             series = [m.astype(np.float64) for m in mids] + [v1]
@@ -321,22 +331,28 @@ def analyze_ndvi_change(before: Raster, before_bands: dict, after: Raster, after
             for nxt in reversed(series[1:]):
                 later.insert(0, np.where(np.isfinite(nxt), nxt, later[0]))
             prev, drop, first = v0.copy(), np.zeros(v0.shape), np.zeros(v0.shape, dtype=np.uint8)
+            gap, blind = np.zeros(v0.shape, dtype=bool), np.zeros(v0.shape, dtype=bool)  # no data on the image before; where a first drop followed such a gap
+            on_forest = [_cells(st, forest), *(_cells(st, forest & np.isfinite(x)) for x in series)]
             for k, (nxt, after_it) in enumerate(zip(series, later, strict=True), start=1):
                 seen = valid & np.isfinite(nxt)
                 step = np.where(seen, nxt - prev, 0)
                 if lasting:
                     stays = ~np.isfinite(after_it) | (after_it - prev <= loss_thr)
                     step = np.where(stays, step, 0)
-                first[(first == 0) & forest & (step <= loss_thr)] = k
+                new = (first == 0) & forest & (step <= loss_thr)
+                first[new] = k
+                blind |= new & gap
+                gap = ~np.isfinite(nxt)
                 drop = np.minimum(drop, step)
                 prev = np.where(seen, nxt, prev)
             c[forest & (first > 0)] = 2
             steps[st.rows] = np.where(c == 2, first, 0)
+            unseen[st.rows] = blind
         c[gain] = 4
         c[valid & ~forest & ~gain] = 3
         classes[st.rows] = c
         nearby = np.array([_cells(st, valid & (v0 >= ft) & (drop <= loss_thr)) for ft in thresholds]).reshape(len(thresholds), 2)
-        return int(valid.sum()), float(d[valid].sum()), inside, rb, ra, _tally(st, b, a), _histogram(d[forest]), _change_on_target(st, plan.width, c == 2, drop), nearby, rm
+        return int(valid.sum()), float(d[valid].sum()), inside, rb, ra, _tally(st, b, a), _histogram(d[forest]), _change_on_target(st, plan.width, c == 2, drop), nearby, rm, on_forest
 
     parts = plan.map(work)
     for i, (r, _) in enumerate(between):
@@ -347,16 +363,19 @@ def analyze_ndvi_change(before: Raster, before_bands: dict, after: Raster, after
     sum_d = sum(p[1] for p in parts)
     if baseline is None:
         rule = f"NDVI ≥ {forest_thr:g}"
+        standard = forest_thr == 0.5 and loss_thr == -0.2 and not between
         notes = [vb.note, va.note,
                  f"Forest is NDVI ≥ {forest_thr:g} on the earlier image; loss is a drop of {abs(loss_thr):g} or more (ΔNDVI ≤ {loss_thr:g}); gain is a rise of at least {abs(loss_thr):g} on non-forest.",
                  "NDVI thresholds are a proxy for forest: they do not apply the FAO definition (≥ 10 % canopy cover, trees ≥ 5 m, ≥ 0.5 ha). A tree-cover, canopy height or class map "
-                 "gives a better start. Seasonal leaf fall, clouds, haze or different sensors can look like loss, so compare images from the same season and check hotspots "
+                 "gives a better start.",
+                 MISSED + (MISSED_MEASURED if standard else ""),
+                 "Seasonal leaf fall, clouds, haze or different sensors can look like loss, so compare images from the same season and check hotspots "
                  "against high-resolution imagery."]
     else:
         rule = baseline.rule
         notes = [vb.note, va.note, *baseline.notes,
                  f"Loss is a drop in NDVI of {abs(loss_thr):g} or more (ΔNDVI ≤ {loss_thr:g}) on that forest; gain is a rise of at least {abs(loss_thr):g} on non-forest. "
-                 "Seasonal leaf fall, clouds, haze or different sensors can look like loss, so compare images from the same season."]
+                 "Seasonal leaf fall, clouds, haze or different sensors can look like loss, so compare images from the same season.", MISSED]
     _finish(plan, notes, sum(p[2] for p in parts))
     coverage = _coverage([p[5] for p in parts], notes, boundary is not None)
     sensitivity = _sensitivity(thresholds, np.sum([p[8] for p in parts], axis=0), forest_thr, notes, coverage) if thresholds else None
@@ -371,12 +390,20 @@ def analyze_ndvi_change(before: Raster, before_bands: dict, after: Raster, after
                      + "Gain compares the first and last image only. The patch table's mean change is each cell's largest counted drop.")
     patches = _patch_step("ndvi", classes, plan, 1, mmu_ha, notes)
     t = _Totals(plan, classes)
-    by_step = None
-    if steps is not None:
+    by_step: list[dict[str, Any]] | None = None
+    if steps is not None and unseen is not None:
         steps[classes != 2] = 0  # loss patches below the minimum mapping unit are stable forest now
         names = [before.meta.filename, *(r.meta.filename for r, _ in between), after.meta.filename]
         per = _Totals(plan, steps, len(names))
-        by_step = [{"from": names[k - 1], "to": names[k]} | per.unit(k) for k in range(1, len(names))]
+        early = _Totals(plan, np.where(unseen, steps, 0).astype(np.uint8), len(names))
+        seen = np.sum([p[10] for p in parts], axis=0)  # cells and area: the starting forest, then its part with data on each later image
+        col = 0 if np.isnan(seen[0, 1]) else 1
+        by_step = [{"from": names[k - 1], "to": names[k], "maybeEarlier": early.unit(k), "forestSeen": float(seen[k, col] / seen[0, col]) if seen[0, col] else 0.0} | per.unit(k)
+                   for k in range(1, len(names))]
+        hidden = sum(s["maybeEarlier"]["pixels"] for s in by_step)
+        if hidden:
+            notes.append(f"{format_area(early.unit(*range(1, len(names))))} of the loss may have been lost in an earlier step than the table shows: these places had no data (cloud) on the image "
+                         "before the one that shows the loss first, so the year is not certain. The total is not affected. A step with little forest in view shows little loss for that reason alone.")
     return {"mode": "ndvi", "coverage": coverage, "sensitivity": sensitivity, "histogram": _hist_result([p[6] for p in parts], "ΔNDVI on forest at the start"),
             "_change": _joined([p[7] for p in parts]), "forestThreshold": forest_thr if baseline is None else None, "forestRule": rule, "lossThreshold": loss_thr, "forestBefore": t.unit(1, 2), "loss": t.unit(2),
             "gain": t.unit(4), "validPixels": n_valid, "meanDelta": sum_d / n_valid if n_valid else None,
@@ -386,37 +413,50 @@ def analyze_ndvi_change(before: Raster, before_bands: dict, after: Raster, after
 def analyze_hansen(loss_year: Raster, tree_cover: Raster | None, canopy_thr: float, boundary=None, mmu_ha: float = 0) -> dict:
     if tree_cover and not same_grid(loss_year.meta, tree_cover.meta):
         raise ValueError("The lossyear and treecover2000 files are on different grids. Download the same Hansen tile for both.")
+    last = datetime.now(UTC).year - 2000
+    order = " The lossyear layer goes first and treecover2000 second: check that they are not in the wrong order." if tree_cover else ""
+
+    def called(r: Raster, this: str, other: str) -> bool:
+        return this in r.meta.filename.lower() and other not in r.meta.filename.lower()
+
+    if called(loss_year, "treecover2000", "lossyear") or (tree_cover and called(tree_cover, "lossyear", "treecover2000")):
+        raise ValueError(f"{loss_year.meta.filename} was given as the Hansen lossyear layer.{order or ' Its name says that it is treecover2000.'}")
+    zero = [r.meta.filename for r in (loss_year, tree_cover) if r and r.meta.nodata == 0]
+    for r in (loss_year, tree_cover):
+        if r and r.meta.nodata == 0:
+            r.meta.nodata = None
     plan = StripPlan(loss_year, boundary)
     classes = np.zeros((plan.height, plan.width), dtype=np.uint8)
     years = np.zeros((plan.height, plan.width), dtype=np.uint8)
 
-    def work(st: Strip) -> tuple[int, int]:
+    def work(st: Strip) -> tuple[int, int, int]:
         ly = loss_year.read_rows([0], st.r0, st.r1)[0]
         tc = tree_cover.read_rows([0], st.r0, st.r1)[0] if tree_cover else None
-        s = ly.ravel()[::11]
-        s = s[np.isfinite(s)]
-        odd = int(((s != np.round(s)) | (s < 0) | (s > 60)).sum())
+        s = ly[np.isfinite(ly)]
+        odd = int(((s != np.round(s)) | (s < 0) | (s > last)).sum())
         inside = _clip_rows(st, ly, tc)
         v = ly.astype(np.float64)
         present = np.isfinite(v)
         if tc is not None:
             cover = tc.astype(np.float64)
-            present &= np.isfinite(cover)
+            none = np.isfinite(cover) & ((cover < 0) | (cover > 100))  # a code for water or a gap
+            codes = int((none & present).sum())
+            present &= np.isfinite(cover) & ~none
             forest = present & (cover >= canopy_thr)
         else:
-            forest = present
+            forest, codes = present, 0
         c = np.zeros(v.shape, dtype=np.uint8)
         c[present & ~forest] = 3
         c[forest] = 1
         c[forest & (np.nan_to_num(v) >= 1)] = 2
         classes[st.rows] = c
         years[st.rows] = np.clip(np.nan_to_num(v), 0, 255).astype(np.uint8)
-        return inside, odd
+        return inside, odd, codes
 
     parts = plan.map(work)
     inside = sum(p[0] for p in parts)
     if any(p[1] for p in parts):
-        raise ValueError(f"{loss_year.meta.filename} does not look like a Hansen lossyear layer (values should be whole numbers 0–{datetime.now(UTC).year - 2000}).")
+        raise ValueError(f"{loss_year.meta.filename} does not look like a Hansen lossyear layer (values should be whole numbers 0–{last}).{order}")
     mmu_notes: list[str] = []
     plan.check_overlap(inside)
     patches = _patch_step("hansen", classes, plan, 1, mmu_ha, mmu_notes)
@@ -426,6 +466,11 @@ def analyze_hansen(loss_year: Raster, tree_cover: Raster | None, canopy_thr: flo
              f"Baseline forest = treecover2000 ≥ {canopy_thr:g} % canopy (Global Forest Watch commonly uses 30 %). Only loss inside the baseline is counted." if tree_cover is not None
              else "No treecover2000 layer was given, so every lossyear pixel counts and no baseline forest area or percentage is reported.",
              '"Loss" includes harvest, fire, storm and disease, not only deforestation; year-to-year comparisons across the whole record are affected by algorithm updates (see the GFC version notes).']
+    codes = sum(p[2] for p in parts)
+    if codes and tree_cover:
+        notes.append(f"{tree_cover.meta.filename} holds {codes:,} cells with values outside 0 to 100, which are no tree cover (such codes mark water or gaps). They were taken as no data.")
+    if zero:
+        notes.append(f"{' and '.join(zero)} declare{'s' if len(zero) == 1 else ''} 0 as no data. In these layers 0 means no loss (lossyear) or no trees (treecover2000), so it was read as that.")
     _finish(plan, notes, inside)
     notes += mmu_notes
     return {"mode": "hansen", "canopyThreshold": canopy_thr if tree_cover is not None else None, "baseline": t.unit(1, 2) if tree_cover is not None else None,
@@ -449,8 +494,7 @@ def _loss_by_year(plan: StripPlan, classes: np.ndarray, years: np.ndarray) -> li
 def analyze_burn(pre: Raster, pre_bands: dict, post: Raster, post_bands: dict, boundary=None, mmu_ha: float = 0) -> dict:
     if not same_grid(pre.meta, post.meta):
         raise ValueError("The pre- and post-fire images are on different grids. Export both with the same region, scale and CRS so pixels line up.")
-    vb = _Values(pre, pre_bands, "nbr", ("nir", "swir2"))
-    va = _Values(post, post_bands, "nbr", ("nir", "swir2"))
+    vb, va = all_told([(pre, pre_bands), (post, post_bands)], lambda x: _Values(x[0], x[1], "nbr", ("nir", "swir2")))
     plan = StripPlan(pre, boundary)
     classes = np.zeros((plan.height, plan.width), dtype=np.uint8)
 
@@ -476,6 +520,8 @@ def analyze_burn(pre: Raster, pre_bands: dict, post: Raster, post_bands: dict, b
     n_valid = sum(p[0] for p in parts)
     notes = [vb.note, va.note,
              "dNBR = NBR(pre-fire) − NBR(post-fire), NBR = (NIR − SWIR2) / (NIR + SWIR2); classes follow the USGS FIREMON ranges (Key & Benson 2006): low severity from 0.10, moderate-low from 0.27, moderate-high from 0.44, high from 0.66.",
+             "“Burned” here means a change the size of a burn, whatever its cause. Clear-cuts, storms, insects and harvests lower NBR too: in a test on places in Europe labelled by people "
+             "(DISFOR), dNBR ≥ 0.1 held for 174 of 175 wildfires, but also for 202 of 205 clear-cuts and 111 of 134 storm-damaged places. Make sure that there was a fire, and use a boundary around it.",
              "These thresholds are generic: severity depends on pre-fire vegetation, and field plots (Composite Burn Index) are needed to calibrate them locally. Use cloud- and smoke-free images from the same season, ideally within a year of the fire."]
     _finish(plan, notes, sum(p[2] for p in parts))
     coverage = _coverage([p[5] for p in parts], notes, boundary is not None, ("pre-fire image", "post-fire image"), "burn severity is")
@@ -563,8 +609,10 @@ def patch_csv(table: list[dict]) -> str:
     return "\n".join([",".join(keys), *[",".join(str(row[k]) for k in keys) for row in table]]) + "\n"
 
 
-def _share(px: int, total: int) -> str:
-    return f"{px / total * 100:.2f}" if total else "—"
+def _percent(part: dict, whole: dict) -> str:
+    """`part` of `whole` in percent of the land, or of the cells where the area is not known."""
+    unit = "pixels" if part["ha"] is None or whole["ha"] is None else "ha"
+    return f"{part[unit] / whole[unit] * 100:.2f} %" if whole[unit] else "—"
 
 
 def format_area(a: dict | None) -> str:
@@ -590,28 +638,27 @@ def forest_markdown(r: dict, names: list[str]) -> str:
     lines = ["## Dataset", "", *[f"- {n}" for n in names], "", "## Results", ""]
     fa = format_area
     if r["mode"] == "ndvi":
-        pct = r["loss"]["pixels"] / r["forestBefore"]["pixels"] * 100 if r["forestBefore"]["pixels"] else None
         lines += ["| Measure | Value |", "|---|---|", f"| Forest at start ({r['forestRule']}) | {fa(r['forestBefore'])} |",
                   f"| Forest loss (ΔNDVI ≤ {r['lossThreshold']:g}{' in any step' if r.get('lossBySteps') else ''}) | {fa(r['loss'])} |",
-                  f"| Loss as share of starting forest | {f'{pct:.2f} %' if pct is not None else '—'} |", f"| Vegetation gain on non-forest | {fa(r['gain'])} |",
+                  f"| Loss as share of starting forest | {_percent(r['loss'], r['forestBefore'])} |", f"| Vegetation gain on non-forest | {fa(r['gain'])} |",
                   f"| Mean ΔNDVI (all valid pixels) | {fmt(r['meanDelta'])} |", f"| Valid pixels compared | {r['validPixels']:,} |", *_coverage_rows(r), ""]
         if r.get("lossBySteps"):
-            lines += ["### Loss by step (first drop of each cell)", "", "| From | To | Loss |", "|---|---|---|",
-                      *[f"| {s['from']} | {s['to']} | {fa(s)} |" for s in r["lossBySteps"]], ""]
+            lines += ["### Loss by step (first drop of each cell)", "", "| From | To | Loss first seen | Of it, maybe lost earlier | Starting forest with data on “To” |", "|---|---|---|---|---|",
+                      *[f"| {s['from']} | {s['to']} | {fa(s)} | {fa(s['maybeEarlier'])} | {s['forestSeen'] * 100:.1f} % |" for s in r["lossBySteps"]], ""]
     elif r["mode"] == "burn":
         v = r["validPixels"]
+        land = {"pixels": v, "ha": None if r["burned"]["ha"] is None else sum(a["ha"] for a in r["classAreas"])}
         lines += ["| Measure | Value |", "|---|---|", f"| Burned area (dNBR ≥ 0.1) | {fa(r['burned'])} |", f"| Mean dNBR (all valid pixels) | {fmt(r['meanDnbr'])} |",
                   f"| Valid pixels compared | {v:,} |", *_coverage_rows(r), "", "### Severity classes", "", "| Class | Area | Share |", "|---|---|---|",
-                  *[f"| {c['label']} | {fa(a)} | {_share(a['pixels'], v)} % |" for c, a in zip(BURN_CLASSES, r["classAreas"], strict=True)], ""]
+                  *[f"| {c['label']} | {fa(a)} | {_percent(a, land)} |" for c, a in zip(BURN_CLASSES, r["classAreas"], strict=True)], ""]
     else:
         base = r["baseline"]
-        pct = r["totalLoss"]["pixels"] / base["pixels"] * 100 if base and base["pixels"] else None
         lines += ["| Measure | Value |", "|---|---|"]
         if base:
             lines.append(f"| Forest in 2000 (canopy ≥ {r['canopyThreshold']:g} %) | {fa(base)} |")
         lines.append(f"| Total tree-cover loss | {fa(r['totalLoss'])} |")
-        if pct is not None:
-            lines.append(f"| Loss as share of 2000 forest | {pct:.2f} % |")
+        if base and base["pixels"]:
+            lines.append(f"| Loss as share of 2000 forest | {_percent(r['totalLoss'], base)} |")
         lines += ["", "### Loss by year", "", "| Year | Loss |", "|---|---|", *[f"| {y['year']} | {fa(y['area'])} |" for y in r["byYear"]], ""]
     p = r["patches"]
     if p:

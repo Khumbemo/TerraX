@@ -31,6 +31,10 @@ from qgis.core import (
 
 from . import runner
 
+# How uploaded Sentinel-2 numbers are stored (TerraX's "s2Offset"): the choices as shown, and TerraX's word for each.
+S2_CHOICES = ("Work it out (TerraX asks when it can't tell)", "+1000 added (most products since 2022)", "Not added")
+S2_WORDS = ("auto", "added", "none")
+
 INDICES = ["ndvi", "evi", "savi", "ndwi", "ndmi", "nbr", "ndbi"]
 
 # Post-processors must outlive the algorithm run that created them (QGIS calls them after it returns).
@@ -113,6 +117,12 @@ class TerraxAlgorithm(QgsProcessingAlgorithm):
             return None
         return runner.vector_to_geojson(layer, work, name.lower(), context)
 
+    def add_s2(self, name: str, what: str) -> None:
+        self.addParameter(QgsProcessingParameterEnum(name, f"Sentinel-2 numbers, {what} (multi-band images)", list(S2_CHOICES), defaultValue=0))
+
+    def s2(self, parameters, name, context) -> str:
+        return S2_WORDS[self.parameterAsEnum(parameters, name, context)]
+
     @staticmethod
     def band(value) -> int | None:
         """A Processing band number (1-based, 0 or None when unset) as TerraX's 0-based band."""
@@ -159,6 +169,8 @@ class ForestChange(TerraxAlgorithm):
         self.addParameter(QgsProcessingParameterRasterLayer("AFTER", "Later image"))
         self.addParameter(QgsProcessingParameterBand("RED", "Red band (multi-band images)", None, "BEFORE", optional=True))
         self.addParameter(QgsProcessingParameterBand("NIR", "NIR band (multi-band images)", None, "BEFORE", optional=True))
+        self.add_s2("S2_BEFORE", "earlier image")
+        self.add_s2("S2_AFTER", "later image")
         self.addParameter(QgsProcessingParameterNumber("FOREST", "Forest if NDVI ≥", QgsProcessingParameterNumber.Double, 0.5, minValue=-1, maxValue=1))
         self.addParameter(QgsProcessingParameterNumber("LOSS", "Loss if ΔNDVI ≤", QgsProcessingParameterNumber.Double, -0.2, minValue=-2, maxValue=0))
         self.addParameter(QgsProcessingParameterNumber("MMU", "Minimum mapping unit (ha, 0 = off)", QgsProcessingParameterNumber.Double, 0, minValue=0, maxValue=1000))
@@ -166,7 +178,8 @@ class ForestChange(TerraxAlgorithm):
     def collect(self, parameters, context, work):
         roles = {k: v for k, v in (("red", self.band(self.parameterAsInt(parameters, "RED", context))), ("nir", self.band(self.parameterAsInt(parameters, "NIR", context)))) if v is not None}
         params = {"mode": "ndvi", "forestThreshold": self.parameterAsDouble(parameters, "FOREST", context), "lossThreshold": self.parameterAsDouble(parameters, "LOSS", context),
-                  "mmuHa": self.parameterAsDouble(parameters, "MMU", context), "bandsA": roles, "bandsB": roles}
+                  "mmuHa": self.parameterAsDouble(parameters, "MMU", context), "bandsA": roles, "bandsB": roles,
+                  "s2Offset": {"a": self.s2(parameters, "S2_BEFORE", context), "b": self.s2(parameters, "S2_AFTER", context)}}
         return {"a": self.raster(parameters, "BEFORE", context, "earlier image"), "b": self.raster(parameters, "AFTER", context, "later image")}, params
 
 
@@ -179,11 +192,14 @@ class BurnSeverity(TerraxAlgorithm):
         self.addParameter(QgsProcessingParameterRasterLayer("POST", "Post-fire image"))
         self.addParameter(QgsProcessingParameterBand("NIR", "NIR band (multi-band images)", None, "PRE", optional=True))
         self.addParameter(QgsProcessingParameterBand("SWIR2", "SWIR2 band (multi-band images)", None, "PRE", optional=True))
+        self.add_s2("S2_PRE", "pre-fire image")
+        self.add_s2("S2_POST", "post-fire image")
         self.addParameter(QgsProcessingParameterNumber("MMU", "Minimum mapping unit (ha, 0 = off)", QgsProcessingParameterNumber.Double, 0, minValue=0, maxValue=1000))
 
     def collect(self, parameters, context, work):
         roles = {k: v for k, v in (("nir", self.band(self.parameterAsInt(parameters, "NIR", context))), ("swir2", self.band(self.parameterAsInt(parameters, "SWIR2", context)))) if v is not None}
-        params = {"mode": "burn", "mmuHa": self.parameterAsDouble(parameters, "MMU", context), "bandsA": roles, "bandsB": roles}
+        params = {"mode": "burn", "mmuHa": self.parameterAsDouble(parameters, "MMU", context), "bandsA": roles, "bandsB": roles,
+                  "s2Offset": {"a": self.s2(parameters, "S2_PRE", context), "b": self.s2(parameters, "S2_POST", context)}}
         return {"a": self.raster(parameters, "PRE", context, "pre-fire image"), "b": self.raster(parameters, "POST", context, "post-fire image")}, params
 
 
@@ -197,7 +213,7 @@ class HansenLoss(TerraxAlgorithm):
         self.addParameter(QgsProcessingParameterNumber("CANOPY", "Forest if canopy cover ≥ (%)", QgsProcessingParameterNumber.Double, 30, minValue=0, maxValue=100))
 
     def collect(self, parameters, context, work):
-        return ({"a": self.raster(parameters, "TREECOVER", context, "treecover2000 layer"), "b": self.raster(parameters, "LOSSYEAR", context, "lossyear layer")},
+        return ({"a": self.raster(parameters, "LOSSYEAR", context, "lossyear layer"), "b": self.raster(parameters, "TREECOVER", context, "treecover2000 layer")},
                 {"mode": "hansen", "canopyThreshold": self.parameterAsDouble(parameters, "CANOPY", context)})
 
 
@@ -332,6 +348,7 @@ class Disturbances(TerraxAlgorithm):
     def add_parameters(self):
         self.addParameter(QgsProcessingParameterMultipleLayers("IMAGES", "Images (one per date)", QgsProcessing.TypeRaster))
         self.addParameter(QgsProcessingParameterEnum("INDEX", "Index (multi-band images)", [i.upper() for i in INDICES], defaultValue=0))
+        self.add_s2("S2", "all images")
         self.addParameter(QgsProcessingParameterNumber("MIN_DROP", "Smallest drop to map", QgsProcessingParameterNumber.Double, 0.15, minValue=0.01, maxValue=2))
 
     def collect(self, parameters, context, work):
@@ -339,7 +356,8 @@ class Disturbances(TerraxAlgorithm):
         if len(layers) < 5:
             raise QgsProcessingException("Mapping disturbances needs at least 5 dates.")
         files = [runner.raster_path(lyr, "series image") for lyr in layers]
-        return {"files": files}, {"index": INDICES[self.parameterAsEnum(parameters, "INDEX", context)], "mapBreaks": True, "minDrop": self.parameterAsDouble(parameters, "MIN_DROP", context)}
+        return {"files": files}, {"index": INDICES[self.parameterAsEnum(parameters, "INDEX", context)], "mapBreaks": True, "minDrop": self.parameterAsDouble(parameters, "MIN_DROP", context),
+                                  "s2Offset": self.s2(parameters, "S2", context)}
 
 
 ALGORITHMS = [ForestChange, BurnSeverity, HansenLoss, Disturbances, Canopy, LandCover, Terrain, Hydrology, Contours, RadarChange]

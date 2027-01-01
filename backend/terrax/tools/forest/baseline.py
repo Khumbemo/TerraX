@@ -23,7 +23,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from ...processing.patches import label_patches, patch_areas
-from ...processing.rio import Ground, Raster
+from ...processing.rio import MANY_VALUES, NO_DATA_BELOW, Checked, Ground, Raster, left_out_note, usable
 from ...processing.stats import fmt
 
 FAO_COVER = 10.0
@@ -56,6 +56,25 @@ def _warp(path, band: int, target: Raster, resampling, data: np.ndarray | None =
     return out
 
 
+def _cover_percent(src: Raster, c: Checked) -> tuple[float, list[str]]:
+    """The factor that turns a tree-cover map into percent, judged from all its values over the image and a sample of the rest of it, and notes."""
+    name = src.meta.filename
+    if c.kinds > MANY_VALUES:
+        raise ValueError(f"{name} holds many values outside 0 to 100 (for example {', '.join(f'{v:g}' for v in c.left_out)}), so it does not look like tree cover in percent. "
+                         "For a canopy height model choose “height”, for a class map “classes”.")
+    notes = [left_out_note(name, c, "which is no tree cover from 0 to 100 % (such codes mark gaps or water)" if c.kinds == 1
+                           else "which are no tree cover from 0 to 100 % (such codes mark gaps or water)")] if c.kinds else []
+    (rest,) = src.overview([0])
+    if ((rest > 1) & (rest <= 100)).any():
+        return 1.0, notes  # percent elsewhere, so percent here, however low
+    if c.top == 1 and c.whole:
+        raise ValueError(f"{name} holds only 0 and 1 over this image, so 1 can mean 1 % or forest. If 1 means forest, choose “classes” with the value 1. If it is percent, "
+                         "no place here has more than 1 % tree cover.")
+    if 0 < c.top <= 1:
+        return 100.0, [*notes, f"{name} holds tree cover as a fraction (its highest value here is {fmt(c.top, 3)}); read as percent."]
+    return 1.0, notes
+
+
 def forest_baseline(src: Raster, kind: str, target: Raster, geo: Ground | None, *, min_cover: float = FAO_COVER,
                     min_height: float = FAO_HEIGHT, classes: list[float] | None = None, min_ha: float = FAO_MIN_HA) -> Baseline:
     from rasterio.enums import Resampling
@@ -63,13 +82,13 @@ def forest_baseline(src: Raster, kind: str, target: Raster, geo: Ground | None, 
     if target.meta.crs_wkt is None or target.transform is None:
         raise ValueError("The image needs a known coordinate reference system to be combined with a forest map.")
     name = src.meta.filename
+    if src.crs is None:
+        raise ValueError(f"{name} has no coordinate reference system, so it cannot be laid over the image.")
     notes: list[str] = []
     if kind == "cover":
-        cover = _warp(src.path, 1, target, Resampling.average)
-        finite = cover[np.isfinite(cover)]
-        if finite.size and float(np.nanpercentile(finite, 99)) <= 1.0:
-            cover = cover * 100  # given as a fraction
-            notes.append(f"{name} holds tree cover as a fraction (0–1); read as percent.")
+        with usable(src.path, target, lambda v: (v >= 0) & (v <= 100)) as c:
+            factor, notes = _cover_percent(src, c)
+            cover = _warp(c.path, 1, target, Resampling.average) * factor
         known = np.isfinite(cover)
         with np.errstate(invalid="ignore"):
             forest = known & (cover >= min_cover)
@@ -81,9 +100,9 @@ def forest_baseline(src: Raster, kind: str, target: Raster, geo: Ground | None, 
 
         from ...config import settings
 
-        with rasterio.open(src.path) as ds:
-            if ds.crs is None:
-                raise ValueError(f"{name} has no coordinate reference system, so it cannot be laid over the image.")
+        with usable(src.path, target, lambda v: v > NO_DATA_BELOW) as c, rasterio.open(c.path) as ds:
+            if c.kinds:
+                notes.append(left_out_note(name, c, "far below any tree height"))
             scale = min(1.0, (settings().max_pixels / max(1, ds.width * ds.height)) ** 0.5)
             w, h = max(1, round(ds.width * scale)), max(1, round(ds.height * scale))
             chm = ds.read(1, out_shape=(h, w), resampling=Resampling.average, masked=True).astype(np.float32).filled(np.nan)
@@ -102,7 +121,10 @@ def forest_baseline(src: Raster, kind: str, target: Raster, geo: Ground | None, 
     elif kind == "classes":
         if not classes:
             raise ValueError("Name the forest classes of the class map (their values, for example 10 for ESA WorldCover tree cover).")
-        values = _warp(src.path, 1, target, Resampling.mode)
+        with usable(src.path, target, lambda v: (v > NO_DATA_BELOW) | np.isin(v, classes)) as c:
+            if c.kinds:
+                notes.append(left_out_note(name, c, "the usual mark of a gap"))
+            values = _warp(c.path, 1, target, Resampling.mode)
         known = np.isfinite(values)
         forest = known & np.isin(values, np.asarray(classes, dtype=np.float32))
         shown = ", ".join(fmt(c, 6) for c in classes)

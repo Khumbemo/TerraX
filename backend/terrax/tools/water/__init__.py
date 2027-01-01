@@ -8,13 +8,13 @@ from typing import Any
 
 import numpy as np
 
-from ...processing.indices import guess_band_map, reflectance_scale
+from ...processing.indices import OffsetUnknown, all_told, guess_band_map, raster_scale
 from ...processing.patches import label_patches, patch_areas, patches_to_geojson
 from ...processing.radar import PLAUSIBLE_MEDIAN_DB, SCALE_TEXT, detect_scale, lee_filter, median_db, to_linear
-from ...processing.rio import Raster, apply_qa, ground_geometry, same_grid, warp_to_grid
+from ...processing.rio import Raster, apply_qa, fill_cells, ground_geometry, same_grid, warp_to_grid
 from ...processing.zonal import boundary_mask
 from .. import tool
-from ..common import bands, boundary, class_geotiff, class_overlay, clean, display_grid, distinct_dates, grid_crs, number, quality, raster
+from ..common import bands, boundary, class_geotiff, class_overlay, clean, display_grid, distinct_dates, grid_crs, mark_undeclared_fill, number, quality, raster, s2_offsets
 from ..context import ToolContext, ToolError
 from . import water as wp
 from . import waterbodies as wb
@@ -46,7 +46,8 @@ def _optical(r: Raster, params: dict, notes: list[str], scales: dict[str, tuple[
                                 "Upload the multiband image (with green and NIR or SWIR1 bands), or the index itself (rescaled to −1…1 if it was stored ×10,000).")
         notes.append(f"{r.meta.filename}: one band, read as a water index (NDWI or MNDWI) already computed.")
         return g.data.astype(np.float64), "Water index (band 1)"
-    roles = {k: v for k, v in _bands(params, r).items() if k in ("green", "nir", "swir1")}
+    named = _bands(params, r)
+    roles = {k: v for k, v in named.items() if k in ("green", "nir", "swir1")}
     if "green" not in roles or not ({"nir", "swir1"} & set(roles)):
         raise ToolError("Name the green band and a NIR or SWIR1 band (MNDWI uses SWIR1, NDWI uses NIR).")
     use = ["green", "swir1" if "swir1" in roles else "nir"]
@@ -56,7 +57,14 @@ def _optical(r: Raster, params: dict, notes: list[str], scales: dict[str, tuple[
         _, note = apply_qa(r, grids, qa)
         notes.append(f"{r.meta.filename}: {note}")
     arrays = [g.data for g in grids]
-    scale, offset, scale_note, _ = reflectance_scale(arrays)
+    # Edges written as a fill value the file does not declare, as in compute_counted (processing/indices.py). Left in, they
+    # are the same negative reflectance in every band (0 becomes one through an offset), which the index reads as water.
+    fill, values = fill_cells(arrays)
+    if fill.any():
+        arrays = [np.where(fill, np.nan, x) for x in arrays]
+        notes.append(f"{r.meta.filename}: {int(fill.sum()):,} pixels have every band the water index uses at exactly {' or '.join(f'{v:g}' for v in values)}, as is "
+                     "written outside the swath, and were left out as no data.")
+    scale, offset, scale_note, _ = raster_scale(r, arrays, named)
     if scale_note:
         notes.append(f"{r.meta.filename}: {scale_note}")
     arrays = [a * scale + offset for a in arrays]
@@ -78,8 +86,6 @@ def _optical(r: Raster, params: dict, notes: list[str], scales: dict[str, tuple[
 def _align(ctx: ToolContext, a: Raster, b: Raster, which: str, notes: list[str]) -> Raster:
     """`b` on `a`'s grid, by nearest neighbour: every value stays one the image had, so cloud-mask classes and bit flags
     stay valid and dB values are not averaged."""
-    from ...config import settings
-
     out = ctx.dir / f"aligned_{len(list(ctx.dir.glob('aligned_*.tif')))}.tif"
     if not warp_to_grid(b.path, a.path, out, nearest=True):
         raise ToolError(f"{b.meta.filename} is on a different grid from {a.meta.filename} ({b.meta.width}×{b.meta.height} vs {a.meta.width}×{a.meta.height} pixels) "
@@ -87,7 +93,9 @@ def _align(ctx: ToolContext, a: Raster, b: Raster, which: str, notes: list[str])
     notes.append(f"The {which} image ({b.meta.filename}, {b.meta.width}×{b.meta.height} pixels) was on a different grid, so it was resampled onto the grid of "
                  f"{a.meta.filename} ({a.meta.width}×{a.meta.height}) by nearest neighbour, which keeps mask classes and values exact but can shift edges by up "
                  "to half a cell. Exporting every date with the same region, scale and CRS avoids it.")
-    return Raster(out, b.meta.filename, max_pixels=settings().max_pixels)
+    r = Raster(out, b.meta.filename)  # the pixel budget `a` was opened with, so a large pair is thinned alike
+    r.key = b.key
+    return r
 
 
 def _radar_db(r: Raster, band: int, notes: list[str]) -> np.ndarray:
@@ -129,6 +137,9 @@ def _hand_on_grid(ctx: ToolContext, inputs: dict, a: Raster, stream_km2: float, 
     dem = raster(ctx, inputs, "dem", pixels=settings().dem_pixels, heights=True)
     if not dem.meta.crs_wkt or not a.meta.crs_wkt or dem.transform is None or a.transform is None:
         raise ToolError("The DEM and the image both need a known coordinate reference system to be combined.")
+    known = len(dem.meta.warnings)
+    mark_undeclared_fill(dem)  # read as heights, gaps or sea at −9999 become channels 10 km deep and drain the plain beside them
+    notes.extend(dem.meta.warnings[known:])
     geo = ground_geometry(dem.meta, dem.gw, dem.gh)
     if geo is None:
         raise ToolError("The DEM's pixel size could not be measured in metres; HAND needs ground units.")
@@ -254,6 +265,7 @@ def _inventory_outputs(ctx: ToolContext, a: Raster, stem: str, water: np.ndarray
     ex = {k: f(inv) for k, f in extra.items()} if extra else {}
     records = wb.rows(inv, ex, digits)
     downloads: list[dict[str, Any]] = []
+    body_notes = wb.inventory_notes(inv, mmu, what)
     if records:
         downloads.append(ctx.download("Export water-body inventory (CSV)", f"{stem}_water_bodies.csv", ctx.text(f"{stem}_water_bodies.csv", wb.to_csv(records)), "text/csv")
                          | {"rows": min(len(records), wb.CSV_MAX)})
@@ -261,10 +273,12 @@ def _inventory_outputs(ctx: ToolContext, a: Raster, stem: str, water: np.ndarray
         if fc and fc["fc"]["features"]:
             name = f"{stem}_water_bodies.geojson"
             downloads.append(ctx.download("Export water bodies (GeoJSON)", name, ctx.json(name, fc["fc"]), "application/geo+json") | {"features": len(fc["fc"]["features"])})
+            if fc["truncated"]:
+                body_notes.append(f"The water-body GeoJSON holds the {len(fc['fc']['features']):,} largest of {inv.count:,} water bodies; set a minimum area to drop speckle.")
     summary = {"count": inv.count, "ha": float(inv.area_ha[1:].sum()), "largestHa": float(inv.area_ha[1]) if inv.count else 0.0,
                "truncated": int(inv.truncated[1:].sum()), "removed": inv.removed, "sizes": wb.size_summary(inv), "top": records[:15],
                "columns": [{"key": k, "label": lab} for k, lab in extra_cols]}
-    return summary, downloads, wb.inventory_notes(inv, mmu, what), wb.inventory_markdown(inv, records, extra_cols)
+    return summary, downloads, body_notes, wb.inventory_markdown(inv, records, extra_cols)
 
 
 @tool("water")
@@ -284,8 +298,10 @@ def run(ctx: ToolContext, inputs: dict, params: dict) -> dict:
     scales: dict[str, tuple[float, float]] = {}
     ctx.progress(0.2, "Reading the images")
     if mode == "optical":
-        va, name = _optical(a, params, notes, scales)
-        vb = _optical(b, params, notes, scales)[0] if b is not None else None
+        images = [a] if b is None else [a, b]
+        s2_offsets(params, images, ("a", "b"))
+        read = all_told(images, lambda r: _optical(r, params, notes, scales))
+        (va, name), vb = read[0], read[1][0] if b is not None else None
         unit, plausible, default = "", wp.INDEX_RANGE, wp.INDEX_DEFAULT
     else:
         band = int(number(params, "band", 0, 0, 100, "Choose the VV band (1 for Sentinel-1 files from TerraX)."))
@@ -426,6 +442,7 @@ def _series(ctx: ToolContext, inputs: dict, params: dict, mode: str) -> dict:
         if f.kind != "raster":
             raise ToolError(f"{f.name} is not a GeoTIFF raster TerraX can read.")
         rasters.append(Raster(f.path, f.name))
+        rasters[-1].key = fid
     found = [(r, date_from_filename(r.meta.filename)) for r in rasters]
     undated = [r.meta.filename for r, d in found if d is None]
     if undated:
@@ -455,6 +472,9 @@ def _series(ctx: ToolContext, inputs: dict, params: dict, mode: str) -> dict:
             return _optical(r, params, sink)
         return _radar_db(r, band, sink), "VV backscatter"
 
+    if mode == "optical":
+        s2_offsets(params, [r for r, _ in dated])
+    unknown: list[Raster] = []  # images whose Sentinel-2 offset cannot be told, asked about together
     unit, plausible, default = ("", wp.INDEX_RANGE, wp.INDEX_DEFAULT) if mode == "optical" else (" dB", wp.SAR_RANGE, wp.SAR_DEFAULT)
     bnd = boundary(params)
     inside: np.ndarray | None = None
@@ -468,11 +488,17 @@ def _series(ctx: ToolContext, inputs: dict, params: dict, mode: str) -> dict:
         per = max(1000, 2_000_000 // n)
         for i, (r, _) in enumerate(dated):
             ctx.progress(0.05 + 0.3 * i / n, f"Sampling {r.meta.filename}")
-            v, name = values(r, False)
+            try:
+                v, name = values(r, False)
+            except OffsetUnknown as e:
+                unknown += e.images
+                continue
             if inside is None:
                 inside = _boundary_inside(a, v, bnd)
             x = v[inside & np.isfinite(v)]
             pooled.append(x if x.size <= per else rng.choice(x, per, replace=False))
+    if unknown:
+        raise OffsetUnknown(unknown)
     pooled_values = np.concatenate(pooled) if pooled else np.zeros(0)
     thr = _threshold(params, pooled_values, plausible, default, unit, notes)
     notes.append("The same threshold is used for every date" + ("" if manual else ", found from an equal sample of every date's valid values") + ", so the dates are judged alike.")
@@ -484,7 +510,11 @@ def _series(ctx: ToolContext, inputs: dict, params: dict, mode: str) -> dict:
     per_date: list[dict[str, Any]] = []
     for i, (r, when) in enumerate(dated):
         ctx.progress(0.35 + 0.35 * i / n, f"Water on {when.isoformat()}")
-        v, name = values(r, True)
+        try:
+            v, name = values(r, True)
+        except OffsetUnknown as e:
+            unknown += e.images
+            continue
         if inside is None:
             inside = _boundary_inside(a, v, bnd)
         ok = np.isfinite(v) & inside
@@ -502,6 +532,8 @@ def _series(ctx: ToolContext, inputs: dict, params: dict, mode: str) -> dict:
             share = w_ha / seen_ha * 100
         per_date.append({"date": when.isoformat(), "file": r.meta.filename, "observedPct": float(ok.sum()) / max(1, n_in) * 100,
                          "waterPixels": int(w_.sum()), "waterHa": w_ha, "waterSharePct": share})
+    if unknown:
+        raise OffsetUnknown(unknown)
     assert inside is not None
     single = sum(1 for r, _ in dated if r.meta.bands == 1)
     if mode == "optical" and single:

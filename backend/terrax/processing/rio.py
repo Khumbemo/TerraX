@@ -9,12 +9,14 @@ import math
 import os
 import tempfile
 import uuid
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 
 import numpy as np
 import rasterio
+import rasterio.windows
 from rasterio.enums import Resampling
 from rasterio.errors import RasterioIOError
 from rasterio.transform import Affine, from_bounds
@@ -22,6 +24,21 @@ from rasterio.warp import transform_bounds
 from rasterio.windows import Window
 
 from ..config import settings
+
+#: Values software writes for "no data". A file that does not declare one can still contain them; read as heights they make
+#: cliffs of thousands of metres at every gap and ruin every statistic, read as reflectance they give a false index.
+FILL_VALUES = (-9999.0, -99999.0, -32768.0, -32767.0, -3.4028234663852886e38)
+
+
+def fill_cells(arrays: list[np.ndarray]) -> tuple[np.ndarray, list[float]]:
+    """Cells where every band holds the same fill value: 0, as Sentinel-2 and Landsat products write outside the swath, or
+    one of FILL_VALUES. Also the values found. One band alone at 0 can be a measurement, so give every band in use."""
+    first = arrays[0]
+    out = np.isin(first, np.array((0.0, *FILL_VALUES), dtype=np.float32))
+    for a in arrays[1:]:
+        out &= a == first
+    return out, [float(v) for v in np.unique(first[out])]
+
 
 #: Mean radius of the WGS84 authalic sphere (equal-area), metres.
 R_AUTHALIC = 6371007.1809
@@ -186,6 +203,10 @@ class Raster:
         source = Path(path)
         #: The file the pixels are read from: the upload, or its north-up copy.
         self.filename = filename or source.name
+        #: The stored file's id, where there is one.
+        self.key = self.filename
+        #: What the person said about its Sentinel-2 numbers (processing/indices.py, S2_SAID).
+        self.s2_offset = "auto"
         try:
             self.path = north_up(source, heights)
         except RasterioIOError:
@@ -399,6 +420,86 @@ def warp_to_grid(src: Path, target: Path, out: Path, nearest: bool = False, void
                 found = found or bool((np.isfinite(block) if floating else block != nodata).any())
                 d.write(block, window=win)
     return found
+
+
+@dataclass
+class Checked:
+    """What `usable` found in the part of a one-band map that lies over an image."""
+
+    path: Path  #: the map, or a copy of that part with the unusable values removed
+    left_out: list[float]  #: unusable values (the first few found, ascending)
+    kinds: int  #: how many different unusable values, counted up to MANY_VALUES + 1
+    top: float  #: the highest usable value (NaN without any)
+    whole: bool  #: every usable value is a whole number
+
+
+#: More different unusable values than this are a measurement in another unit, not codes.
+MANY_VALUES = 5
+_CHECK_CELLS = 4_000_000
+
+
+def _part_over(ds, target: Raster) -> Window:
+    """The cells of `ds` that lie over `target`, with a margin; the whole file where that cannot be worked out."""
+    whole = Window(0, 0, ds.width, ds.height)
+    if ds.crs is None or target.crs is None or not target.meta.bbox:
+        return whole
+    try:
+        box = transform_bounds(target.crs, ds.crs, *target.meta.bbox, densify_pts=21)
+        w = rasterio.windows.from_bounds(*box, transform=ds.transform)
+    except Exception:  # any CRS failure only costs reading more of the map
+        return whole
+    if not all(math.isfinite(v) for v in (w.col_off, w.row_off, w.width, w.height)):
+        return whole
+    c0, r0 = max(0, math.floor(w.col_off) - 4), max(0, math.floor(w.row_off) - 4)
+    c1, r1 = min(ds.width, math.ceil(w.col_off + w.width) + 4), min(ds.height, math.ceil(w.row_off + w.height) + 4)
+    return Window(c0, r0, c1 - c0, r1 - r0) if c1 > c0 and r1 > r0 else whole
+
+
+@contextmanager
+def usable(path: Path, target: Raster, ok: Callable[[np.ndarray], np.ndarray]) -> Iterator[Checked]:
+    """The first band of a map, for laying over `target`, without the values `ok` refuses.
+
+    Maps are averaged onto the image's grid. A gap marked with a code the file does not declare (−9999, 65535, a class for
+    water) would be averaged in like a measurement, so it has to go before that, cell by cell, not after."""
+    with rasterio.open(path) as ds, tempfile.TemporaryDirectory(prefix="terrax-map-") as folder:
+        part = _part_over(ds, target)
+        step = max(1, _CHECK_CELLS // max(1, part.width))
+        rows = [Window(part.col_off, r, part.width, min(step, part.row_off + part.height - r)) for r in range(part.row_off, part.row_off + part.height, step)]
+
+        def read(win: Window) -> tuple[np.ndarray, np.ndarray]:
+            a = ds.read(1, window=win, masked=True)
+            v = a.data.astype(np.float64)
+            return v, ~np.ma.getmaskarray(a) & np.isfinite(v)
+
+        codes: set[float] = set()
+        top, whole = -math.inf, True
+        for win in rows:
+            v, there = read(win)
+            good = there & ok(v)
+            if len(codes) <= MANY_VALUES:
+                codes.update(np.unique(v[there & ~good])[: MANY_VALUES + 1].tolist())
+            if good.any():
+                top = max(top, float(v[good].max()))
+                whole = whole and bool((v[good] == np.round(v[good])).all())
+        out = Checked(path, sorted(codes)[:MANY_VALUES], min(len(codes), MANY_VALUES + 1), top if math.isfinite(top) else math.nan, whole)
+        if codes:
+            out.path = Path(folder) / "map.tif"
+            profile = {"driver": "GTiff", "dtype": "float32", "count": 1, "crs": ds.crs, "transform": rasterio.windows.transform(part, ds.transform), "width": part.width,
+                       "height": part.height, "nodata": math.nan, "tiled": True, "blockxsize": 256, "blockysize": 256, "compress": "deflate", "BIGTIFF": "IF_SAFER"}
+            with rasterio.open(out.path, "w", **profile) as dst:
+                for win in rows:
+                    v, there = read(win)
+                    dst.write(np.where(there & ok(v), v, np.nan).astype(np.float32), 1, window=Window(0, win.row_off - part.row_off, win.width, win.height))
+        yield out
+
+
+#: No height, biomass or class value is this low; codes for "no data" are (−999, −9999, −32768, −3.4e38).
+NO_DATA_BELOW = -999.0
+
+
+def left_out_note(name: str, c: Checked, why: str) -> str:
+    shown = ", ".join(f"{v:g}".replace("-", "−") for v in c.left_out) + (" and more" if c.kinds > len(c.left_out) else "")
+    return f"{name} holds the value{'s' if c.kinds > 1 else ''} {shown}, {why}; cells with {'them' if c.kinds > 1 else 'it'} were taken as no data."
 
 
 def is_utm(epsg: int | None) -> bool:
