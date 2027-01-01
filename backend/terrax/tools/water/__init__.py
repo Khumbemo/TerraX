@@ -56,6 +56,13 @@ def _optical(r: Raster, params: dict, notes: list[str], scales: dict[str, tuple[
         _, note = apply_qa(r, grids, qa)
         notes.append(f"{r.meta.filename}: {note}")
     arrays = [g.data for g in grids]
+    # Edges written as 0 without a declared no-data value, as in compute_counted (processing/indices.py). Left in, an
+    # offset turns them into the same negative reflectance in every band, which the index reads as water.
+    fill = np.all(np.stack([x == 0 for x in arrays]), axis=0)
+    if fill.any():
+        arrays = [np.where(fill, np.nan, x) for x in arrays]
+        notes.append(f"{r.meta.filename}: {int(fill.sum()):,} pixels have every band the water index uses at exactly 0, as satellite products write outside the "
+                     "swath, and were left out as no data.")
     scale, offset, scale_note, _ = reflectance_scale(arrays)
     if scale_note:
         notes.append(f"{r.meta.filename}: {scale_note}")
@@ -78,8 +85,6 @@ def _optical(r: Raster, params: dict, notes: list[str], scales: dict[str, tuple[
 def _align(ctx: ToolContext, a: Raster, b: Raster, which: str, notes: list[str]) -> Raster:
     """`b` on `a`'s grid, by nearest neighbour: every value stays one the image had, so cloud-mask classes and bit flags
     stay valid and dB values are not averaged."""
-    from ...config import settings
-
     out = ctx.dir / f"aligned_{len(list(ctx.dir.glob('aligned_*.tif')))}.tif"
     if not warp_to_grid(b.path, a.path, out, nearest=True):
         raise ToolError(f"{b.meta.filename} is on a different grid from {a.meta.filename} ({b.meta.width}×{b.meta.height} vs {a.meta.width}×{a.meta.height} pixels) "
@@ -87,7 +92,7 @@ def _align(ctx: ToolContext, a: Raster, b: Raster, which: str, notes: list[str])
     notes.append(f"The {which} image ({b.meta.filename}, {b.meta.width}×{b.meta.height} pixels) was on a different grid, so it was resampled onto the grid of "
                  f"{a.meta.filename} ({a.meta.width}×{a.meta.height}) by nearest neighbour, which keeps mask classes and values exact but can shift edges by up "
                  "to half a cell. Exporting every date with the same region, scale and CRS avoids it.")
-    return Raster(out, b.meta.filename, max_pixels=settings().max_pixels)
+    return Raster(out, b.meta.filename)  # the pixel budget `a` was opened with, so a large pair is thinned alike
 
 
 def _radar_db(r: Raster, band: int, notes: list[str]) -> np.ndarray:
