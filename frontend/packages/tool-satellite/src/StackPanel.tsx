@@ -11,6 +11,7 @@ import type { SpectralIndex } from '@terrax/core/types.ts';
 import type { Boundary } from '@terrax/core/zonal.ts';
 import FileDrop from '@terrax/ui/FileDrop.tsx';
 import JobStatus from '@terrax/ui/JobStatus.tsx';
+import { S2List, S2Question, useS2Offsets } from '@terrax/ui/S2Offset.tsx';
 import { Downloads, Notes, useUpload } from '@terrax/ui/ToolKit.tsx';
 
 interface StackResult {
@@ -47,7 +48,7 @@ interface StackJob {
 }
 
 interface Props {
-  onOutput: (out: ToolOutput) => void;
+  onOutput: (out: ToolOutput | null) => void;
   boundary: Boundary | null;
 }
 
@@ -59,6 +60,7 @@ export default function StackPanel({ onOutput, boundary }: Props) {
   const notify = useToast();
   const job = useJob();
   const busy = Boolean(job.busy);
+  const s2 = useS2Offsets();
   const uploads = useUpload<RasterMeta>(['raster'], 'a GeoTIFF raster');
   const [index, setIndex] = useState<SpectralIndex>('ndvi');
   const [files, setFiles] = useState<StoredFile<RasterMeta>[]>([]);
@@ -76,10 +78,13 @@ export default function StackPanel({ onOutput, boundary }: Props) {
     const confirm = Number(consecutive);
     if (mapBreaks && model === 'seasonal' && !(Number.isInteger(confirm) && confirm >= 2 && confirm <= 6)) return fail('Set the observations that confirm a disturbance between 2 and 6.');
     const breakParams = model === 'seasonal' ? { breakModel: 'seasonal', consecutive: confirm } : {};
-    const params = { index: idx, bands: list[0].meta.guessedBands, boundary, ...(mapBreaks ? { mapBreaks: true, minDrop: drop, ...breakParams } : {}) };
-    const r = await job.run('run', (signal, onProgress) => runJob<StackJob>('stack', { files: list.map(f => f.id) }, params, { signal, onProgress }), fail);
+    const params = { index: idx, bands: list[0].meta.guessedBands, s2Offset: s2.params(list), boundary, ...(mapBreaks ? { mapBreaks: true, minDrop: drop, ...breakParams } : {}) };
+    const r = await job.run('run', (signal, onProgress) => runJob<StackJob>('stack', { files: list.map(f => f.id) }, params, { signal, onProgress }), (m, err) => {
+      fail(m);
+      s2.settle(err);
+    });
     if (!r) return;
-    setFiles(list);
+    s2.settle();
     setResult(r.series);
     setBreaks(r.breaks ? r : null);
     onOutput({ tool: 'satellite', name: r.name, markdown: r.markdown, summary: r.series, ...(r.map?.image ? { map: r.map, figures: [{ title: 'Disturbance date', url: r.map.image.url }] } : {}) });
@@ -93,6 +98,12 @@ export default function StackPanel({ onOutput, boundary }: Props) {
     }, fail);
     if (!list) return;
     if (list.length < 2) return fail('Add at least two images from different dates (select several files at once).');
+    setFiles(list); // kept if the run stops with a question
+    if (result) {
+      setResult(null);
+      setBreaks(null);
+      onOutput(null);
+    }
     await run(list);
   };
 
@@ -149,12 +160,14 @@ export default function StackPanel({ onOutput, boundary }: Props) {
           </>
         )}
         {files.length > 1 && (
-          <button type="button" className="btn btn-small" disabled={busy} onClick={() => run(files)}>
-            Recompute
+          <button type="button" id="stack-run" className="btn btn-small" disabled={busy} onClick={() => run(files)}>
+            {result ? 'Recompute' : 'Run'}
           </button>
         )}
       </div>
       <FileDrop id="stack-files" compact label="Images from several dates" accept=".tif,.tiff" hint="GeoTIFFs · date in the file name" busy={job.busy === 'upload'} loaded={files.length ? `${files.length} images` : null} onFile={f => add([f])} onFiles={add} />
+      <S2List id="stack-s2" files={files} s2={s2} />
+      <S2Question s2={s2} images={files.map(f => f.id)} />
       <JobStatus job={job} onCancel={job.cancel} />
       {result && (
         <>

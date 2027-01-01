@@ -103,14 +103,3 @@ def test_an_unchanged_forest_shows_no_loss_across_the_change_of_format(client, t
     assert r["patches"]["count"] == 0, r["patches"]
     notes = " ".join(r["notes"])
     assert "offset" in notes and "cannot be told" not in notes
-
-
-def test_forest_loss_says_when_it_cannot_tell_the_format(client, tmp_path):
-    """Dry ground alone fits both formats. NDVI depends on which one it is, so the result has to say that it was assumed."""
-    from tests.test_tools import run
-
-    b = _stand(4, share=0.0)
-    ids = {"a": _stack(tmp_path, client, "dry_2021.tif", b, 0), "b": _stack(tmp_path, client, "dry_2022.tif", b, 1000)}
-    r = run(client, "forest", ids, {"mode": "ndvi", "bandsA": ROLES, "bandsB": ROLES, "forestThreshold": 0.5, "lossThreshold": -0.2})["result"]
-    said = [n for n in r["notes"] if "cannot be told" in n]
-    assert [n.split(":")[0] for n in said] == ["dry_2021.tif", "dry_2022.tif"], r["notes"]

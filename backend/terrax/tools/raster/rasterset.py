@@ -9,7 +9,7 @@ from typing import Any
 import numpy as np
 
 from ...processing.dates import date_from_filename, decimal_year
-from ...processing.indices import IndexPlan, index_def, plan_index
+from ...processing.indices import IndexPlan, all_told, index_def, plan_index
 from ...processing.render import PREVIEW_MAX_SIDE
 from ...processing.report import format_bytes
 from ...processing.rio import QA_KINDS, Raster, fill_cells, qa_masked, same_grid
@@ -36,7 +36,7 @@ class _Layer:
         if view.get("mode") == "index":
             self.index: IndexPlan | None = plan_index(r, view["index"], view.get("bands") or {})
             self.notes = list(self.index.notes)
-            self.view = {"mode": "index", "index": view["index"], "bands": view.get("bands") or {}, "qa": self.qa}
+            self.view = {"mode": "index", "index": view["index"], "bands": view.get("bands") or {}, "qa": self.qa} | ({"s2Offset": r.s2_offset} if r.s2_offset != "auto" else {})
         else:
             self.index = None
             band = int(view.get("band", 0))
@@ -206,12 +206,8 @@ def analyze_stack(rasters: list[Raster], index: str | None, bands: dict, qa: dic
         notes.append("The images are not all on the same grid, so each value covers a slightly different area. Export every date with the same region, scale and CRS for a like-for-like series.")
     label = index_def(index).short if index else "Band 1"
     rows: list[dict[str, Any]] = []
-    for r, when in dated:
-        multi = r.meta.bands > 1
-        view: dict[str, Any] = {"mode": "index", "index": index, "bands": bands} if index and multi else {"mode": "band", "band": 0}
-        if qa and multi:
-            view["qa"] = qa
-        layer = _Layer(r, view)
+    layers = _date_layers([r for r, _ in dated], index, bands, qa)
+    for (r, when), layer in zip(dated, layers, strict=True):
         vals, _, _, _ = _gather(r, layer, boundary)
         st = summarize_large(vals)
         cells = r.gw * r.gh
@@ -229,8 +225,23 @@ def analyze_stack(rasters: list[Raster], index: str | None, bands: dict, qa: dic
         notes.append("At least four usable dates are needed for a trend test.")
     if index:
         notes += scaling_notes([(x["filename"], x["scaling"]) for x in rows])
+        said: dict[str, list[str]] = {}  # what was set by hand, each with its images
+        for r, layer in zip((r for r, _ in dated), layers, strict=True):
+            if layer.index and layer.index.by_hand:
+                said.setdefault(layer.index.by_hand, []).append(r.meta.filename)
+        notes += [f"{', '.join(files)}: {text}" for text, files in said.items()]
     notes.append("Each date is summarised by the mean over its valid pixels. Mixing seasons, sensors or cloud amounts changes which pixels are averaged, so compare images from the same season (or use a seasonal test on a long series).")
     return {"label": label, "rows": [{**x, "date": x["date"].isoformat()} for x in rows], "trend": trend.dict() if trend else None, "notes": notes}
+
+
+def _date_layers(rasters: list[Raster], index: str | None, bands: dict, qa: dict | None) -> list[_Layer]:
+    """What each date of a series is read as: the index of its bands, or its single band."""
+    def layer(r: Raster) -> _Layer:
+        multi = r.meta.bands > 1
+        view: dict[str, Any] = {"mode": "index", "index": index, "bands": bands} if index and multi else {"mode": "band", "band": 0}
+        return _Layer(r, view | ({"qa": qa} if qa and multi else {}))
+
+    return all_told(rasters, layer)
 
 
 def stack_markdown(r: dict) -> str:
@@ -247,21 +258,17 @@ def stack_markdown(r: dict) -> str:
 
 
 SCALING_TEXT = {"landsat": "Landsat Collection 2 scale and offset", "s2-offset": "Sentinel-2 with the 2022 offset removed",
-                "s2": "Sentinel-2 without the 2022 offset", "s2-unknown": "× 10,000, offset undecidable", "reflectance": "reflectance as given"}
+                "s2": "Sentinel-2 without the 2022 offset", "reflectance": "reflectance as given"}
 
 
 def scaling_notes(dates: list[tuple[str, str | None]]) -> list[str]:
-    """How each date's band values were turned into reflectance, when it matters: dates handled differently (Sentinel-2
-    from before and after its January 2022 offset) or a date whose offset could not be told."""
+    """How each date's band values were turned into reflectance, when dates were handled differently (Sentinel-2 from before
+    and after its January 2022 offset)."""
     kinds = {k for _, k in dates if k}
     out = []
     if len(kinds) > 1:
         out.append("Band values were turned into reflectance per date, so dates from different products compare like for like: "
                    + "; ".join(f"{f}: {SCALING_TEXT.get(k or '', k)}" for f, k in dates) + ".")
-    unknown = [f for f, k in dates if k == "s2-unknown"]
-    if unknown:
-        out.append(f"For {', '.join(unknown)} it could not be told whether the 2022 Sentinel-2 offset (−1000) is present (no dense vegetation, "
-                   "water or deep shadow to judge by). If it is, those dates read lower than they should, which looks like a drop; check before reading a change.")
     return out
 
 
@@ -296,12 +303,7 @@ def analyze_breaks(rasters: list[Raster], index: str | None, bands: dict, qa: di
         raise ValueError("Mapping disturbances compares each pixel across dates, so every image must be on the same grid. Export each date with the same region, scale and CRS.")
     if not 0 < min_drop <= 2:
         raise ValueError("Set the smallest drop to map between 0 and 2 (for NDVI, 0.15 is a common choice).")
-    layers: list[_Layer] = []
-    for r, _ in dated:
-        view: dict[str, Any] = {"mode": "index", "index": index, "bands": bands} if index and r.meta.bands > 1 else {"mode": "band", "band": 0}
-        if qa and r.meta.bands > 1:
-            view["qa"] = qa
-        layers.append(_Layer(r, view))
+    layers = _date_layers([r for r, _ in dated], index, bands, qa)
     t = np.array([decimal_year(d) for _, d in dated])
     n = len(dated)
     plan = StripPlan(ref, boundary)

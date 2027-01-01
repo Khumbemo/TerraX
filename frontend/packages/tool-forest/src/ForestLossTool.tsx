@@ -14,6 +14,7 @@ import type { BandMap } from '@terrax/core/types.ts';
 import type { Boundary } from '@terrax/core/zonal.ts';
 import FileDrop from '@terrax/ui/FileDrop.tsx';
 import JobStatus from '@terrax/ui/JobStatus.tsx';
+import { S2List, S2Question, S2Select, useS2Offsets, type S2Offsets } from '@terrax/ui/S2Offset.tsx';
 import { ArtifactImage, Downloads, Notes, Stat, useUpload } from '@terrax/ui/ToolKit.tsx';
 import { ForestMapSettings, NDVI_FOREST, forestMapRequest, type ForestMapInputs } from './ForestMapPanel';
 import { EmissionSettings, EmissionsResult, NO_EMISSIONS, emissionRequest, type Emissions, type EmissionInputs } from './EmissionsPanel';
@@ -87,7 +88,7 @@ const TIF = '.tif,.tiff';
 
 const ROLE_LABEL = { red: 'Red', nir: 'NIR', swir2: 'SWIR2' } as const;
 
-function BandPicker({ slot, onChange, prefix, burn }: { slot: Slot; onChange: (b: BandMap) => void; prefix: string; burn?: boolean }) {
+function BandPicker({ slot, onChange, prefix, burn, s2 }: { slot: Slot; onChange: (b: BandMap) => void; prefix: string; burn?: boolean; s2: S2Offsets }) {
   if (slot.file.meta.bands < 2) return <p className="field-hint">Single band: read as {burn ? 'NBR' : 'NDVI'}.</p>;
   const opts = Array.from({ length: slot.file.meta.bands }, (_, i) => i);
   const roles = burn ? (['nir', 'swir2'] as const) : (['red', 'nir'] as const);
@@ -108,6 +109,7 @@ function BandPicker({ slot, onChange, prefix, burn }: { slot: Slot; onChange: (b
           </select>
         </label>
       ))}
+      <S2Select id={`${prefix}-s2`} image={slot.file.id} s2={s2} />
     </div>
   );
 }
@@ -152,6 +154,7 @@ export default function ForestLossTool({ onOutput, boundary }: Props) {
   const [lasting, setLasting] = useState(true);
   const job = useJob();
   const busy = job.busy;
+  const s2 = useS2Offsets();
   const files = useUpload<RasterMeta>(['raster'], 'a GeoTIFF raster TerraX can read');
   const [forestThr, setForestThr] = useState('0.5');
   const [lossThr, setLossThr] = useState('-0.2');
@@ -238,17 +241,19 @@ export default function ForestLossTool({ onOutput, boundary }: Props) {
           runJob<ForestJob>(
             'forest',
             { a: sa.file.id, b: sb?.file.id, between: m === 'ndvi' && between.length ? between.map(f => f.id) : undefined, biomass: em?.biomass, forestMap: fm?.file },
-            { mode: m, bandsA: sa.bands, bandsB: sb?.bands ?? {}, bandsBetween: sb?.bands ?? {}, lastingDrops: lasting, forestThreshold: fThr, lossThreshold: lThr, canopyThreshold: cThr, mmuHa, boundary: area, emissions: em?.params, forestMap: fm?.params },
+            { mode: m, bandsA: sa.bands, bandsB: sb?.bands ?? {}, bandsBetween: sb?.bands ?? {}, s2Offset: m === 'hansen' ? undefined : s2.params([sa.file, sb?.file, ...(m === 'ndvi' ? between : [])]), lastingDrops: lasting, forestThreshold: fThr, lossThreshold: lThr, canopyThreshold: cThr, mmuHa, boundary: area, emissions: em?.params, forestMap: fm?.params },
             { signal: stop, onProgress },
           ),
         ),
-      msg => {
+      (msg, err) => {
         fail(msg);
+        s2.settle(err);
         setOut(null);
         onOutput(null);
       },
     );
     if (!r) return;
+    s2.settle();
     setOut(r);
     setValidated(null);
     report(r, null);
@@ -291,7 +296,7 @@ export default function ForestLossTool({ onOutput, boundary }: Props) {
       <div className="drop-pair">
         <div>
           <FileDrop id="forest-a" compact label={MODE_TEXT[mode].a} accept={TIF} hint="GeoTIFF" busy={job.active.includes('a')} loaded={a?.file.name} onFile={f => load(f, 'a')} />
-          {a && mode !== 'hansen' && <BandPicker prefix="forest-a" burn={mode === 'burn'} slot={a} onChange={bands => setA({ ...a, bands })} />}
+          {a && mode !== 'hansen' && <BandPicker prefix="forest-a" burn={mode === 'burn'} s2={s2} slot={a} onChange={bands => setA({ ...a, bands })} />}
         </div>
         <div>
           <FileDrop
@@ -304,7 +309,7 @@ export default function ForestLossTool({ onOutput, boundary }: Props) {
             loaded={b?.file.name}
             onFile={f => load(f, 'b')}
           />
-          {b && mode !== 'hansen' && <BandPicker prefix="forest-b" burn={mode === 'burn'} slot={b} onChange={bands => setB({ ...b, bands })} />}
+          {b && mode !== 'hansen' && <BandPicker prefix="forest-b" burn={mode === 'burn'} s2={s2} slot={b} onChange={bands => setB({ ...b, bands })} />}
         </div>
       </div>
 
@@ -324,6 +329,7 @@ export default function ForestLossTool({ onOutput, boundary }: Props) {
             />
             {mids.length > 0 && (
               <>
+                <S2List id="forest-between-s2" files={mids} s2={s2} />
                 <p className="field-hint">
                   Loss is then a drop from any image to the next, so clearings that regrew before the later image still count.{' '}
                   <button type="button" className="btn btn-small" id="forest-between-clear" onClick={() => { setMids([]); setOut(null); onOutput(null); }}>
@@ -370,6 +376,7 @@ export default function ForestLossTool({ onOutput, boundary }: Props) {
           </button>
         </div>
       </div>
+      {mode !== 'hansen' && <S2Question s2={s2} images={[a?.file.id, b?.file.id, ...(mode === 'ndvi' ? mids.map(f => f.id) : [])]} />}
       {mode === 'ndvi' && <ForestMapSettings value={forestMap} onChange={setForestMap} onMapFile={loadForestMap} busy={job.active.includes('forestmap')} />}
       {mode !== 'burn' && <EmissionSettings value={emis} onChange={setEmis} onMapFile={loadBiomass} busy={job.active.includes('biomass')} />}
       {mode !== 'burn' && <MonitorPanel boundary={boundary} />}

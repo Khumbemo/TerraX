@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import math
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
+from typing import TypeVar
 
 import numpy as np
 
@@ -169,7 +170,74 @@ def red_and_nir(raster: Raster, bands: dict) -> tuple[np.ndarray, np.ndarray] | 
     return red, nir
 
 
-def reflectance_scale(samples: list[np.ndarray], plants: tuple[np.ndarray, np.ndarray] | None = None) -> tuple[float, float, str | None, str]:
+#: What a person can say about an uploaded Sentinel-2 image (the "s2Offset" setting): let TerraX work it out, 1000 was added to
+#: the stored numbers, or it was not.
+S2_SAID = ("auto", "added", "none")
+
+
+class OffsetUnknown(ValueError):
+    """Nothing in these images tells whether 1000 was added to their numbers, and the result depends on it: the person is asked."""
+
+    def __init__(self, images: list[Raster]):
+        self.images = images
+        names = ", ".join(r.meta.filename for r in images)
+        one = len(images) == 1
+        super().__init__(
+            f"TerraX cannot tell whether 1000 was added to the Sentinel-2 numbers of {names}: {'it shows' if one else 'they show'} no dense vegetation, water or "
+            f"deep shadow to judge by. Index values depend on it, so choose it for {'this image' if one else 'each of these images'} under “Sentinel-2 numbers” "
+            "and run again.")
+
+    @property
+    def ask(self) -> dict:
+        """For the web app: the setting to show, and the images it is asked for."""
+        return {"setting": "s2Offset", "images": [r.key for r in self.images]}
+
+
+T = TypeVar("T")
+U = TypeVar("U")
+
+
+def all_told(items: Iterable[T], read: Callable[[T], U]) -> list[U]:
+    """`read` of every item; the images whose offset cannot be told are asked about together, not one run at a time."""
+    out, unknown = [], []
+    for x in items:
+        try:
+            out.append(read(x))
+        except OffsetUnknown as e:
+            unknown += e.images
+    if unknown:
+        raise OffsetUnknown(unknown)
+    return out
+
+
+def raster_scale(raster: Raster, samples: list[np.ndarray], bands: dict) -> tuple[float, float, str | None, str]:
+    """reflectance_scale for an image, with what the person said about it. Raises OffsetUnknown when neither tells."""
+    try:
+        found = reflectance_scale(samples, red_and_nir(raster, bands), raster.s2_offset)
+    except ValueError as e:
+        raise ValueError(f"{raster.meta.filename}: {e}") from None
+    if found[3] == "s2-unknown":
+        raise OffsetUnknown([raster])
+    return found
+
+
+def reflectance_scale(samples: list[np.ndarray], plants: tuple[np.ndarray, np.ndarray] | None = None, said: str = "auto") -> tuple[float, float, str | None, str]:
+    """What the numbers themselves show (_judge_scale), or what the person `said` about a Sentinel-2 image (S2_SAID). The
+    person is followed even where the numbers speak against it, and the note then says so."""
+    scale, offset, note, kind = _judge_scale(samples, plants)
+    if said == "auto":
+        return scale, offset, note, kind
+    if kind in ("reflectance", "landsat"):
+        what = "reflectance from 0 to about 1" if kind == "reflectance" else "Landsat Collection 2 numbers"
+        raise ValueError(f"the values look like {what}, not Sentinel-2 numbers, so nothing can be said about 1000 added to them. Leave “Sentinel-2 numbers” at "
+                         "“Work it out” for this image (s2Offset: auto).")
+    added = said == "added"
+    how = "1000 was added to this image's numbers, so reflectance = (DN − 1000) / 10,000" if added else "1000 was not added to this image's numbers, so reflectance = DN / 10,000"
+    doubt = f" The image suggests the opposite; check the setting. What TerraX found: {note}" if kind != "s2-unknown" and (kind == "s2-offset") != added else ""
+    return 1 / S2_SCALE, -S2_OFFSET_DN / S2_SCALE if added else 0.0, f"Sentinel-2 numbers set by hand: {how}.{doubt}", "s2-offset" if added else "s2"
+
+
+def _judge_scale(samples: list[np.ndarray], plants: tuple[np.ndarray, np.ndarray] | None = None) -> tuple[float, float, str | None, str]:
     """(scale, offset) turning these bands into surface reflectance (reflectance = DN × scale + offset), a note, and the
     kind: "landsat" (Collection 2 Level-2), "s2-offset" or "s2" (Sentinel-2-like reflectance × 10,000, with or without
     the 2022 offset), "s2-unknown" (× 10,000, offset undecidable), or "reflectance" (already 0–1, unchanged).
@@ -210,8 +278,7 @@ def reflectance_scale(samples: list[np.ndarray], plants: tuple[np.ndarray, np.nd
             "Without removing it, normalised-difference indices shrink towards 0."), "s2-offset"
     return 1 / S2_SCALE, 0.0, (
         f"Band values look like reflectance × 10,000 and were divided by 10,000. Whether they carry the 2022 processing-baseline offset (−1000) cannot "
-        f"be told from this scene (its darkest values are {floor:,.0f}: no dense vegetation, water or deep shadow to judge by); if the file comes from a Sentinel-2 L2A product "
-        "processed since January 2022, subtract 1000 before uploading, or index values will be shrunk towards 0."), "s2-unknown"
+        f"be told from this scene (its darkest values are {floor:,.0f}: no dense vegetation, water or deep shadow to judge by)."), "s2-unknown"
 
 
 @dataclass
@@ -224,6 +291,7 @@ class IndexPlan:
     notes: list[str]
     offset: float = 0.0
     kind: str = "reflectance"  # how the band values were turned into reflectance (reflectance_scale)
+    by_hand: str = ""  # the note on that, when the person set it
 
     def compute(self, arrays: list[np.ndarray]) -> np.ndarray:
         return self.compute_counted(arrays)[0]
@@ -260,12 +328,12 @@ def plan_index(raster: Raster, index: str, bands: dict, sample: list[np.ndarray]
         sample = raster.overview(idx)
     # The same decision as the Water tool: Landsat Collection 2, Sentinel-2 with or without the 2022 offset, or
     # reflectance already. Normalised differences are unchanged by a scale but not by an offset, so every index needs it.
-    scale, offset, note, kind = reflectance_scale(sample, red_and_nir(raster, bands))
-    if note and (kind != "s2" or d.needs_reflectance):
+    scale, offset, note, kind = raster_scale(raster, sample, bands)
+    if note and (kind != "s2" or d.needs_reflectance or raster.s2_offset != "auto"):
         notes.append(note)
     band_text = ", ".join(f"band {i + 1} = {r.upper()}" for r, i in zip(d.needs, idx, strict=True))
     notes.insert(0, f"{d.short} = {d.formula} ({d.reference}); {band_text}. {d.reading}")
-    return IndexPlan(d, idx, scale, notes, offset, kind)
+    return IndexPlan(d, idx, scale, notes, offset, kind, by_hand=(note or "") if raster.s2_offset != "auto" else "")
 
 
 def compute_index_grid(raster: Raster, index: str, bands: dict) -> tuple[Grid, list[str]]:

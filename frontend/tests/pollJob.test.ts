@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, mock, test } from 'node:test';
-import { runJob, type JobProgress } from '@terrax/core/api.ts';
+import { JobError, runJob, type JobProgress } from '@terrax/core/api.ts';
 
 // A job goes on while the connection is down or the server restarts, so the app must not give up on it at the first lost answer.
 type Answer = 'lost' | number | object;
@@ -60,4 +60,26 @@ test('an answer that says the job is gone ends the wait at once', async () => {
   await pass(run);
   await assert.rejects(run, /Not found/);
   assert.equal(polls, 1);
+});
+
+test('a job that stops with a question hands over the images it asks about', async () => {
+  const ask = { setting: 's2Offset', images: ['f1', 'f2'] };
+  answers = [{ id: 'j1', state: 'error', progress: 0.2, message: 'TerraX cannot tell', ask }];
+  const run = runJob('forest', {});
+  const seen = run.catch((e: unknown) => e);
+  await pass(run);
+  const err = await seen;
+  assert.ok(err instanceof JobError);
+  assert.equal(err.message, 'TerraX cannot tell');
+  assert.deepEqual(err.ask, ask);
+});
+
+test('a job that fails for another reason asks nothing', async () => {
+  answers = [{ id: 'j1', state: 'error', progress: 0.2, message: 'No overlap' }];
+  const run = runJob('forest', {});
+  const seen = run.catch((e: unknown) => e);
+  await pass(run);
+  const err = await seen;
+  assert.ok(err instanceof JobError);
+  assert.equal(err.ask, undefined);
 });

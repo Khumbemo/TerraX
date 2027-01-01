@@ -6,6 +6,7 @@ import { formatBytes } from '@terrax/core/report.ts';
 import { useToast } from '../toast';
 import { useArea } from '../useArea';
 import { useJob } from '../useJob';
+import { useS2Offsets } from '../S2Offset';
 import type { ToolId, ToolOutput } from '@terrax/core/output.ts';
 import type { BandMap, QaMaskRef, RasterMode } from '@terrax/core/types.ts';
 import type { Boundary } from '@terrax/core/zonal.ts';
@@ -80,6 +81,7 @@ export default function DataWorkspace({ tool, intro, label, hint, accept, sample
   const [metric, setMetric] = useState<string | null>(null);
   // An image that could not be opened, kept so that changing or clearing the boundary tries it again.
   const [failed, setFailed] = useState<{ file: StoredFile<RasterMeta>; view: RasterMode; notes?: string[]; message: string } | null>(null);
+  const s2 = useS2Offsets();
   const busy = Boolean(job.busy);
   const fail = (m: string) => notify(m, 'error');
 
@@ -99,12 +101,14 @@ export default function DataWorkspace({ tool, intro, label, hint, accept, sample
         if (area !== boundary) clearOnError = true; // what is on show was for an earlier boundary
         return runJob<RasterJob>('raster', { file: f.id }, { view, boundary: area }, { signal: stop, onProgress });
       });
-    const r = await job.run('run', analyse, msg => {
+    const r = await job.run('run', analyse, (msg, err) => {
       fail(msg);
+      s2.settle(err);
       if (clearOnError || loaded?.file.id !== f.id) setFailed({ file: f, view, notes, message: msg });
       if (clearOnError) setLoaded(null);
     });
     if (!r) return false;
+    s2.settle();
     if (notes) r.dataset.hints.unshift(...notes);
     setLoaded({ kind: 'raster', file: f, job: r, notes });
     setMetric(null);
@@ -237,7 +241,7 @@ export default function DataWorkspace({ tool, intro, label, hint, accept, sample
                 <p className="notice">This table has no numeric columns to analyse.</p>
               )
             ) : (
-              <RasterPanel key={loaded.file.id} dataset={loaded.job.dataset} fileId={loaded.file.id} fileToken={loaded.file.token} guessedBands={(loaded.file.meta.guessedBands ?? {}) as BandMap} busy={busy} onChangeView={changeView} />
+              <RasterPanel key={loaded.file.id} dataset={loaded.job.dataset} fileId={loaded.file.id} fileToken={loaded.file.token} guessedBands={(loaded.file.meta.guessedBands ?? {}) as BandMap} busy={busy} s2={s2} onChangeView={changeView} />
             )}
           </Suspense>
         </>

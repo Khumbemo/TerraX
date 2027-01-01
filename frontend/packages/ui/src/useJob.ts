@@ -39,10 +39,10 @@ export function useJob() {
 
   /**
    * Runs `work` under a label. Resolves with its value, or with null when it
-   * failed (onError gets the message) or was replaced by newer work.
+   * failed (onError gets the message and the error) or was replaced by newer work.
    */
   const run = useCallback(
-    async <T,>(label: string, work: (signal: AbortSignal, onProgress: (p: JobProgress) => void) => Promise<T>, onError?: (message: string) => void, opts: RunOptions = {}): Promise<T | null> => {
+    async <T,>(label: string, work: (signal: AbortSignal, onProgress: (p: JobProgress) => void) => Promise<T>, onError?: (message: string, err: unknown) => void, opts: RunOptions = {}): Promise<T | null> => {
       const lane = opts.lane ?? null;
       const replaced = running.current.filter(r => lane === null || r.lane === null || r.lane === lane);
       replaced.forEach(r => r.ctrl.abort());
@@ -54,7 +54,7 @@ export function useJob() {
         const out = await work(c.signal, p => !c.signal.aborted && running.current[running.current.length - 1] === me && publish(p));
         return c.signal.aborted ? null : out;
       } catch (err) {
-        if (!c.signal.aborted && (err as Error)?.name !== 'AbortError') onError?.(err instanceof Error ? err.message : String(err));
+        if (!c.signal.aborted && (err as Error)?.name !== 'AbortError') onError?.(err instanceof Error ? err.message : String(err), err);
         return null;
       } finally {
         if (running.current.includes(me)) {

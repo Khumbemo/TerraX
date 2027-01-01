@@ -194,6 +194,23 @@ interface JobStatus<T> {
   progress: number;
   message: string;
   result?: T;
+  ask?: JobQuestion;
+}
+
+/** What only the person can answer before the tool can go on: a setting, for these files. */
+export interface JobQuestion {
+  setting: string;
+  images: string[];
+}
+
+/** An analysis that ended without a result, and its question if it stopped with one. */
+export class JobError extends Error {
+  constructor(
+    message: string,
+    readonly ask?: JobQuestion,
+  ) {
+    super(message);
+  }
 }
 
 export interface JobProgress {
@@ -259,7 +276,7 @@ export async function runJob<T>(
     throw err;
   }
   if (st.state === 'cancelled') throw new Error('This analysis was cancelled.');
-  if (st.state === 'error') throw new Error(st.message || 'The analysis failed.');
+  if (st.state === 'error') throw new JobError(st.message || 'The analysis failed.', st.ask);
   opts.onProgress?.({ state: 'done', progress: 1, message: 'Done' });
   return st.result as T;
 }

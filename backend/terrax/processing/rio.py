@@ -201,6 +201,10 @@ class Raster:
         source = Path(path)
         #: The file the pixels are read from: the upload, or its north-up copy.
         self.filename = filename or source.name
+        #: The stored file's id, where there is one.
+        self.key = self.filename
+        #: What the person said about its Sentinel-2 numbers (processing/indices.py, S2_SAID).
+        self.s2_offset = "auto"
         try:
             self.path = north_up(source, heights)
         except RasterioIOError:

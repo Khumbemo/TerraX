@@ -9,6 +9,7 @@ import { formatBytes } from '@terrax/core/report.ts';
 import { fmt } from '@terrax/core/stats.ts';
 import { useToast } from '../toast';
 import type { BandMap, BandRole, HistogramBin, QaMaskRef, RasterMode, SpectralIndex } from '@terrax/core/types.ts';
+import { S2Question, S2Select, type S2Offsets } from '../S2Offset';
 import { Notes } from '../ToolKit';
 
 /** A raster layer as described by the server (tools/raster/rasterset.py). */
@@ -44,12 +45,13 @@ interface Props {
   fileToken?: string;
   guessedBands: BandMap;
   busy: boolean;
+  s2: S2Offsets;
   onChangeView: (view: RasterMode) => void;
 }
 
 const AXIS = { stroke: '#4a6580', fontSize: 10, fontFamily: 'Space Mono, monospace' };
 
-export default function RasterPanel({ dataset: ds, fileId, fileToken, guessedBands, busy, onChangeView }: Props) {
+export default function RasterPanel({ dataset: ds, fileId, fileToken, guessedBands, busy, s2, onChangeView }: Props) {
   const notify = useToast();
   const [bands, setBands] = useState<BandMap>(() => (ds.view.mode === 'index' ? ds.view.bands : guessedBands));
   const [index, setIndex] = useState<SpectralIndex>(ds.view.mode === 'index' ? ds.view.index : 'ndvi');
@@ -176,18 +178,20 @@ export default function RasterPanel({ dataset: ds, fileId, fileToken, guessedBan
                 ))}
               </select>
             </label>
+            <S2Select id="raster-s2" image={fileId} s2={s2} />
             <button
               type="button"
               className="btn btn-small btn-primary"
               disabled={busy}
               onClick={() => {
                 setLayerKind('index');
-                onChangeView({ mode: 'index', index, bands, qa });
+                onChangeView({ mode: 'index', index, bands, qa, s2Offset: s2.of(fileId) });
               }}
             >
               Compute {def.name.split(' —')[0]}
             </button>
           </div>
+          <S2Question s2={s2} images={[fileId]} />
           <p className="field-hint">
             {def.formula} · {def.reference}. Needs: {def.needs.map(r => BAND_ROLES.find(b => b.role === r)!.label).join(', ')}.
           </p>

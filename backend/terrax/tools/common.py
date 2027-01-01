@@ -9,6 +9,7 @@ from typing import Any, Literal, overload
 import numpy as np
 
 from ..config import settings
+from ..processing.indices import S2_SAID
 from ..processing.render import classes_rgba
 from ..processing.rio import FILL_VALUES, Raster
 from .context import ToolContext, ToolError
@@ -65,6 +66,23 @@ def bands(params: dict, key: str) -> dict:
         except (TypeError, ValueError):
             raise ToolError(f"Band for {role} must be a band number.") from None
     return out
+
+
+def s2_offsets(params: dict, images: Sequence[Raster], slots: Sequence[str] = ()) -> None:
+    """Puts what the person said about the Sentinel-2 numbers (`s2Offset`) on the images: one word for all of them, or a mapping from an
+    image, named by its slot (`slots` name the first images), file id or file name, to a word."""
+    said = params.get("s2Offset") or "auto"
+    each = said if isinstance(said, dict) else {}
+    if not all(isinstance(w, str) and w in S2_SAID for w in (each.values() if isinstance(said, dict) else [said])):
+        raise ToolError(f"Say how the Sentinel-2 numbers are stored with {S2_SAID[0]}, {S2_SAID[1]} or {S2_SAID[2]} (s2Offset), for all images or for each by its file name.")
+    known: set[str] = set()
+    for i, r in enumerate(images):
+        names = [*slots[i : i + 1], r.key, r.meta.filename]
+        known.update(names)
+        r.s2_offset = next((each[n] for n in names if n in each), "auto") if isinstance(said, dict) else said
+    stray = [str(k) for k in each if k not in known]
+    if stray:
+        raise ToolError(f"The Sentinel-2 setting names {', '.join(stray)}, which is not one of this run's images.")
 
 
 def _finite(v: Any) -> bool:
@@ -154,7 +172,9 @@ def raster(ctx: ToolContext, inputs: dict, slot: str, required: bool = True, *, 
     f = ctx.file(str(fid))
     if f.kind != "raster":
         raise ToolError(f"{f.name} is not a GeoTIFF raster TerraX can read.")
-    return Raster(f.path, f.name, max_pixels=pixels or (settings().max_pixels if full else None), heights=heights)
+    r = Raster(f.path, f.name, max_pixels=pixels or (settings().max_pixels if full else None), heights=heights)
+    r.key = str(fid)
+    return r
 
 
 #: Longest side of map overlay pictures; full-resolution class maps are thinned to this for display only.

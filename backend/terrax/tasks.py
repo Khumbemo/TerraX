@@ -156,10 +156,9 @@ def _run(job_id: str) -> dict:
         storage.publish_job(job_id)
         name = result.get("name") if isinstance(result, dict) else None
         return storage.update_job(job_id, state="done", progress=1.0, message="Done", seconds=round(time.time() - started, 2), name=str(name or "")[:300])
-    except ToolError as err:
-        return storage.update_job(job_id, state="error", message=str(err), error=str(err))
-    except ValueError as err:  # data problems raised by the processing modules
-        return storage.update_job(job_id, state="error", message=str(err), error=str(err))
+    except ValueError as err:  # ToolError, or a data problem raised by the processing modules
+        ask = getattr(err, "ask", None)  # a setting only the person can answer (processing/indices.py, OffsetUnknown)
+        return storage.update_job(job_id, state="error", message=str(err), error=str(err), **({"ask": ask} if ask else {}))
     except SoftTimeLimitExceeded:
         return storage.update_job(job_id, state="error", message=_time_text(), error=_time_text())
     except MemoryError:

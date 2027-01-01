@@ -27,6 +27,10 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+#: How the setting for uploaded Sentinel-2 images is described in TOOLS (processing/indices.py, S2_SAID).
+_S2 = ('auto | added | none: whether 1000 was added to the stored Sentinel-2 numbers, as ESA does since processing baseline 04.00 (January 2022); one word for all '
+       'images, or {"file name": "added", …}. Needed only where the tool stops and asks')
+
 #: Input slots and the main parameters of each tool, for ``terrax tools`` and the QGIS plugin. Every slot named here
 #: is read by the tool (tests/test_local.py checks the table against the tool sources).
 TOOLS: dict[str, dict[str, Any]] = {
@@ -35,14 +39,14 @@ TOOLS: dict[str, dict[str, Any]] = {
                           "biomass": "optional above-ground biomass map (t/ha, e.g. the canopy tool's agb_mg_ha.tif) for CO₂ emissions",
                           "forestMap": "optional forest map at the start: tree cover %, canopy height (m) or a class map (NDVI mode)",
                           "between": "optional list of images dated between a and b, date in each file name (NDVI mode): loss is then a drop from any image to the next"},
-               "params": {"mode": "ndvi | hansen | burn", "forestThreshold": "0.5 (NDVI; or a forest map)", "forestMap": '{"kind": "cover | height | classes", "minCover": 10, "minHeight": 5, "classes": [10], "minHa": 0.5} (with input forestMap)', "lossThreshold": "-0.2", "bandsBetween": '{"red": 0, "nir": 1} (bands of the images in between)', "lastingDrops": "true (with images in between: a drop counts only if the next image is still below the value before it; false counts every drop)", "canopyThreshold": "30 (Hansen, %)", "mmuHa": "0 (minimum mapping unit, ha)",
+               "params": {"mode": "ndvi | hansen | burn", "forestThreshold": "0.5 (NDVI; or a forest map)", "forestMap": '{"kind": "cover | height | classes", "minCover": 10, "minHeight": 5, "classes": [10], "minHa": 0.5} (with input forestMap)', "lossThreshold": "-0.2", "s2Offset": _S2, "bandsBetween": '{"red": 0, "nir": 1} (bands of the images in between)', "lastingDrops": "true (with images in between: a drop counts only if the next image is still below the value before it; false counts every drop)", "canopyThreshold": "30 (Hansen, %)", "mmuHa": "0 (minimum mapping unit, ha)",
                           "emissions.agb": "above-ground biomass of the lost forest, t/ha (or give a biomass map)", "emissions.agbCi": "its 95 % half-width, t/ha",
                           "emissions.zone": "trop-rain | trop-moist | trop-dry | trop-shrub | trop-mountain | temp-broadleaf | temp-conifer (IPCC root-to-shoot ratio)",
                           "emissions.biomassCiPct": "a biomass map's 95 % uncertainty, %", "emissions.afterBiomass": "0 (biomass left after clearing, t/ha)"}},
     "raster": {"summary": "Spectral index or band statistics of one GeoTIFF", "inputs": {"file": "GeoTIFF"},
-               "params": {"view": '{"mode": "index", "index": "ndvi", "bands": {"red": 2, "nir": 3}}'}},
+               "params": {"view": '{"mode": "index", "index": "ndvi", "bands": {"red": 2, "nir": 3}}', "view.s2Offset": _S2}},
     "stack": {"summary": "Multi-date series: trend per image, and disturbances dated per pixel", "inputs": {"files": "several GeoTIFFs, the date in each file name"},
-              "params": {"index": "ndvi", "mapBreaks": "true", "minDrop": "0.15", "breakModel": "single | seasonal (any month, several disturbances, recovery)", "consecutive": "3 (seasonal)"}},
+              "params": {"index": "ndvi", "mapBreaks": "true", "minDrop": "0.15", "breakModel": "single | seasonal (any month, several disturbances, recovery)", "consecutive": "3 (seasonal)", "s2Offset": _S2}},
     "landcover": {"summary": "Land-cover classification: k-means clusters or a random forest from training shapes",
                   "inputs": {"file": "multispectral GeoTIFF", "training": "training polygons or points (random forest)", "radar": "optional Sentinel-1 VV/VH GeoTIFF"},
                   "params": {"method": "kmeans | rf", "k": "4", "bands": "[0, 1, 2, 3]", "labelField": "class", "trees": "100"}},
@@ -58,7 +62,7 @@ TOOLS: dict[str, dict[str, Any]] = {
                          'red for NDTI, rededge ~705 nm for NDCI)', "threshold": "auto (Otsu) or a number",
                          "minObs": "3 (series: valid observations a pixel needs)", "almostPct": "90 (series: % of observations for water almost always)",
                          "band": "0 (radar: the VV band)", "dropDb": "3 (radar: backscatter drop for new water)", "mmuHa": "0 (minimum patch, ha)",
-                         "handMax": "15 (m above the nearest channel, with a DEM)", "streamKm2": "0.5 (km² draining to start a channel, with a DEM)"}},
+                         "handMax": "15 (m above the nearest channel, with a DEM)", "streamKm2": "0.5 (km² draining to start a channel, with a DEM)", "s2Offset": _S2}},
     "contours": {"summary": "Contour lines of a DEM", "inputs": {"dem": "DEM GeoTIFF"}, "params": {"interval": "10 (m)"}},
     "canopy": {"summary": "Canopy height, cover and tree tops from LiDAR, DSM − DTM or a CHM; biomass from field plots",
                "inputs": {"cloud": "LAS/LAZ point cloud", "dsm": "surface model", "dtm": "terrain model", "chm": "canopy height model", "plots": "optional field plots (polygons with trees and/or agb)"},
@@ -184,7 +188,9 @@ def run(tool: str, inputs: dict[str, Any] | None = None, params: dict[str, Any] 
             finally:
                 PROGRESS_HOOK.reset(token)
             if status.get("state") != "done":
-                raise TerraxError(str(status.get("message") or "The analysis failed."))
+                ask = status.get("ask") or {}
+                how = f' Here that is the parameter {ask["setting"]}: "added" or "none" for all images, or {{"file name": "added", …}}.' if ask else ""
+                raise TerraxError(str(status.get("message") or "The analysis failed.") + how)
             raw = st.job_result(jid) or {}
             result = _rewrite(raw)
             md = str(result.get("markdown") or "")

@@ -7,6 +7,7 @@ import pytest
 import rasterio
 from rasterio.transform import from_origin
 
+from terrax.processing.indices import OffsetUnknown
 from terrax.processing.rio import Raster
 from terrax.tools.raster.rasterset import analyze_breaks, analyze_stack, dataset
 
@@ -80,18 +81,22 @@ def _flat(path, cover: dict, added: int) -> Raster:
     return Raster(path, path.name)
 
 
-def test_undecidable_offset_is_flagged_in_a_series(tmp_path):
-    # Dry ground alone has no vegetation, water or shadow: whether 1000 was added cannot be told, and the series says so.
+def test_undecidable_offset_is_asked_about_in_a_series(tmp_path):
+    # Dry ground alone has no vegetation, water or shadow: whether 1000 was added cannot be told, and no value is assumed.
     other = _tif(tmp_path / "S2_2021-06-01.tif", lambda a: a * 10_000)
-    s = analyze_stack([other, _flat(tmp_path / "S2_2023-06-01.tif", DRY, 1000)], "ndvi", BANDS)
-    assert any(n.startswith("For S2_2023-06-01.tif it could not be told whether the 2022 Sentinel-2 offset") for n in s["notes"])
+    dry = _flat(tmp_path / "S2_2023-06-01.tif", DRY, 1000)
+    with pytest.raises(OffsetUnknown, match=r"S2_2023-06-01\.tif") as e:
+        analyze_stack([other, dry], "ndvi", BANDS)
+    assert e.value.images == [dry]
+    dry.s2_offset = "added"
+    row = analyze_stack([other, dry], "ndvi", BANDS)["rows"][1]
+    assert row["mean"] == pytest.approx((DRY["nir"] - DRY["red"]) / (DRY["nir"] + DRY["red"]), abs=2e-3)
 
 
 @pytest.mark.parametrize(("name", "added"), [("S2_2023-06-01.tif", 1000), ("S2_2020-06-01.tif", 0)])
 def test_forest_alone_is_read_right_in_a_series(tmp_path, name, added):
     # No water or shadow either, but the red of its leaves tells the two formats apart.
     other = _tif(tmp_path / "S2_2021-06-01.tif", lambda a: a * 10_000)
-    s = analyze_stack([other, _flat(tmp_path / name, FOREST, added)], "ndvi", BANDS)
-    assert not any("could not be told" in n for n in s["notes"])
+    s = analyze_stack([other, _flat(tmp_path / name, FOREST, added)], "ndvi", BANDS)  # asks nothing
     row = next(r for r in s["rows"] if r["filename"] == name)
     assert row["mean"] == pytest.approx((FOREST["nir"] - FOREST["red"]) / (FOREST["nir"] + FOREST["red"]), abs=2e-3)

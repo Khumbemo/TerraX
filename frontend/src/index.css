@@ -359,6 +359,44 @@ select {
   background: rgba(248, 113, 113, 0.07);
 }
 
+/* The setting for uploaded Sentinel-2 images (packages/ui/src/S2Offset.tsx). */
+select.s2-asked {
+  border-color: var(--warn);
+  box-shadow: 0 0 0 2px rgba(245, 184, 75, 0.25);
+}
+.s2-question > p {
+  margin: 0;
+}
+.s2-question > .field-hint {
+  margin-top: 6px;
+  max-width: none;
+}
+.s2-list {
+  margin: 8px 0 12px;
+}
+.s2-list summary {
+  cursor: pointer;
+  font-size: 12px;
+  color: var(--muted);
+  margin-top: 6px;
+}
+.s2-files {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 6px 16px;
+  margin-top: 6px;
+}
+.s2-files label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+}
+.s2-files span {
+  overflow-wrap: anywhere;
+}
+
 /* ─── App shell ──────────────────────────────────────────────────────── */
 .terrax-app {
   position: relative;

@@ -8,9 +8,10 @@ import numpy as np
 
 from ...config import settings
 from ...processing import emissions as em
+from ...processing.indices import OffsetUnknown
 from ...processing.rio import Raster, ground_geometry, same_grid, warp_to_grid
 from .. import tool
-from ..common import bands, boundary, class_geotiff, class_overlay, clean, distinct_dates, number, raster, save_npz
+from ..common import bands, boundary, class_geotiff, class_overlay, clean, distinct_dates, number, raster, s2_offsets, save_npz
 from ..context import ToolContext, ToolError
 from . import forest as fp
 
@@ -45,12 +46,17 @@ def run(ctx: ToolContext, inputs: dict, params: dict) -> dict:
         base = _baseline(ctx, inputs, params, a) if inputs.get("forestMap") else None
         assert b is not None  # required for ndvi
         mids, mid_notes = _between(ctx, inputs, a, b)
+        s2_offsets(params, [a, b, *mids], ("a", "b"))
         try:
             r = fp.analyze_ndvi_change(a, bands(params, "bandsA"), b, bands(params, "bandsB"), f_thr, l_thr, bnd, mmu, baseline=base,
                                        between=[(m, bands(params, "bandsBetween")) for m in mids], lasting=params.get("lastingDrops", True) is not False)
+        except OffsetUnknown:
+            raise
         except ValueError as e:
             raise ToolError(str(e)) from None
     elif mode == "burn":
+        assert b is not None  # required for burn
+        s2_offsets(params, [a, b], ("a", "b"))
         r = fp.analyze_burn(a, bands(params, "bandsA"), b, bands(params, "bandsB"), bnd, mmu)
     else:
         c_thr = number(params, "canopyThreshold", 30, 0, 100, "Set the canopy threshold between 0 and 100 %.")
@@ -117,7 +123,9 @@ def _align(ctx: ToolContext, a: Raster, b: Raster, names: tuple[str, str], out: 
     note = (f"The {names[1].lower()} ({b.meta.filename}, {b.meta.width}×{b.meta.height} pixels) was on a different grid, so it was resampled onto the "
             f"{names[0].lower()}'s grid ({a.meta.width}×{a.meta.height}) with bilinear interpolation. This smooths it slightly; exporting both dates "
             "with the same region, scale and CRS avoids it.")
-    return Raster(path, b.meta.filename, max_pixels=settings().max_pixels), note
+    out_raster = Raster(path, b.meta.filename, max_pixels=settings().max_pixels)
+    out_raster.key = b.key
+    return out_raster, note
 
 
 def _between(ctx: ToolContext, inputs: dict, a: Raster, b: Raster) -> tuple[list[Raster], list[str]]:
@@ -138,7 +146,9 @@ def _between(ctx: ToolContext, inputs: dict, a: Raster, b: Raster) -> tuple[list
         f = ctx.file(fid)
         if f.kind != "raster":
             raise ToolError(f"{f.name} is not a GeoTIFF raster TerraX can read.")
-        found.append((Raster(f.path, f.name, max_pixels=settings().max_pixels), date_from_filename(f.name)))
+        r = Raster(f.path, f.name, max_pixels=settings().max_pixels)
+        r.key = fid
+        found.append((r, date_from_filename(f.name)))
     undated = [r.meta.filename for r, d in found if d is None]
     if undated:
         raise ToolError(f"No date found in: {', '.join(undated)}. Put the acquisition date in each file name (for example S2_2021-01-03.tif), "

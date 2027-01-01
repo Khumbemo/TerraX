@@ -26,7 +26,7 @@ from typing import Any, TypedDict
 
 import numpy as np
 
-from ...processing.indices import IndexPlan, plan_index
+from ...processing.indices import IndexPlan, all_told, plan_index
 from ...processing.patches import apply_mmu, label_patches, patch_areas, patches_to_geojson
 from ...processing.rio import Raster, ground_geometry, same_grid
 from ...processing.stats import fmt
@@ -286,9 +286,7 @@ def analyze_ndvi_change(before: Raster, before_bands: dict, after: Raster, after
             raise ValueError(f"{r.meta.filename} is on a different grid from {before.meta.filename} ({r.meta.width}×{r.meta.height} vs {before.meta.width}×{before.meta.height}, or a different extent or CRS). Export every date with the same region, scale and CRS so pixels line up.")
     if loss_thr >= 0:
         raise ValueError("The loss threshold must be negative (a drop in NDVI).")
-    vb = _Values(before, before_bands, "ndvi", ("nir", "red"))
-    va = _Values(after, after_bands, "ndvi", ("nir", "red"))
-    vm = [_Values(r, bd, "ndvi", ("nir", "red")) for r, bd in between]
+    vb, va, *vm = all_told([(before, before_bands), (after, after_bands), *between], lambda x: _Values(x[0], x[1], "ndvi", ("nir", "red")))
     plan = StripPlan(before, boundary)
     classes = np.zeros((plan.height, plan.width), dtype=np.uint8)
     # Step (1 = first image to the next) of each loss cell's first drop, when there are images in between.
@@ -450,8 +448,7 @@ def _loss_by_year(plan: StripPlan, classes: np.ndarray, years: np.ndarray) -> li
 def analyze_burn(pre: Raster, pre_bands: dict, post: Raster, post_bands: dict, boundary=None, mmu_ha: float = 0) -> dict:
     if not same_grid(pre.meta, post.meta):
         raise ValueError("The pre- and post-fire images are on different grids. Export both with the same region, scale and CRS so pixels line up.")
-    vb = _Values(pre, pre_bands, "nbr", ("nir", "swir2"))
-    va = _Values(post, post_bands, "nbr", ("nir", "swir2"))
+    vb, va = all_told([(pre, pre_bands), (post, post_bands)], lambda x: _Values(x[0], x[1], "nbr", ("nir", "swir2")))
     plan = StripPlan(pre, boundary)
     classes = np.zeros((plan.height, plan.width), dtype=np.uint8)
 
