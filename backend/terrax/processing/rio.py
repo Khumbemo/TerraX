@@ -23,6 +23,21 @@ from rasterio.windows import Window
 
 from ..config import settings
 
+#: Values software writes for "no data". A file that does not declare one can still contain them; read as heights they make
+#: cliffs of thousands of metres at every gap and ruin every statistic, read as reflectance they give a false index.
+FILL_VALUES = (-9999.0, -99999.0, -32768.0, -32767.0, -3.4028234663852886e38)
+
+
+def fill_cells(arrays: list[np.ndarray]) -> tuple[np.ndarray, list[float]]:
+    """Cells where every band holds the same fill value: 0, as Sentinel-2 and Landsat products write outside the swath, or
+    one of FILL_VALUES. Also the values found. One band alone at 0 can be a measurement, so give every band in use."""
+    first = arrays[0]
+    out = np.isin(first, np.array((0.0, *FILL_VALUES), dtype=np.float32))
+    for a in arrays[1:]:
+        out &= a == first
+    return out, [float(v) for v in np.unique(first[out])]
+
+
 #: Mean radius of the WGS84 authalic sphere (equal-area), metres.
 R_AUTHALIC = 6371007.1809
 RAD = math.pi / 180

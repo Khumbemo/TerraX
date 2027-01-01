@@ -8,13 +8,13 @@ from typing import Any
 
 import numpy as np
 
-from ...processing.indices import guess_band_map, reflectance_scale
+from ...processing.indices import guess_band_map, red_and_nir, reflectance_scale
 from ...processing.patches import label_patches, patch_areas, patches_to_geojson
 from ...processing.radar import PLAUSIBLE_MEDIAN_DB, SCALE_TEXT, detect_scale, lee_filter, median_db, to_linear
-from ...processing.rio import Raster, apply_qa, ground_geometry, same_grid, warp_to_grid
+from ...processing.rio import Raster, apply_qa, fill_cells, ground_geometry, same_grid, warp_to_grid
 from ...processing.zonal import boundary_mask
 from .. import tool
-from ..common import bands, boundary, class_geotiff, class_overlay, clean, display_grid, distinct_dates, grid_crs, number, quality, raster
+from ..common import bands, boundary, class_geotiff, class_overlay, clean, display_grid, distinct_dates, grid_crs, mark_undeclared_fill, number, quality, raster
 from ..context import ToolContext, ToolError
 from . import water as wp
 from . import waterbodies as wb
@@ -46,7 +46,8 @@ def _optical(r: Raster, params: dict, notes: list[str], scales: dict[str, tuple[
                                 "Upload the multiband image (with green and NIR or SWIR1 bands), or the index itself (rescaled to −1…1 if it was stored ×10,000).")
         notes.append(f"{r.meta.filename}: one band, read as a water index (NDWI or MNDWI) already computed.")
         return g.data.astype(np.float64), "Water index (band 1)"
-    roles = {k: v for k, v in _bands(params, r).items() if k in ("green", "nir", "swir1")}
+    named = _bands(params, r)
+    roles = {k: v for k, v in named.items() if k in ("green", "nir", "swir1")}
     if "green" not in roles or not ({"nir", "swir1"} & set(roles)):
         raise ToolError("Name the green band and a NIR or SWIR1 band (MNDWI uses SWIR1, NDWI uses NIR).")
     use = ["green", "swir1" if "swir1" in roles else "nir"]
@@ -56,14 +57,14 @@ def _optical(r: Raster, params: dict, notes: list[str], scales: dict[str, tuple[
         _, note = apply_qa(r, grids, qa)
         notes.append(f"{r.meta.filename}: {note}")
     arrays = [g.data for g in grids]
-    # Edges written as 0 without a declared no-data value, as in compute_counted (processing/indices.py). Left in, an
-    # offset turns them into the same negative reflectance in every band, which the index reads as water.
-    fill = np.all(np.stack([x == 0 for x in arrays]), axis=0)
+    # Edges written as a fill value the file does not declare, as in compute_counted (processing/indices.py). Left in, they
+    # are the same negative reflectance in every band (0 becomes one through an offset), which the index reads as water.
+    fill, values = fill_cells(arrays)
     if fill.any():
         arrays = [np.where(fill, np.nan, x) for x in arrays]
-        notes.append(f"{r.meta.filename}: {int(fill.sum()):,} pixels have every band the water index uses at exactly 0, as satellite products write outside the "
-                     "swath, and were left out as no data.")
-    scale, offset, scale_note, _ = reflectance_scale(arrays)
+        notes.append(f"{r.meta.filename}: {int(fill.sum()):,} pixels have every band the water index uses at exactly {' or '.join(f'{v:g}' for v in values)}, as is "
+                     "written outside the swath, and were left out as no data.")
+    scale, offset, scale_note, _ = reflectance_scale(arrays, red_and_nir(r, named))
     if scale_note:
         notes.append(f"{r.meta.filename}: {scale_note}")
     arrays = [a * scale + offset for a in arrays]
@@ -134,6 +135,9 @@ def _hand_on_grid(ctx: ToolContext, inputs: dict, a: Raster, stream_km2: float, 
     dem = raster(ctx, inputs, "dem", pixels=settings().dem_pixels, heights=True)
     if not dem.meta.crs_wkt or not a.meta.crs_wkt or dem.transform is None or a.transform is None:
         raise ToolError("The DEM and the image both need a known coordinate reference system to be combined.")
+    known = len(dem.meta.warnings)
+    mark_undeclared_fill(dem)  # read as heights, gaps or sea at −9999 become channels 10 km deep and drain the plain beside them
+    notes.extend(dem.meta.warnings[known:])
     geo = ground_geometry(dem.meta, dem.gw, dem.gh)
     if geo is None:
         raise ToolError("The DEM's pixel size could not be measured in metres; HAND needs ground units.")
@@ -259,6 +263,7 @@ def _inventory_outputs(ctx: ToolContext, a: Raster, stem: str, water: np.ndarray
     ex = {k: f(inv) for k, f in extra.items()} if extra else {}
     records = wb.rows(inv, ex, digits)
     downloads: list[dict[str, Any]] = []
+    body_notes = wb.inventory_notes(inv, mmu, what)
     if records:
         downloads.append(ctx.download("Export water-body inventory (CSV)", f"{stem}_water_bodies.csv", ctx.text(f"{stem}_water_bodies.csv", wb.to_csv(records)), "text/csv")
                          | {"rows": min(len(records), wb.CSV_MAX)})
@@ -266,10 +271,12 @@ def _inventory_outputs(ctx: ToolContext, a: Raster, stem: str, water: np.ndarray
         if fc and fc["fc"]["features"]:
             name = f"{stem}_water_bodies.geojson"
             downloads.append(ctx.download("Export water bodies (GeoJSON)", name, ctx.json(name, fc["fc"]), "application/geo+json") | {"features": len(fc["fc"]["features"])})
+            if fc["truncated"]:
+                body_notes.append(f"The water-body GeoJSON holds the {len(fc['fc']['features']):,} largest of {inv.count:,} water bodies; set a minimum area to drop speckle.")
     summary = {"count": inv.count, "ha": float(inv.area_ha[1:].sum()), "largestHa": float(inv.area_ha[1]) if inv.count else 0.0,
                "truncated": int(inv.truncated[1:].sum()), "removed": inv.removed, "sizes": wb.size_summary(inv), "top": records[:15],
                "columns": [{"key": k, "label": lab} for k, lab in extra_cols]}
-    return summary, downloads, wb.inventory_notes(inv, mmu, what), wb.inventory_markdown(inv, records, extra_cols)
+    return summary, downloads, body_notes, wb.inventory_markdown(inv, records, extra_cols)
 
 
 @tool("water")

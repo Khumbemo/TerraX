@@ -142,6 +142,7 @@ class _Values:
             a, b = roles
             labels = {"nir": "NIR", "red": "red", "swir2": "SWIR2"}
             self.note = f"{raster.meta.filename}: {index.upper()} from band {int(bands[a]) + 1} ({labels[a]}) and band {int(bands[b]) + 1} ({labels[b]})."
+            self.note = " ".join([self.note, *self.plan.notes[1:]])  # how the stored numbers were read, when the index depends on it
 
     def rows(self, r0: int, r1: int) -> np.ndarray:
         if self.plan is None:

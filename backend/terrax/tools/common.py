@@ -10,7 +10,7 @@ import numpy as np
 
 from ..config import settings
 from ..processing.render import classes_rgba
-from ..processing.rio import Raster
+from ..processing.rio import FILL_VALUES, Raster
 from .context import ToolContext, ToolError
 
 
@@ -286,9 +286,6 @@ def save_npz(path, arrays: dict[str, np.ndarray]) -> None:
                 np.lib.format.write_array(fh, np.ascontiguousarray(a), allow_pickle=False)
 
 
-#: Values elevation software writes for "no data". A file that does not declare one can still contain them; read as heights
-#: they make cliffs of thousands of metres at every gap and ruin every statistic.
-FILL_VALUES = (-9999.0, -99999.0, -32768.0, -32767.0, -3.4028234663852886e38)
 #: A fill value is only taken as such when every real height is at least this far above it (m).
 FILL_GAP_M = 1000.0
 

@@ -12,7 +12,7 @@ from ...processing.dates import date_from_filename, decimal_year
 from ...processing.indices import IndexPlan, index_def, plan_index
 from ...processing.render import PREVIEW_MAX_SIDE
 from ...processing.report import format_bytes
-from ...processing.rio import QA_KINDS, Raster, qa_masked, same_grid
+from ...processing.rio import QA_KINDS, Raster, fill_cells, qa_masked, same_grid
 from ...processing.stats import ValueBuffer, fmt, fmt_p, histogram_large, summarize_large, trend_test
 from ...processing.tiles import Strip, StripPlan
 from ...processing.zonal import clip_note
@@ -31,6 +31,7 @@ class _Layer:
         self.qa = _valid_qa(view, r.meta.bands)
         self.notes: list[str] = []
         self.fill = 0  # cells where every band of the index is 0 (fill), counted as strips are read
+        self.fill_values: set[float] = set()
         self._lock = threading.Lock()
         if view.get("mode") == "index":
             self.index: IndexPlan | None = plan_index(r, view["index"], view.get("bands") or {})
@@ -45,22 +46,24 @@ class _Layer:
     def rows(self, r0: int, r1: int) -> tuple[np.ndarray, int]:
         """Values of rows r0..r1 and how many cells the quality mask removed."""
         if self.index:
-            a, fill = self.index.rows_counted(self.r, r0, r1)
+            a, fill, values = self.index.rows_counted(self.r, r0, r1)
             if fill:
                 with self._lock:
                     self.fill += fill
+                    self.fill_values.update(values)
         else:
             if self.r.meta.bands > 1:
-                # In a multi-band file a cell with every band exactly 0 is fill (the edge of a Sentinel-2 or Landsat
-                # export without a declared no-data value). A single band at 0 may be a value (sea level, NDVI 0).
+                # In a multi-band file a cell with every band at the same fill value is fill (the edge of a Sentinel-2 or
+                # Landsat export without a declared no-data value). A single band at 0 may be a value (sea level, NDVI 0).
                 every = self.r.read_rows(list(range(self.r.meta.bands)), r0, r1)
                 a = every[self.band]
-                fill_mask = np.all(np.stack([x == 0 for x in every]), axis=0)
+                fill_mask, values = fill_cells(every)
                 fill = int(fill_mask.sum())
                 if fill:
                     a = np.where(fill_mask, np.nan, a)
                     with self._lock:
                         self.fill += fill
+                        self.fill_values.update(values)
             else:
                 a = self.r.read_rows([self.band], r0, r1)[0]
         masked = 0
@@ -124,8 +127,9 @@ def dataset(r: Raster, view: dict, boundary=None, sink=None) -> tuple[dict, np.n
     hints += layer.notes
     if layer.fill:
         which = "every band the index uses" if layer.index else "every band"
-        hints.append(f"{layer.fill:,} pixels ({layer.fill / (w * h) * 100:.1f} %) have {which} at exactly 0, the fill value of "
-                     "Sentinel-2 and Landsat products outside the image, and were treated as no data.")
+        hints.append(f"{layer.fill:,} pixels ({layer.fill / (w * h) * 100:.1f} %) have {which} at exactly {' or '.join(f'{v:g}' for v in sorted(layer.fill_values))}, "
+                     + ("the fill value of Sentinel-2 and Landsat products outside the image," if layer.fill_values == {0.0} else "values written where there is no data,")
+                     + " and were treated as no data.")
     s = summarize_large(vals)
     view = layer.view
     warnings = list(r.meta.warnings)
@@ -256,8 +260,8 @@ def scaling_notes(dates: list[tuple[str, str | None]]) -> list[str]:
                    + "; ".join(f"{f}: {SCALING_TEXT.get(k or '', k)}" for f, k in dates) + ".")
     unknown = [f for f, k in dates if k == "s2-unknown"]
     if unknown:
-        out.append(f"For {', '.join(unknown)} it could not be told whether the 2022 Sentinel-2 offset (−1000) is present (no water or deep shadow "
-                   "in the scene). If it is, those dates read lower than they should, which looks like a drop; check before reading a change.")
+        out.append(f"For {', '.join(unknown)} it could not be told whether the 2022 Sentinel-2 offset (−1000) is present (no dense vegetation, "
+                   "water or deep shadow to judge by). If it is, those dates read lower than they should, which looks like a drop; check before reading a change.")
     return out
 
 
