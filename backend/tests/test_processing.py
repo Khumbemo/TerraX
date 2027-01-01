@@ -207,7 +207,7 @@ def test_ndvi_change_reports_how_much_of_the_area_had_data(tmp_path):
     c = r["coverage"]
     assert c["area"]["pixels"] == w * h and c["area"]["ha"] == approx(ground(w * h * 0.09, tmp_path / "b.tif"), rel=REL)
     assert (c["before"]["pixels"], c["after"]["pixels"], c["both"]["pixels"]) == (1600, 1400, 1200)
-    assert c["share"] == {"before": 0.8, "after": 0.7, "both": 0.6} and c["both"]["pixels"] == r["validPixels"]
+    assert c["share"] == approx({"before": 0.8, "after": 0.7, "both": 0.6}) and c["both"]["pixels"] == r["validPixels"]
     assert r["notes"][0] == c["warning"] and c["warning"].startswith("Only 60.0 % of the image had data on both dates (earlier image 80.0 %, later image 70.0 %)")
     md = forest.forest_markdown(r, ["a", "b"])
     # 1,200 cells of 30 m = 108 ha of grid, 108.06 ha of ground at this place (tests/areas.py: ground(108, raster) = 108.058).
@@ -363,7 +363,7 @@ def test_dnbr_reports_how_much_of_the_area_had_data(tmp_path):
     pre, post = np.full((10, 20), 0.6), np.full((10, 20), 0.2)
     post[:, :5] = np.nan  # smoke or cloud masked on the post-fire image: 25 %
     r = forest.analyze_burn(tif(tmp_path, "pre.tif", [pre]), {}, tif(tmp_path, "post.tif", [post]), {})
-    assert r["coverage"]["share"] == {"before": 1.0, "after": 0.75, "both": 0.75} and r["coverage"]["both"]["pixels"] == r["validPixels"] == 150
+    assert r["coverage"]["share"] == approx({"before": 1.0, "after": 0.75, "both": 0.75}) and r["coverage"]["both"]["pixels"] == r["validPixels"] == 150
     assert r["notes"][0].startswith("Only 75.0 % of the image had data on both dates (pre-fire image 100.0 %, post-fire image 75.0 %); burn severity is measured")
     assert "| With data on the pre-fire / post-fire image | 100.0 % / 75.0 % |" in forest.forest_markdown(r, ["pre", "post"])
 

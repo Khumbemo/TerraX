@@ -62,11 +62,16 @@ interface ForestResult {
   /** The largest loss or burned patches (all of them are in the CSV download). */
   patchTable?: PatchRow[];
   /** Loss per step from one image to the next, when images in between were given (NDVI change). */
-  lossBySteps?: ({ from: string; to: string } & AreaUnit)[] | null;
+  lossBySteps?: ({ from: string; to: string; maybeEarlier?: AreaUnit; forestSeen?: number } & AreaUnit)[] | null;
   notes: string[];
 }
 
 const perPixelHa = (a?: AreaUnit | null) => (a && a.ha !== null && a.pixels ? a.ha / a.pixels : null);
+/** `part` of `whole` in percent of the land, or of the cells where the area is not known: cells of a grid in degrees differ in size. */
+const share = (part: AreaUnit, whole?: AreaUnit | null) => {
+  const ratio = !whole ? NaN : part.ha === null || whole.ha === null ? part.pixels / whole.pixels : part.ha / whole.ha;
+  return Number.isFinite(ratio) ? `${(ratio * 100).toFixed(2)} %` : '—';
+};
 const pct = (v: number) => `${(v * 100).toFixed(1)} %`;
 
 function CoverageStat({ c, area }: { c: NonNullable<ForestResult['coverage']>; area: string }) {
@@ -399,7 +404,7 @@ export default function ForestLossTool({ onOutput, boundary }: Props) {
               <>
                 <Stat label="Forest at start" value={formatArea(result.forestBefore)} />
                 <Stat label="Forest loss" value={formatArea(result.loss)} tone="bad" />
-                <Stat label="Share of forest lost" value={result.forestBefore.pixels ? `${((result.loss.pixels / result.forestBefore.pixels) * 100).toFixed(2)} %` : '—'} tone="bad" />
+                <Stat label="Share of forest lost" value={share(result.loss, result.forestBefore)} tone="bad" />
                 <Stat label="Vegetation gain" value={formatArea(result.gain)} tone="good" />
                 {result.coverage && <CoverageStat c={result.coverage} area={formatArea(result.coverage.area)} />}
               </>
@@ -415,7 +420,7 @@ export default function ForestLossTool({ onOutput, boundary }: Props) {
               <>
                 <Stat label="Forest in 2000" value={formatArea(result.baseline)} />
                 <Stat label="Total loss" value={formatArea(result.totalLoss)} tone="bad" />
-                <Stat label="Share lost" value={result.baseline?.pixels ? `${((result.totalLoss.pixels / result.baseline.pixels) * 100).toFixed(2)} %` : '—'} tone="bad" />
+                <Stat label="Share lost" value={share(result.totalLoss, result.baseline)} tone="bad" />
                 <Stat label="Years with loss" value={String(result.byYear.length)} />
               </>
             )}
@@ -432,6 +437,11 @@ export default function ForestLossTool({ onOutput, boundary }: Props) {
             </figcaption>
           </figure>
 
+          {result.mode === 'burn' && (
+            <p className="field-hint" id="forest-burn-hint">
+              Clear-cuts, storms and insects lower NBR too and count as burned here. Make sure that there was a fire, and use a boundary around it.
+            </p>
+          )}
           {result.mode === 'ndvi' && <p className="field-hint">Mean ΔNDVI across all compared pixels: {fmt(result.meanDelta)}.</p>}
 
           <div className="button-row">
@@ -454,7 +464,9 @@ export default function ForestLossTool({ onOutput, boundary }: Props) {
                   <tr>
                     <th>From</th>
                     <th>To</th>
-                    <th>Loss</th>
+                    <th>Loss first seen</th>
+                    <th title="No data (cloud) on the image before, so the loss may belong to an earlier step">Maybe earlier</th>
+                    <th title="Share of the starting forest with data on the “To” image">Forest in view</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -463,6 +475,8 @@ export default function ForestLossTool({ onOutput, boundary }: Props) {
                       <td>{s.from}</td>
                       <td>{s.to}</td>
                       <td>{formatArea(s)}</td>
+                      <td>{s.maybeEarlier?.pixels ? formatArea(s.maybeEarlier) : '—'}</td>
+                      <td>{s.forestSeen === undefined ? '—' : pct(s.forestSeen)}</td>
                     </tr>
                   ))}
                 </tbody>

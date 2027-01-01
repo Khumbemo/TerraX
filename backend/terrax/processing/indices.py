@@ -133,6 +133,11 @@ S2_SCALE, S2_OFFSET_DN = 10_000.0, 1000.0
 #: The darkest natural surfaces (clear water in the NIR and SWIR, deep shadow) reflect under about 0.02, so with the
 #: offset a scene's darkest values sit between 1000 and about 1200.
 S2_DARK_DN = 200.0
+#: Ground that reflects 0.10 to 0.12 stores the same numbers without the offset, so a few dark values prove nothing. Water and
+#: deep shadow are dark in every band: at least this share of the cells must be, in an image of at least so many cells. Measured on
+#: 130 real scenes, each in both formats, in cut-outs without vegetation: the darkest values alone were wrong in 46 % of those of
+#: 24 × 24 cells, 31 % of 100 × 100 and 21 % of 400 × 400; with this share in 6, 1.4 and 0 % (20, 8 and 0 % on the last 40 scenes).
+S2_DARK_SHARE, S2_DARK_MIN_CELLS = 0.01, 160_000
 #: ESA added the offset so that negative reflectance is not cut off, so scenes that carry it do hold values under 1000:
 #: up to 7 % of a band in low winter sun. Few lie under 800 (reflectance −0.02), while without the offset dark ground and
 #: water do. TerraX's own limits, set on 90 random L2A scenes whose metadata give the offset. Not proof: in steep mountains
@@ -183,7 +188,7 @@ class OffsetUnknown(ValueError):
         names = ", ".join(r.meta.filename for r in images)
         one = len(images) == 1
         super().__init__(
-            f"TerraX cannot tell whether 1000 was added to the Sentinel-2 numbers of {names}: {'it shows' if one else 'they show'} no dense vegetation, water or "
+            f"TerraX cannot tell whether 1000 was added to the Sentinel-2 numbers of {names}: {'it shows' if one else 'they show'} too little dense vegetation, water or "
             f"deep shadow to judge by. Index values depend on it, so choose it for {'this image' if one else 'each of these images'} under “Sentinel-2 numbers” "
             "and run again.")
 
@@ -244,8 +249,9 @@ def _judge_scale(samples: list[np.ndarray], plants: tuple[np.ndarray, np.ndarray
 
     The offset is judged from the data, since a GeoTIFF exported from an L2A product keeps no metadata: first from the
     red of dense vegetation, when `plants` gives the image's red and near-infrared bands; then from its darkest values:
-    more than a trace below S2_NO_OFFSET_DN means there is no offset, otherwise darkest values below 1000 + S2_DARK_DN are
-    what dark surfaces give with it. A scene with neither vegetation nor dark surfaces (a desert, full cloud) cannot tell."""
+    more than a trace below S2_NO_OFFSET_DN means there is no offset, otherwise places below 1000 + S2_DARK_DN in every band
+    are what water and shadow give with it. A scene with neither vegetation nor such places (a desert, full cloud), or a
+    small one, cannot tell."""
     if looks_landsat_c2(samples):
         return LANDSAT_C2_L2[0], LANDSAT_C2_L2[1], LANDSAT_NOTE, "landsat"
     tops, floors, dark = [], [], 0.0
@@ -271,14 +277,27 @@ def _judge_scale(samples: list[np.ndarray], plants: tuple[np.ndarray, np.ndarray
     if dark > S2_NO_OFFSET_SHARE:
         return 1 / S2_SCALE, 0.0, ("Band values look like reflectance × 10,000 (as in Sentinel-2 L2A) and were divided by 10,000; values far below 1000 occur, "
                                    "so they carry no processing-baseline offset."), "s2"
-    if floor < S2_OFFSET_DN + S2_DARK_DN:
+    if floor < S2_OFFSET_DN + S2_DARK_DN and _dark_places(samples):
         return 1 / S2_SCALE, -S2_OFFSET_DN / S2_SCALE, (
             f"Band values look like Sentinel-2 L2A digital numbers with the processing-baseline offset (products since January 2022): the darkest "
             f"surfaces sit at {floor:,.0f}, near 1000, where water and shadow fall once 1000 is added, so reflectance = (DN − 1000) / 10,000. "
             "Without removing it, normalised-difference indices shrink towards 0."), "s2-offset"
     return 1 / S2_SCALE, 0.0, (
         f"Band values look like reflectance × 10,000 and were divided by 10,000. Whether they carry the 2022 processing-baseline offset (−1000) cannot "
-        f"be told from this scene (its darkest values are {floor:,.0f}: no dense vegetation, water or deep shadow to judge by)."), "s2-unknown"
+        f"be told from this scene (its darkest values are {floor:,.0f}: too little dense vegetation, water or deep shadow to judge by)."), "s2-unknown"
+
+
+def _dark_places(samples: list[np.ndarray]) -> bool:
+    """Whether enough of the image is as dark as water or deep shadow in every band, once 1000 has been added."""
+    if len({a.shape for a in samples}) > 1:
+        return False
+    seen, dark = np.ones(samples[0].shape, dtype=bool), np.ones(samples[0].shape, dtype=bool)
+    with np.errstate(invalid="ignore"):
+        for a in samples:
+            seen &= a > 0
+            dark &= a <= S2_OFFSET_DN + S2_DARK_DN
+    n = int(seen.sum())
+    return n >= S2_DARK_MIN_CELLS and int((seen & dark).sum()) >= S2_DARK_SHARE * n
 
 
 @dataclass

@@ -18,16 +18,25 @@ def _land(seed: int, low: float, mid: float) -> np.ndarray:
     return (low + np.random.default_rng(seed).gamma(4, (mid - low) / 4, (N, N))).astype(np.float32)
 
 
+def _flooded(a, b):
+    """Both bands with water on a twentieth of the scene: a reflectance under 0.02 in every band, stored with 1000 added. Dark
+    ground alone no longer counts as a sign of the offset (test_forest_examined.py)."""
+    rng = np.random.default_rng(10)
+    for band in (a, b):
+        band[: N // 20] = rng.uniform(1005, 1150, (N // 20, N))
+    return a, b
+
+
 def test_one_dark_column_does_not_decide_for_the_image():
     """The sample took every 200th value of a 2,000-wide grid, which are ten whole columns. In a scene of 9 November 2023
     (T46RFR) the first of them ran along the dark rim of the swath, and the offset was missed."""
-    green, swir = _land(1, 1100, 1900), _land(2, 1060, 2900)
+    green, swir = _flooded(_land(1, 1100, 1900), _land(2, 1060, 2900))
     green[:, 0] = np.linspace(900, 999, N)
     assert reflectance_scale([green, swir])[3] == "s2-offset"
 
 
 def test_an_image_is_judged_the_same_whichever_way_it_is_turned():
-    green, swir = _land(1, 1100, 1900), _land(2, 1060, 2900)
+    green, swir = _flooded(_land(1, 1100, 1900), _land(2, 1060, 2900))
     green[:, 0] = np.linspace(900, 999, N)
     kinds = {reflectance_scale([np.rot90(green, k), np.rot90(swir, k)])[3] for k in range(4)}
     assert kinds == {"s2-offset"}
@@ -35,7 +44,7 @@ def test_an_image_is_judged_the_same_whichever_way_it_is_turned():
 
 def test_slightly_negative_reflectance_is_expected_with_the_offset():
     """3 to 7 % of the values of a real scene with low winter sun (T16TFS, 30 December 2026) lie between 820 and 1000."""
-    green, nir = _land(3, 1000, 2200), _land(4, 1000, 3000)
+    green, nir = _flooded(_land(3, 1000, 2200), _land(4, 1000, 3000))
     rng = np.random.default_rng(5)
     for band in (green, nir):
         dark = rng.random((N, N)) < 0.05

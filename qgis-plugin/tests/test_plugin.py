@@ -130,6 +130,54 @@ class TerraxProcessing(unittest.TestCase):
         labels = {c.label for c in dates.renderer().classes()}
         self.assertIn("Drop first seen 2021-03-09", labels)
 
+    def tif(self, name: str, bands: list, res: float = 30) -> QgsRasterLayer:
+        """Bands given as rows of numbers, written as a UInt16 GeoTIFF."""
+        import numpy as np
+        from osgeo import gdal, osr
+
+        path = os.path.join(tempfile.mkdtemp(prefix="terrax-made-"), name)
+        h, w = bands[0].shape
+        ds = gdal.GetDriverByName("GTiff").Create(path, w, h, len(bands), gdal.GDT_UInt16)
+        srs = osr.SpatialReference()
+        srs.ImportFromEPSG(32646)
+        ds.SetProjection(srs.ExportToWkt())
+        ds.SetGeoTransform((603000, res, 0, 2846000, 0, -res))
+        for i, b in enumerate(bands, 1):
+            ds.GetRasterBand(i).WriteArray(b.astype(np.uint16))
+        ds = None
+        layer = QgsRasterLayer(path, name)
+        assert layer.isValid(), name
+        return layer
+
+    def result(self) -> dict:
+        return json.loads(Path(self.out, "result.json").read_text())["result"]
+
+    def test_hansen_layers_reach_the_tool_in_the_right_order(self):
+        import numpy as np
+
+        years = np.zeros((40, 50))
+        years[5:15, 5:25] = 12  # 200 cells lost in 2012
+        self.run_alg("hansenloss", {"TREECOVER": self.tif("cover.tif", [np.full((40, 50), 45)]), "LOSSYEAR": self.tif("year.tif", [years])})
+        r = self.result()
+        self.assertEqual((r["baseline"]["pixels"], r["totalLoss"]["pixels"], [y["year"] for y in r["byYear"]]), (2000, 200, [2012]))
+
+    def test_the_sentinel_2_numbers_can_be_set_for_each_image(self):
+        """Dry ground (red 0.20, NIR 0.28; then red 0.24, NIR 0.26) cannot tell whether 1000 was added: TerraX asks, and the setting answers."""
+        import numpy as np
+        from qgis.core import QgsProcessingException
+
+        flat = lambda v: np.full((60, 60), v) + np.random.default_rng(1).integers(-9, 10, (60, 60))
+        before, after = self.tif("s2_2021.tif", [flat(2000), flat(2800)]), self.tif("s2_2023.tif", [flat(3400), flat(3600)])
+        images = {"BEFORE": before, "AFTER": after, "RED": 1, "NIR": 2}
+        with self.assertRaisesRegex(QgsProcessingException, "Sentinel-2 numbers"):
+            self.run_alg("forestchange", images)
+        self.run_alg("forestchange", {**images, "S2_BEFORE": 2, "S2_AFTER": 1})
+        self.assertAlmostEqual(self.result()["meanDelta"], 0.02 / 0.50 - 0.08 / 0.48, places=3)
+        with self.assertRaisesRegex(QgsProcessingException, "Sentinel-2 numbers"):
+            self.run_alg("burnseverity", {"PRE": before, "POST": after, "SWIR2": 1, "NIR": 2})
+        self.run_alg("burnseverity", {"PRE": before, "POST": after, "SWIR2": 1, "NIR": 2, "S2_PRE": 2, "S2_POST": 1})
+        self.assertAlmostEqual(self.result()["meanDnbr"], 0.08 / 0.48 - 0.02 / 0.50, places=3)
+
     def test_burn_severity_contours_and_radar_change(self):
         self.run_alg("burnseverity", {"PRE": raster("burn_nbr_pre_synthetic.tif"), "POST": raster("burn_nbr_post_synthetic.tif")})
         (burn,) = loaded("burn severity")

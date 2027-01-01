@@ -35,7 +35,8 @@ _S2 = ('auto | added | none: whether 1000 was added to the stored Sentinel-2 num
 #: is read by the tool (tests/test_local.py checks the table against the tool sources).
 TOOLS: dict[str, dict[str, Any]] = {
     "forest": {"summary": "Forest loss between two dates (NDVI change), Hansen loss by year, or burn severity (dNBR); CO₂ emissions from the loss",
-               "inputs": {"a": "earlier image (NDVI, or red/NIR bands; the Hansen treecover2000 or pre-fire NBR)", "b": "later image (the Hansen lossyear or post-fire NBR)",
+               "inputs": {"a": "earlier image (NDVI, or red/NIR bands); burn: pre-fire NBR, or NIR/SWIR2 bands; hansen: the lossyear layer",
+                          "b": "later image; burn: the post-fire one; hansen: the treecover2000 layer (optional)",
                           "biomass": "optional above-ground biomass map (t/ha, e.g. the canopy tool's agb_mg_ha.tif) for CO₂ emissions",
                           "forestMap": "optional forest map at the start: tree cover %, canopy height (m) or a class map (NDVI mode)",
                           "between": "optional list of images dated between a and b, date in each file name (NDVI mode): loss is then a drop from any image to the next"},

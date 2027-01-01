@@ -48,6 +48,8 @@ def test_zero_filled_edge_is_not_water(client, tmp_path, product, bands):
     edge[:, :30] = True
     data = _optical(PRODUCTS[product], edge)
     params = {"mode": "optical", "bands": bands, "quality": False}
+    if product == "s2-since-2022":  # too small an image to judge that 1000 was added: TerraX would ask
+        params["s2Offset"] = "added"
     ref = run(client, "water", {"a": _tif(tmp_path, client, "declared.tif", data, 30, nodata=0)}, params)
     got = run(client, "water", {"a": _tif(tmp_path, client, "zero.tif", data, 30, nodata=None)}, params)
     cls = _classes(client, got)
