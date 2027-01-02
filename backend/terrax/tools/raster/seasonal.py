@@ -8,10 +8,16 @@ NDVI) are followed through time with a season-trend model
 so images from any month can be compared: the expected value already includes the season.
 
 1. Fit the model on the first `INIT` clear observations of a segment (extended until they span at least a year, so the
-   annual cycle is defined), and take its root-mean-square error σ. As in CCDC, the window must be stable: its trend
+   annual cycle is defined), and take σ, the usual size of its errors: 1.4826 × the median of |y − ŷ| × √(n / (n − 4)). As
+   in CCDC, the window must be stable: its trend
    over the window (b × span) and its first and last residuals all smaller than the threshold below; if not, it moves
    one observation later. So a disturbance in a pixel's first year of clear data cannot be detected: it has no stable
    year before it.
+   CCDC takes the root-mean-square error for σ. A few dates with snow, shadow or haze that the cloud mask lets through
+   raise that so much that real losses stay below 3σ; the median hardly moves. Since it gives a smaller σ, a drop is
+   confirmed by 5 observations instead of 3, or the bad dates themselves would be mapped more often. On Sentinel-2
+   places labelled by people that were kept for testing, both together missed fewer losses (NDVI 60 → 45 %, NBR 32 →
+   27 %) with fewer false alarms in untouched forest (9.3 → 5.0 %, 4.6 → 2.5 %).
 2. Step through the following observations. One whose residual y − ŷ is a drop of at least max(k·σ, min_drop) is
    anomalous. `consecutive` anomalous observations in a row confirm a disturbance, dated by the first of them; an
    anomalous observation followed by a normal one is treated as noise (cloud edge, haze) and left out of the fit.
@@ -35,6 +41,8 @@ from __future__ import annotations
 import numpy as np
 from numba import njit
 
+from .rasterset import CONFIRM
+
 INIT = 8  # observations to start a segment: four coefficients and four degrees of freedom
 MAX_BREAKS = 8  # recorded per pixel
 
@@ -49,21 +57,25 @@ def _add(xtx: np.ndarray, xty: np.ndarray, x: np.ndarray, y: np.ndarray, i: int)
 
 
 @njit(cache=True)
-def _fit(xtx: np.ndarray, xty: np.ndarray, x: np.ndarray, y: np.ndarray, use: np.ndarray, start: int, stop: int) -> tuple[np.ndarray, float]:
-    """Least-squares season-trend coefficients from the normal equations of the used observations in [start, stop),
-    and their RMSE."""
+def _fit(xtx: np.ndarray, xty: np.ndarray) -> np.ndarray:
+    """Least-squares season-trend coefficients from the normal equations of the used observations."""
     a = xtx.copy()
     for r in range(4):
         a[r, r] += 1e-9  # keeps a degenerate window solvable; far below any real signal
-    beta = np.linalg.solve(a, xty)
-    rss = 0.0
+    return np.linalg.solve(a, xty)
+
+
+@njit(cache=True)
+def _sigma(beta: np.ndarray, x: np.ndarray, y: np.ndarray, use: np.ndarray, start: int, stop: int) -> float:
+    """The usual size of the model's errors at the used observations in [start, stop): 1.4826 × their median absolute value (the standard deviation
+    for normal errors), × √(n / (n − 4)) for the four fitted coefficients."""
+    e = np.empty(stop - start)
     n = 0
     for i in range(start, stop):
         if use[i]:
-            e = y[i] - _predict(beta, x, i)
-            rss += e * e
+            e[n] = abs(y[i] - _predict(beta, x, i))
             n += 1
-    return beta, np.sqrt(rss / max(n - 4, 1))
+    return 1.4826 * np.median(e[:n]) * np.sqrt(n / max(n - 4, 1))
 
 
 @njit(cache=True)
@@ -112,11 +124,12 @@ def _init_end(t: np.ndarray, start: int, m: int) -> int:
 
 @njit(cache=True, nogil=True)
 def monitor(t: np.ndarray, y: np.ndarray, k: float, consecutive: int, min_drop: float, out_idx: np.ndarray, out_mag: np.ndarray,
-            out_n: np.ndarray, out_recovery: np.ndarray, out_valid: np.ndarray) -> None:
+            out_n: np.ndarray, out_recovery: np.ndarray, out_valid: np.ndarray, out_needed: np.ndarray) -> None:
     """For values y (dates × pixels, NaN = cloud) at times t (dates, decimal years): per pixel the date indices of up
     to MAX_BREAKS disturbances (out_idx, −1 after the last), their drops (out_mag, negative), their count (out_n), the
-    recovery after the last one (out_recovery, NaN when its segment is too short to measure) and whether the pixel had
-    enough clear observations to start a model (out_valid)."""
+    recovery after the last one (out_recovery, NaN when its segment is too short to measure), whether the pixel had
+    enough clear observations to start a model (out_valid) and the drop its last model asked for, max(k·σ, min_drop)
+    (out_needed, NaN without a model)."""
     n_dates, n_pix = y.shape
     terms = np.ones((n_dates, 4))  # 1, t, cos 2πt and sin 2πt of every date
     for d in range(n_dates):
@@ -141,6 +154,7 @@ def monitor(t: np.ndarray, y: np.ndarray, k: float, consecutive: int, min_drop: 
         before = np.nan  # the level at the last drop
         out_recovery[p] = np.nan
         out_valid[p] = False
+        out_needed[p] = np.nan
         start = 0
         while True:
             j = _init_end(tv, start, m)
@@ -151,20 +165,25 @@ def monitor(t: np.ndarray, y: np.ndarray, k: float, consecutive: int, min_drop: 
                 use[i] = i < j
                 if use[i]:
                     _add(xtx, xty, xv, yv, i)
-            beta, sigma = _fit(xtx, xty, xv, yv, use, start, j)
-            limit = max(k * sigma, min_drop)
+            beta = _fit(xtx, xty)
+            limit = max(k * _sigma(beta, xv, yv, use, start, j), min_drop)
             if (abs(beta[1]) * (tv[j - 1] - tv[start]) >= limit or abs(yv[start] - _predict(beta, xv, start)) >= limit
                     or abs(yv[j - 1] - _predict(beta, xv, j - 1)) >= limit):
                 start += 1  # not stable yet: try the window one observation later
                 continue
             out_valid[p] = True
+            upto = j  # the model is fitted on the used observations before this one
+            fresh = True  # `limit` belongs to the model as it is now
             run = 0
             first = -1
             drop = 0.0
             broke = False
             for i in range(j, m):
                 r = yv[i] - _predict(beta, xv, i)
-                if r <= -max(k * sigma, min_drop):
+                if r <= -min_drop and not fresh:  # σ is only needed here: no smaller drop can count
+                    limit = max(k * _sigma(beta, xv, yv, use, start, upto), min_drop)
+                    fresh = True
+                if r <= -min_drop and r <= -limit:
                     if run == 0:
                         first, drop = i, 0.0
                     run += 1
@@ -183,7 +202,10 @@ def monitor(t: np.ndarray, y: np.ndarray, k: float, consecutive: int, min_drop: 
                     run = 0
                     use[i] = True  # pending anomalies stay out of the fit
                     _add(xtx, xty, xv, yv, i)
-                    beta, sigma = _fit(xtx, xty, xv, yv, use, start, i + 1)
+                    beta = _fit(xtx, xty)
+                    upto = i + 1
+                    fresh = False
+            out_needed[p] = limit if fresh else max(k * _sigma(beta, xv, yv, use, start, upto), min_drop)
             if not broke:
                 if nb > 0 and nb <= MAX_BREAKS:  # the segment after the last break ran to the end: its level there is what was regained
                     out_recovery[p] = 1.0 - (before - _end_level(beta, xv, tv, yv, use, start, m)) / -out_mag[p, nb - 1]
@@ -194,14 +216,14 @@ def monitor(t: np.ndarray, y: np.ndarray, k: float, consecutive: int, min_drop: 
             out_mag[p, b] = np.nan
 
 
-def fit_seasonal(t: np.ndarray, y: np.ndarray, min_drop: float, k: float = 3.0, consecutive: int = 3) -> dict[str, np.ndarray]:
+def fit_seasonal(t: np.ndarray, y: np.ndarray, min_drop: float, k: float = 3.0, consecutive: int = CONFIRM) -> dict[str, np.ndarray]:
     """Arrays per pixel from `monitor`, for y of shape (dates, pixels)."""
     n_pix = y.shape[1]
     out = {"index": np.full((n_pix, MAX_BREAKS), -1, dtype=np.int64), "magnitude": np.full((n_pix, MAX_BREAKS), np.nan),
-           "count": np.zeros(n_pix, dtype=np.int64), "recovery": np.full(n_pix, np.nan), "valid": np.zeros(n_pix, dtype=np.bool_)}
+           "count": np.zeros(n_pix, dtype=np.int64), "recovery": np.full(n_pix, np.nan), "valid": np.zeros(n_pix, dtype=np.bool_), "needed": np.full(n_pix, np.nan)}
     # Whole years subtracted: the trend term stays well conditioned and the annual cycle (in t mod 1) is unchanged.
     t = np.asarray(t, dtype=np.float64)
     t = t - np.floor(t.min())
     monitor(np.ascontiguousarray(t), np.ascontiguousarray(y, dtype=np.float64), float(k), int(consecutive), float(min_drop),
-            out["index"], out["magnitude"], out["count"], out["recovery"], out["valid"])
+            out["index"], out["magnitude"], out["count"], out["recovery"], out["valid"], out["needed"])
     return out

@@ -12,7 +12,7 @@ from ...processing.rio import Raster
 from .. import tool
 from ..common import bands, begin_tiles, boundary, class_overlay, clean, file_ids, finish_tiles, grid_crs, mapping, number, quality, raster, s2_offsets
 from ..context import ToolContext, ToolError
-from .rasterset import analyze_breaks, analyze_stack, breaks_markdown, dataset, raster_report, stack_markdown
+from .rasterset import CONFIRM, analyze_breaks, analyze_stack, breaks_markdown, dataset, raster_report, stack_markdown
 
 
 @tool("raster")
@@ -67,7 +67,7 @@ def run_stack(ctx: ToolContext, inputs: dict, params: dict) -> dict:
         ctx.progress(0.75, "Testing every pixel for a disturbance")
         min_drop = number(params, "minDrop", 0.15, 0.01, 2, "Set the smallest drop to map between 0.01 and 2 (for NDVI, 0.15 is a common choice).")
         model = str(params.get("breakModel") or "single")
-        consecutive = int(number(params, "consecutive", 3, 2, 6, "Set the observations that confirm a disturbance between 2 and 6."))
+        consecutive = int(number(params, "consecutive", CONFIRM, 2, 6, "Set the observations that confirm a disturbance between 2 and 6."))
         try:
             b = analyze_breaks(rasters, index, bands(params, "bands"), qa, boundary(params), min_drop, model, consecutive)
         except ValueError as e:

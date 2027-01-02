@@ -1612,8 +1612,8 @@
     "date of (the )?(change|loss|disturbance)",
     "time series of images"
    ],
-   "answer": "To find **when** each place changed, load several dated images of one area in **Satellite imagery** (**Images from several dates**; the date goes in each file name) and switch on the disturbance test:\n\n- **One drop:** one abrupt drop on a trend. For images from the same season, at least 5 dates.\n- **Seasonal, several:** follows the yearly cycle of each pixel, finds several disturbances and the recovery afterwards. For images from any month, at least 11 dates over more than a year.\n\nYou get a map of the date and the disturbed area by date. Try **Try synthetic 6-date series** first.",
-   "more": "Only drops are mapped, not gains. In the seasonal method a drop is confirmed by several low clear observations in a row (3 to start with), and nothing in the first year of clear data can be detected. To count loss between a few yearly images instead, use **Forest loss** with images in between.",
+   "answer": "To find **when** each place changed, load several dated images of one area in **Satellite imagery** (**Images from several dates**; the date goes in each file name) and switch on the disturbance test:\n\n- **One drop:** one abrupt drop on a trend. For images from the same season, at least 5 dates.\n- **Seasonal, several:** follows the yearly cycle of each pixel, finds several disturbances and the recovery afterwards. For images from any month, at least 13 dates over more than a year.\n\nYou get a map of the date and the disturbed area by date. Try **Try synthetic 6-date series** first.",
+   "more": "Only drops are mapped, not gains. In the seasonal method a drop is confirmed by several low clear observations in a row (5 to start with; fewer show a recent loss sooner, with more false alarms), and nothing in the first year of clear data can be detected. To count loss between a few yearly images instead, use **Forest loss** with images in between.",
    "suggestions": [
     "How do I estimate forest loss?",
     "How do I mask clouds?"

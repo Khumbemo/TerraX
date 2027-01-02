@@ -178,7 +178,7 @@ for m in range(36):
   await openTool(page, 'Satellite imagery');
   await page.check('#stack-breaks');
   await page.selectOption('#stack-break-model', 'seasonal');
-  await expect(page.locator('#stack-consecutive')).toHaveValue('3');
+  await expect(page.locator('#stack-consecutive')).toHaveValue('5');
   await page.setInputFiles('#stack-files', out);
   await expect(page.locator('#stack-breaks-total')).toContainText('18.01 ha'); // 18 ha of UTM grid, as ground area
   await expect(page.locator('#stack-breaks-table')).toContainText('2020-07-15');

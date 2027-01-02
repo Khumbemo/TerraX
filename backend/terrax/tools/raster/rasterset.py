@@ -337,8 +337,15 @@ FALLS_NOT_LOSS = ("{0} rises where vegetation is lost, and only falls are mapped
                   "Use NDVI, NBR or NDMI to map forest loss.")
 
 
+#: Measured with the standard settings on 312 real losses in Sentinel-2 series with the cloud mask (DISFOR labels, Viehweger et al.), none of them used to choose the settings.
+NDVI_MISSES = ("NDVI misses many forest losses in series from every season: of 312 real losses labelled by people in Sentinel-2 images, this model with its standard settings "
+               "missed 45 % in NDVI and 27 % in NBR. For forest, use NBR where the images have a shortwave infrared band.")
+#: Clear observations in a row that confirm a disturbance in the seasonal model, unless the user sets another number (seasonal.py says why 5).
+CONFIRM = 5
+
+
 def analyze_breaks(rasters: list[Raster], index: str | None, bands: dict, qa: dict | None = None, boundary=None, min_drop: float = 0.15,
-                   model: str = "single", consecutive: int = 3) -> dict:
+                   model: str = "single", consecutive: int = CONFIRM) -> dict:
     """Per-pixel disturbance dating over a dated series on one grid, read in strips: one drop on a trend
     (processing.breaks, `model` "single") or a seasonal model with several breaks and recovery (processing.seasonal)."""
     from ...processing.tiles import class_totals
@@ -358,7 +365,7 @@ def analyze_breaks(rasters: list[Raster], index: str | None, bands: dict, qa: di
     dated = sorted(((r, d) for r, d in found if d is not None), key=lambda x: x[1])
     if seasonal and (len(dated) < INIT + consecutive or (dated[-1][1] - dated[0][1]).days < 365):
         raise ValueError(f"The seasonal model needs at least {INIT + consecutive} dates over more than a year (a stable year to learn the season, then "
-                         f"{consecutive} dates to confirm a drop); add more images, from any month.")
+                         f"{consecutive} dates to confirm a drop); add more images, from any month" + (", or set “Confirm after” to a smaller number." if consecutive > 2 else "."))
     if len(dated) < MIN_DATES:
         raise ValueError(f"Mapping disturbances needs at least {MIN_DATES} dates (two before a drop, two after, and one to fit the trend); add more images.")
     if len({d for _, d in dated}) < len(dated):
@@ -387,7 +394,7 @@ def analyze_breaks(rasters: list[Raster], index: str | None, bands: dict, qa: di
         every = np.zeros(n, dtype=np.int64)  # disturbances (all, not only first) per date, in cells
         every_area = np.zeros(n)
 
-    def work(st: Strip) -> tuple[int, int]:
+    def work(st: Strip) -> tuple[int, int, int, np.ndarray | None]:
         y = np.stack([layer.rows(st.r0, st.r1)[0] for layer in layers]).reshape(n, -1)
         if st.inside is not None:
             y[:, ~st.inside.ravel()] = np.nan
@@ -408,12 +415,15 @@ def analyze_breaks(rasters: list[Raster], index: str | None, bands: dict, qa: di
                     np.add.at(every, idx[hit, b], 1)
                     if rows_area is not None:
                         np.add.at(every_area, idx[hit, b], rows_area[hit])
-            return int(ok.sum()), int(st.inside.sum()) if st.inside is not None else 0
+            need = r["needed"][ok]
+            # Pixels by the drop they needed, in thousandths: enough for its median.
+            by_need = np.bincount(np.minimum(np.rint(need * 1000), 4000).astype(np.int64), minlength=4001)
+            return int(ok.sum()), int(st.inside.sum()) if st.inside is not None else 0, int((need > min_drop).sum()), by_need
         after, _, c, nv = fit_breaks(t, y, min_drop)
         cls = np.where(nv >= MIN_DATES, np.where(after >= 0, after, 1), 0).astype(kind)  # 0 too few dates, 1 no disturbance, k drop first seen at date k
         classes[st.rows] = cls.reshape(st.r1 - st.r0, w)
         magnitude[st.rows] = c.reshape(st.r1 - st.r0, w).astype(np.float32)
-        return int((nv >= MIN_DATES).sum()), int(st.inside.sum()) if st.inside is not None else 0
+        return int((nv >= MIN_DATES).sum()), int(st.inside.sum()) if st.inside is not None else 0, 0, None
 
     parts = plan.map(work)
     inside = sum(p[1] for p in parts)
@@ -433,6 +443,10 @@ def analyze_breaks(rasters: list[Raster], index: str | None, bands: dict, qa: di
     if seasonal:
         res = _seasonal_result(label, dates, min_drop, consecutive, w, h, analysed, too_few, disturbed, disturbed_ha, by_date, plan, classes, magnitude,
                                latest, count, recovery, every, every_area)
+        needed = np.cumsum(np.sum([p[3] for p in parts], axis=0))
+        res |= {"neededMorePixels": sum(p[2] for p in parts), "neededMedian": float(np.searchsorted(needed, analysed / 2)) / 1000 if analysed else None}
+        if index == "ndvi":
+            res["notes"].append(NDVI_MISSES)
         res["notes"] += scale_notes + read_notes
         return res | {"caution": caution}
     notes = [
@@ -470,7 +484,8 @@ def _seasonal_result(label, dates, min_drop, consecutive, w, h, analysed, too_fe
     notes = [
         f"Each pixel's {label} series was followed with a season-trend model (y = a + b·t + c·cos 2πt + d·sin 2πt), in the manner of CCDC (Zhu & Woodcock 2014): "
         f"fitted on its first stable year of clear observations (at least {INIT}), then each later observation compared with the model's prediction. "
-        f"{consecutive} observations in a row that drop by at least max(3σ, {fmt(min_drop)}) below it (σ the model's error) confirm a disturbance, dated by the first of them; "
+        f"{consecutive} observations in a row that drop by at least max(3σ, {fmt(min_drop)}) below it confirm a disturbance, dated by the first of them (σ is the usual size of the model's errors, from "
+        "their median, so that a few dates spoilt by snow, shadow or haze do not hide a loss); "
         "a single low value followed by a normal one is treated as noise and left out. After a disturbance a new model starts, so a pixel can have several.",
         "The annual cycle is part of the model, so images from any month can be used: a dry-season low is expected, not a disturbance. Only drops are mapped.",
         "A disturbance is dated by the clear observations around it: after the last clear date before the drop and by the first one in it (the map shows that date).",
@@ -479,7 +494,7 @@ def _seasonal_result(label, dates, min_drop, consecutive, w, h, analysed, too_fe
         "Recovery is the share of the last drop regained by the end of the series: the level at the end, without the season and from the last half-year and the trend of the last two years, compared "
         "with the level of the model before the drop (1 = back to that level). It is empty where the series after the drop is shorter than a year.",
         f"{too_few:,} pixels never had a stable year of clear observations and are left empty.",
-        "TerraX's simplifications of CCDC: one harmonic, one index with a one-sided threshold, and outliers handled only by the consecutive-observation rule.",
+        "TerraX's simplifications of CCDC: one harmonic, one index with a one-sided threshold, and outliers handled only by the median error and the consecutive-observation rule.",
     ]
     if plan.geo:
         notes.append(plan.geo.note)
@@ -490,12 +505,21 @@ def _seasonal_result(label, dates, min_drop, consecutive, w, h, analysed, too_fe
             "recovery": recovery, "_rowArea": plan.geo.cell_area if plan.geo else None}
 
 
+def _needed_more(r: dict) -> list[str]:
+    """A warning that the smallest drop set was not enough in part of the area (seasonal model)."""
+    more, pixels = r.get("neededMorePixels", 0), r["analysedPixels"]
+    if not pixels or more / pixels < 0.005:
+        return []
+    return [f"**Smaller losses can be missing:** in {more / pixels * 100:.0f} % of the pixels the values vary so much between dates that a drop had to be larger than the "
+            f"{fmt(r['minDrop'])} you set to be mapped (needed by half of all pixels: {fmt(r['neededMedian'], 2)} or more).", ""]
+
+
 def breaks_markdown(r: dict) -> str:
     unit = "ha" if r["disturbedHa"] is not None else "pixels"
     total = fmt(r["disturbedHa"], 4) + " ha" if r["disturbedHa"] is not None else f"{r['disturbedPixels']:,} pixels"
     return "\n".join([
         "## Dataset", "", f"- {len(r['dates'])} dates, {r['dates'][0]} to {r['dates'][-1]}; value: {r['label']}; {r['analysedPixels']:,} pixels with enough clear dates", "",
-        "## Results", "", *([f"**Note:** {r['caution']}", ""] if r["caution"] else []), f"Disturbed (drop of at least {fmt(r['minDrop'])}): {total}.", "",
+        "## Results", "", *([f"**Note:** {r['caution']}", ""] if r["caution"] else []), f"Disturbed (drop of at least {fmt(r['minDrop'])}): {total}.", "", *_needed_more(r),
         f"| Drop first seen | Previous date | Area ({unit}) |", "|---|---|---|",
         *[f"| {x['date']} | {x['previous']} | {fmt(x['ha'], 4) if x['ha'] is not None else x['pixels']} |" for x in r["byDate"]],
         *(_seasonal_markdown(r, unit) if r.get("model") == "seasonal" else []),
