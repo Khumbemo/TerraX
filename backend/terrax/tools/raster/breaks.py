@@ -13,7 +13,11 @@ information criterion wins,
 
     BIC0 = n·ln(RSS0/n) + 2·ln n,    BIC1 = n·ln(RSS1/n) + 4·ln n,
 
-and a pixel is marked disturbed when M1 wins and the shift is a drop of at least `min_drop` (c ≤ −min_drop). The
+and a pixel is marked disturbed when M1 wins, the shift is a drop of at least `min_drop` (c ≤ −min_drop) and the values
+really fell. With a handful of dates the criterion alone takes ordinary differences between years, and growth that levels
+off, for a drop. So the first two valid values from t_k on must lie below every valid value before it, the first of them by
+min_drop / 3; or, where the place was once barer (forest that grew up and was cut again), both at least `min_drop` below
+the last two valid values before it. The
 disturbance happened after the last date before t_k and by t_k; the map gives that interval, not a day.
 
 References: Verbesselt J, Hyndman R, Newnham G, Culvenor D (2010) Detecting trend and seasonal changes in satellite
@@ -95,6 +99,14 @@ def fit_breaks(t: np.ndarray, y: np.ndarray, min_drop: float) -> tuple[np.ndarra
     # The observed dates around the break: first valid at index ≥ k, last valid at index < k.
     idx = np.arange(n_dates)[:, None]
     kb = np.where(disturbed, best_k, n_dates)[None, :]
-    after = np.where(w & (idx >= kb), idx, n_dates).min(axis=0)
-    before = np.where(w & (idx < kb), idx, -1).max(axis=0)
+    later, earlier = w & (idx >= kb), w & (idx < kb)
+    after = np.where(later, idx, n_dates).min(axis=0)
+    before = np.where(earlier, idx, -1).max(axis=0)
+    # Whether the values really fell. A place marked disturbed has two valid dates or more on each side; elsewhere nothing is read from this.
+    nth_later, nth_earlier = np.cumsum(later, axis=0), np.cumsum(earlier[::-1], axis=0)[::-1]
+    first = np.where(later & (nth_later == 1), yv, -np.inf).max(axis=0)
+    second = np.where(later & (nth_later == 2), yv, -np.inf).max(axis=0)
+    lowest = np.where(earlier, yv, np.inf).min(axis=0)
+    last_two = np.where(earlier & (nth_earlier <= 2), yv, np.inf).min(axis=0)
+    disturbed &= ((first < lowest - min_drop / 3) & (second < lowest)) | (np.maximum(first, second) <= last_two - min_drop)
     return (np.where(disturbed, after, -1), np.where(disturbed, before, -1), np.where(disturbed, best_c, np.nan), nv.astype(np.int64))
