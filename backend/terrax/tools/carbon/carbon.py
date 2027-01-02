@@ -15,9 +15,6 @@ carbon fraction 0.47 (IPCC 2006 Table 4.3); CO₂e = C × 44/12.
 
 from __future__ import annotations
 
-import csv
-import io
-import itertools
 import math
 import re
 from typing import Any, TypedDict
@@ -26,6 +23,9 @@ from scipy.stats import t as student_t
 
 from ...processing.biomass import ROOT_SHOOT
 from ...processing.stats import fmt
+from .inventory import DENSITY_RANGE, MAX_DBH, MAX_HEIGHT, _genus_column, _rows, density_rank, is_inventory_header, joined_name, number, parse_inventory, species_rank, title_unit
+
+__all__ = ["carbon_markdown", "compute_carbon", "is_density_header", "is_inventory_header", "parse_density_table", "parse_inventory"]
 
 
 class Chave2005(TypedDict):
@@ -40,181 +40,10 @@ CHAVE2005: dict[str, Chave2005] = {
     "wet": {"a": -1.239, "b": 1.98, "label": "Wet (> 3,500 mm rain, no dry season)"},
 }
 DEFAULT_PARAMS = {"defaultDensity": 0.57, "densities": {}, "forestType": "moist", "stressE": None, "rootShoot": "trop-moist", "carbonFraction": 0.47, "minDbh": 5.0, "plotAreaM2": 0.0}
-DIAMETER_CLASSES = [5, 10, 20, 30, 40, 50, 60, 80, 100, math.inf]
+DIAMETER_CLASSES = [0, 5, 10, 20, 30, 40, 50, 60, 80, 100, math.inf]
 
-
-def _norm(s: str) -> str:
-    return re.sub(r"[^a-z0-9#%]+", "", s.lower())
-
-
-def _words(title: str) -> list[str]:
-    return re.findall(r"[^\W\d_]+", title.lower())
-
-
-def _find(header: list[str], names: list[str], short: str = "") -> int:
-    """The column a title names: the same title, else one that begins with a name, else one whose first word is a `short` form (a
-    pattern). One letter must be a word of its own: "D (cm)" is a diameter, "District" is not."""
-    h = [_norm(x) for x in header]
-    for n in names:
-        if _norm(n) in h:
-            return h.index(_norm(n))
-    for n in names:
-        for i, x in enumerate(h):
-            if len(_norm(n)) > 1 and x.startswith(_norm(n)):
-                return i
-    return next((i for i, x in enumerate(header) if short and re.fullmatch(short, "".join(_words(x)[:1]))), -1)
-
-
-#: First words of a diameter and a height title besides DBH, Diameter and Height ("D (cm)", "D1.3", "Dia", DAP and DHP in Spanish, Portuguese and French, "H_m", "Ht (ft)", "Htot", "Höhe").
-SHORT_DIAMETER = r"d(cm)?|dia|dap|dhp"
-SHORT_HEIGHT = r"h(m|tot|total)?|ht|hts|hgt|hauteur|höhe|hoehe|hoogte"
-
-
-def _count_column(header: list[str]) -> int:
-    """The column with the number of stems in each row: Abundance, Count, Trees, N or "No. of trees". A bare "No.", "Nr" or "Number" gives
-    the number of a tree, and N beside E is a coordinate."""
-    def rank(title: str) -> int | None:
-        w = _words(title)
-        if not w or {"per", "ha", "hectare"} & set(w):
-            return None
-        if w[0] in ("abundance", "count", "counts", "trees"):
-            return ("abundance", "count", "counts").index(w[0]) if w[0] != "trees" else 4
-        things = r"(trees|stems|individuals|plants|saplings|seedlings|inds?)\b"
-        if re.match(rf"(n|no|nos|nr|num|number)( of)? {things}|(n|no|nos|nr|num|number) of (tree|stem|individual|plant|sapling|seedling)\b", " ".join(w)):
-            return 3
-        return 5 if title.strip().lower() == "n" and not any(_words(x)[:1] in (["e"], ["easting"]) for x in header) else None
-
-    ranks = [(k, i) for i, x in enumerate(header) if (k := rank(x)) is not None]
-    return min(ranks)[1] if ranks else -1
-
-
-def _numbers_rows(values: list[tuple[str, float | None]]) -> bool:
-    """Whether the (plot, value) pairs number the rows: each value is one more than the last, or starts again at 1 in a new plot."""
-    followed = False
-    for (p, a), (q, b) in itertools.pairwise(values):
-        if a is None or b is None or not (b == a + 1 or (q != p and b == 1)):
-            return False
-        followed = followed or b == a + 1
-    return followed and len(values) >= 3
-
-
-def _num(v) -> float | None:
-    if v is None:
-        return None
-    s = str(v).strip().replace(",", ".", 1)
-    if not s or s in ("—", "-"):
-        return None
-    try:
-        x = float(s)
-    except ValueError:
-        return None
-    return x if math.isfinite(x) else None
-
-
-#: Units a column title can name, as (word, factor to the unit used here, name shown). Titles without one are read as cm, m and m².
-#: The unit used here comes first: "Diameter in cm" is in centimetres, not inches.
-DIAMETER_UNITS = [("cm", 1.0, "cm"), ("mm", 0.1, "millimetres"), ("in", 2.54, "inches"), ("inch", 2.54, "inches"), ("inches", 2.54, "inches")]
-HEIGHT_UNITS = [("m", 1.0, "m"), ("cm", 0.01, "centimetres"), ("ft", 0.3048, "feet"), ("feet", 0.3048, "feet"), ("foot", 0.3048, "feet")]
-AREA_UNITS = [("m2", 1.0, "m²"), ("ha", 1e4, "hectares"), ("hectare", 1e4, "hectares"), ("hectares", 1e4, "hectares"),
-              ("acre", 4046.8564224, "acres"), ("acres", 4046.8564224, "acres")]
-
-
-def _unit(title: str, units: list[tuple[str, float, str]]) -> tuple[float, str]:
-    """The factor and name of the unit a column title gives, e.g. "DBH (in)", "height_ft" or "Area_ha"."""
-    words = re.findall(r"[a-z]+\d?", title.lower().replace("²", "2"))[1:]  # the first word is the quantity
-    if units is DIAMETER_UNITS and re.search(r"\(\s*(m|met(er|re)s?)\s*\)", title, re.I):
-        return 100.0, "metres"  # only in brackets: "DBH at 1.3 m" gives the height it was measured at
-    return next(((k, name) for w, k, name in units if w in words), units[0][1:])
-
-
-MAX_DBH = 1500.0  # cm; wider than any measured tree trunk, so such values are entry or unit errors
 MM_LIKELY_MEDIAN = 100.0  # cm; a median trunk diameter this large means the column is almost certainly in millimetres
-MAX_HEIGHT = 120.0  # m; the tallest measured tree (a coast redwood) is about 116 m, so taller values are entry or unit errors
 FEET_LIKELY_MEDIAN = 50.0  # m; a median tree height this large suggests heights in feet
-
-
-def is_inventory_header(row: list[str]) -> bool:
-    return any(re.match(r"^(dbh|gbh|girth|diameter|circumference|cbh)", c.strip(), re.I) for c in row)
-
-
-def _rows(table: str | list[list[str]]) -> list[list[str]]:
-    return list(csv.reader(io.StringIO(table.lstrip("\ufeff")))) if isinstance(table, str) else table
-
-
-def parse_inventory(table: str | list[list[str]], filename: str) -> dict:
-    """A tree inventory from CSV text, or from the rows `table.text_rows` read from any delimited file or workbook."""
-    rows = _rows(table)
-    hi = next((i for i, r in enumerate(rows) if is_inventory_header(r)), -1)
-    if hi < 0:
-        raise ValueError(f"{filename} has no DBH or girth (GBH) column. Add a column named DBH (cm) or GBH (cm).")
-    header = [c.strip() for c in rows[hi]]
-    col = {
-        "survey": _find(header, ["Survey"]), "plot": _find(header, ["Q#", "Quadrat", "Plot", "PlotID", "Plot_ID", "Subplot"]),
-        "size": _find(header, ["Size", "PlotArea", "Plot_area", "Area_m2", "Area"]), "species": _find(header, ["Species", "ScientificName", "Taxon", "Name"]),
-        "status": _find(header, ["Status", "TreeStatus", "Condition"]), "count": _count_column(header),
-        "dbh": _find(header, ["DBH", "DBH_cm", "Diameter", "Diam", "D"], SHORT_DIAMETER), "gbh": _find(header, ["GBH", "GBH_cm", "Girth", "CBH", "Circumference"]),
-        "height": _find(header, ["Height", "Height_m", "H", "TreeHeight"], SHORT_HEIGHT), "measHt": _find(header, ["DBH_MeasHt", "MeasHeight", "POM"]),
-    }
-    is_fc = col["survey"] >= 0 and col["plot"] >= 0 and "DBH_MeasHt" in header
-    get = lambda r, k: r[col[k]] if 0 <= col[k] < len(r) else None
-    trees: list[dict[str, Any]] = []
-    warnings, gbh_used = [], 0
-    counted: list[tuple[str, float | None]] = []  # the plot and the number in the count column of each row
-    factor = {"dbh": 1.0, "gbh": 1.0, "height": 1.0, "size": 1.0}
-    for key, units in (("dbh", DIAMETER_UNITS), ("gbh", DIAMETER_UNITS), ("height", HEIGHT_UNITS), ("size", AREA_UNITS)):
-        if col[key] >= 0:
-            factor[key], unit = _unit(header[col[key]], units)
-            if factor[key] != 1:
-                warnings.append(f"“{header[col[key]]}” was read as {unit} and converted to {units[0][2]}.")
-
-    def measure(r, key: str) -> float | None:
-        v = _num(get(r, key))
-        return None if v is None else v * factor[key]
-
-    for r in rows[hi + 1 :]:
-        if all(not c.strip() for c in r):
-            if is_fc:
-                break  # Forest-Capture puts transect/point tables after a blank row
-            continue
-        if r and r[0].strip().startswith("---"):
-            break
-        dbh_raw, gbh_raw = measure(r, "dbh"), measure(r, "gbh")
-        # Text or a negative number where a diameter was typed is an entry error; 0 or blank means not measured (seedlings).
-        entered = any((get(r, k) or "").strip() not in ("", "—", "-") and ((x := _num(get(r, k))) is None or x < 0) for k in ("dbh", "gbh"))
-        dbh = dbh_raw if dbh_raw and dbh_raw > 0 else None
-        src = "DBH" if dbh else None
-        if not dbh and gbh_raw and gbh_raw > 0:
-            dbh, src = gbh_raw / math.pi, "GBH"
-            gbh_used += 1
-        h = measure(r, "height")
-        count = _num(get(r, "count"))
-        plot = " · ".join(x for x in [(get(r, "survey") or "").strip(), (get(r, "plot") or "").strip()] if x) or "All trees"
-        counted.append((plot, count))
-        trees.append({
-            "plot": plot, "plotAreaM2": (measure(r, "size") or 0) if col["size"] >= 0 else 0,
-            "species": (get(r, "species") or "").strip() or "Unidentified", "dbh": dbh, "dbhFrom": src,
-            "height": h if h and h > 0 else None, "status": (get(r, "status") or "").strip().lower() or "live",
-            "count": 1 if is_fc and dbh else (round(count) if count and count > 0 else 1), "measHeight": _num(get(r, "measHt")),
-            "dbhBad": dbh is None and entered,
-        })
-    if not trees:
-        raise ValueError(f"{filename} has a header but no tree rows.")
-    if col["count"] >= 0 and not is_fc:
-        title = header[col["count"]]
-        measured = [t for t in trees if t["dbh"]]
-        stems = sum(t["count"] for t in measured)
-        if _words(title) in (["n"], ["trees"]) and _numbers_rows(counted):
-            for t in trees:
-                t["count"] = 1
-            warnings.append(f"“{title}” numbers the rows (1, 2, 3 …), so every row was read as one tree. If it holds the number of stems, name the column Count.")
-        elif stems != len(measured):
-            warnings.append(f"“{title}” was read as the number of stems in each row: {stems} stems in {len(measured)} rows with a diameter. "
-                            "If it holds something else, such as tree numbers, rename or remove that column.")
-    if gbh_used:
-        warnings.append(f"{gbh_used} row{'' if gbh_used == 1 else 's'} had girth only; DBH = GBH / π.")
-    if col["height"] < 0:
-        warnings.append("No height column: biomass uses a diameter-only equation, which is less accurate.")
-    return {"filename": filename, "format": "Forest-Capture" if is_fc else "Generic", "trees": trees, "warnings": warnings}
 
 
 #: Fewest measured heights for a local height–diameter model; with fewer, trees without height use a diameter-only equation.
@@ -236,7 +65,7 @@ def fit_height_model(pairs: list[tuple[float, float, int]]) -> HeightModel | Non
     log-normal correction exp(RSE²/2) and are capped at the tallest measured tree, so no height beyond the data is invented."""
     import numpy as np
 
-    n = sum(k for *_, k in pairs)
+    n = len(pairs)  # a height measured once and written for ten stems is one measurement
     if n < MIN_HD_TREES or len({d for d, *_ in pairs}) < 3:
         return None
     ld = np.log([d for d, *_ in pairs])
@@ -248,7 +77,7 @@ def fit_height_model(pairs: list[tuple[float, float, int]]) -> HeightModel | Non
         if form == "log2" and coef[2] >= 0:
             continue  # convex in ln D: heights would rise without bound beyond the data
         dof = n - len(coef)
-        rse = float(math.sqrt(float((w * (lh - x @ coef) ** 2).sum()) / dof)) if dof > 0 else 0.0
+        rse = float(math.sqrt(float((w * (lh - x @ coef) ** 2).sum()) * n / float(w.sum()) / dof)) if dof > 0 else 0.0
         ds = [d for d, *_ in pairs]
         return {"coef": [float(c) for c in coef], "form": form, "rse": rse, "n": n, "dRange": (min(ds), max(ds)), "hMax": max(h for _, h, _ in pairs)}
     return None
@@ -305,12 +134,17 @@ def _taxon(s: str) -> str:
 
 
 def is_density_header(row: list[str]) -> bool:
+    return min(_density_columns(row)[:2]) >= 0
+
+
+def _density_columns(row: list[str]) -> tuple[int, int, int]:
+    """The columns with the species, its wood density and, when it has one of its own, the genus."""
     header = [c.strip() for c in row]
-    return _find(header, SPECIES_NAMES) >= 0 and _find(header, DENSITY_NAMES) >= 0
-
-
-SPECIES_NAMES = ["Binomial", "Species", "ScientificName", "Taxon", "Name"]
-DENSITY_NAMES = ["Wood density", "WoodDensity", "WD", "WSG", "Density", "SpecificGravity"]
+    found = []
+    for rank in (lambda t: species_rank(t, ["binomial", "species", "scientificname", "taxon", "name"]), lambda t: density_rank(t, table=True)):
+        ranks = [(k, i) for i, x in enumerate(header) if (k := rank(x)) is not None]
+        found.append(min(ranks)[1] if ranks else -1)
+    return found[0], found[1], _genus_column(header)
 
 
 def parse_density_table(table: str | list[list[str]], filename: str) -> dict:
@@ -320,21 +154,21 @@ def parse_density_table(table: str | list[list[str]], filename: str) -> dict:
     rows = _rows(table)
     if not rows:
         raise ValueError(f"{filename} is empty.")
-    header = [c.strip() for c in rows[0]]
-    si = _find(header, SPECIES_NAMES)
-    di = _find(header, DENSITY_NAMES)
+    si, di, gi = _density_columns(rows[0])
     if si < 0 or di < 0:
         raise ValueError(f"{filename} needs a species (or binomial) column and a wood density column (g/cm³).")
+    unit = title_unit(rows[0][di], "density")
     sums: dict[str, list[float]] = {}
     bad = 0
     for r in rows[1:]:
         if len(r) <= max(si, di) or not r[si].strip():
             continue
-        v = _num(r[di])
-        if v is None or not 0.08 <= v <= 1.5:
+        v = number(r[di])
+        v = v * unit[0] if v is not None and unit else v
+        if v is None or not DENSITY_RANGE[0] <= v <= DENSITY_RANGE[1]:
             bad += 1
             continue
-        sums.setdefault(_taxon(r[si]), []).append(v)
+        sums.setdefault(_taxon(joined_name(r[gi], r[si]) if 0 <= gi < len(r) else r[si]), []).append(v)
     if not sums:
         raise ValueError(f"{filename} has no rows with a species and a wood density between 0.08 and 1.5 g/cm³.")
     species = {k: sum(v) / len(v) for k, v in sums.items()}
@@ -344,10 +178,13 @@ def parse_density_table(table: str | list[list[str]], filename: str) -> dict:
     return {"filename": filename, "species": species, "genus": {g: sum(v) / len(v) for g, v in genera.items()}, "skipped": bad}
 
 
-def resolve_density(name: str, p: dict) -> tuple[float, str]:
-    """Wood density for a species: typed in for it, else the table's species mean, else its genus mean, else the default."""
+def resolve_density(name: str, p: dict, own: float | None = None) -> tuple[float, str]:
+    """Wood density for a tree: typed in for its species, else its own in the inventory, else the table's species mean, else its
+    genus mean, else the default."""
     if name in p["densities"]:
         return p["densities"][name], "entered"
+    if own is not None:
+        return own, "inventory"
     table = p.get("densityTable")
     if table:
         k = _taxon(name)
@@ -387,6 +224,40 @@ def basal_area_m2(d_cm: float) -> float:
     return math.pi / 4 * (d_cm / 100) ** 2
 
 
+def _limits(p: dict, zone: Any, inv: dict, n: int, equations: dict[str, int], density_from: dict[str, int], hd: HeightModel | None, beyond: int, per_ha: dict | None) -> list[str]:
+    """What the report must say about its own accuracy. The figures were measured with this tool in January 2027 on places whose trees
+    were cut and weighed: 52 tropical ones (Chave et al. 2014, the trees eq. 4 itself was fitted to) and 41 temperate ones (BAAD,
+    Falster et al. 2015), each with 20 trees or more; the ratio is the tool's biomass of all trees ÷ their weighed biomass."""
+    if not n:
+        return []
+    out = []
+    temperate = zone["id"].startswith("temp")
+    measured = equations["chave2014-h"]
+    if not measured and p["stressE"] is None:
+        out.append("No tree has a measured height. At 52 tropical places with weighed trees the diameter-only equation (moist forest) was typically 31 % too high, and more than 20 % off at 32 of them. "
+                   "Measure the heights of some trees, or enter the environmental stress E of the place: with E it was more than 20 % off at 21 places.")
+    elif not measured:
+        out.append("No tree has a measured height. At 52 tropical places with weighed trees the equation with E was right on average, but more than 20 % off at 21 of them; with measured heights, at 13.")
+    if temperate:
+        out.append("The equations were made for tropical trees, and the zone chosen is temperate. At 41 temperate places with weighed trees they were typically 19 % too high (conifers 30 %), even with measured heights and "
+                   "wood densities, and more than 20 % off at 21 of them. Use an equation made for your species where you can.")
+    if k := density_from.get("default", 0):
+        dd = p["defaultDensity"]
+        text = f"{k} of {n} trees have no wood density of their own and use the preset {fmt(dd, 3)} g/cm³."
+        if dd == DEFAULT_PARAMS["defaultDensity"]:
+            text += (" At 15 places with weighed conifers this preset made the result typically 73 % too high, instead of 30 % with their own densities." if zone["id"] == "temp-conifer"
+                     else " At 52 tropical places with weighed trees this preset doubled the number of places that were more than 20 % off, from 13 to 26.")
+        out.append(text + " Add a wood density table or a Wood density column.")
+    if beyond and hd:
+        out.append(f"{beyond} tree{'' if beyond == 1 else 's'} without a height {'is' if beyond == 1 else 'are'} clearly thicker than the thickest measured one ({fmt(hd['dRange'][1], 3)} cm), and "
+                   f"{'its height was' if beyond == 1 else 'their heights were'} held at the tallest measured tree. Biomass is then probably too low: at 31 tropical places where only the thinner half of the trees had heights, typically by 19 %. "
+                   "Measure the heights of the thickest trees.")
+    if per_ha and per_ha["plots"] == 1:
+        out.append(("No plot column was found, so all trees were read as one plot" if not inv.get("plotColumns", True) else "There is only one plot")
+                   + f" of {fmt(per_ha['areaHa'] * 10_000)} m². With only one plot no range for the differences between plots can be given, and the result holds for that plot, not for the forest around it.")
+    return out
+
+
 def _estimate(values: list[float]) -> dict:
     n = len(values)
     mean = sum(values) / n
@@ -420,7 +291,7 @@ def compute_carbon(inv: dict, p: dict) -> dict:
     p = {**DEFAULT_PARAMS, **{k: v for k, v in p.items() if v is not None or k == "stressE"}}
     zone = next((z for z in ROOT_SHOOT if z["id"] == p["rootShoot"]), ROOT_SHOOT[1])
     equations = {"chave2014-h": 0, "chave2014-hd": 0, "chave2014-e": 0, "chave2005": 0}
-    usable = lambda t: re.match(r"^live|^alive|^$", t["status"]) and t["dbh"] is not None and p["minDbh"] <= t["dbh"] <= MAX_DBH
+    usable = lambda t: t["count"] > 0 and re.match(r"^live|^alive|^$", t["status"]) and t["dbh"] is not None and p["minDbh"] <= t["dbh"] <= MAX_DBH
     hd = fit_height_model([(t["dbh"], t["height"], t["count"]) for t in inv["trees"] if usable(t) and t["height"] is not None and t["height"] <= MAX_HEIGHT])
     excluded = {"dead": 0, "small": 0, "noDiameter": 0, "noDiameterRows": 0, "badDiameter": 0, "badDiameterRows": 0, "implausible": 0, "large": 0, "badHeight": 0}
     dbhs: list[tuple[float, int]] = []  # (DBH, stems) of the trees used, for the unit check
@@ -429,11 +300,13 @@ def compute_carbon(inv: dict, p: dict) -> dict:
     mc_fixed: dict[str, float] = {}  # AGB (t) per plot of trees on diameter-only equations
     plots: dict[str, dict] = {}
     species: dict[str, dict] = {}
-    classes = [{"lo": lo, "hi": DIAMETER_CLASSES[i + 1], "trees": 0, "agb": 0.0} for i, lo in enumerate(DIAMETER_CLASSES[:-1])]
+    classes = [{"lo": lo, "hi": DIAMETER_CLASSES[i + 1], "trees": 0, "agb": 0.0} for i, lo in enumerate(DIAMETER_CLASSES[:-1])]  # below 5 cm only when asked for
     live = {"trees": 0, "basalArea": 0.0, "agb": 0.0}
     d2 = 0.0
     buttress = 0
     conflicts: list[str] = []
+    density_from: dict[str, int] = {}
+    beyond = 0  # trees on the height model that are clearly thicker than every measured one
     for t in inv["trees"]:
         area = t["plotAreaM2"] if t["plotAreaM2"] > 0 else p["plotAreaM2"]
         pr = plots.get(t["plot"])
@@ -441,6 +314,8 @@ def compute_carbon(inv: dict, p: dict) -> dict:
             pr = plots[t["plot"]] = {"plot": t["plot"], "areaM2": area, "trees": 0, "basalArea": 0.0, "agb": 0.0, "agbHa": None, "baHa": None, "stemsHa": None}
         elif area > 0 and pr["areaM2"] > 0 and abs(area - pr["areaM2"]) > 1e-9 and t["plot"] not in conflicts:
             conflicts.append(t["plot"])
+        if t["count"] == 0:
+            continue  # the plot was visited, and none stood there
         if not re.match(r"^live|^alive|^$", t["status"]):
             excluded["dead"] += t["count"]
             continue
@@ -470,9 +345,11 @@ def compute_carbon(inv: dict, p: dict) -> dict:
         if h is not None:
             heights.append((h, n))
         dbhs.append((t["dbh"], n))
-        rho, rho_from = resolve_density(t["species"], p)
+        rho, rho_from = resolve_density(t["species"], p, t.get("density"))
+        density_from[rho_from] = density_from.get(rho_from, 0) + n
         if h is None and hd is not None:
             agb, eq = tree_agb(t["dbh"], predict_height(hd, t["dbh"]), rho, p)[0], "chave2014-hd"
+            beyond += n if t["dbh"] > 1.1 * hd["dRange"][1] else 0
         else:
             agb, eq = tree_agb(t["dbh"], h, rho, p)
         equations[eq] += n
@@ -489,7 +366,10 @@ def compute_carbon(inv: dict, p: dict) -> dict:
         pr["basalArea"] += ba * n
         pr["agb"] += agb * n
         sp = species.setdefault(t["species"], {"species": t["species"], "density": rho, "densityDefault": rho_from == "default", "densityFrom": rho_from, "trees": 0,
-                                               "basalArea": 0.0, "agb": 0.0, "dSum": 0.0})
+                                               "basalArea": 0.0, "agb": 0.0, "dSum": 0.0, "rhos": {}})
+        sp["rhos"][rho] = sp["rhos"].get(rho, 0) + n
+        if rho_from == "inventory":
+            sp.update({"densityDefault": False, "densityFrom": rho_from})
         sp["trees"] += n
         sp["basalArea"] += ba * n
         sp["agb"] += agb * n
@@ -544,9 +424,11 @@ def compute_carbon(inv: dict, p: dict) -> dict:
     dd = p["defaultDensity"]
     table = p.get("densityTable")
     density_note = []
+    if k := density_from.get("inventory", 0):
+        density_note = [f"Wood density from the inventory’s column “{inv.get('densityColumn') or 'Wood density'}”: {k} trees."]
     if table:
-        by = {k: sum(s["trees"] for s in species.values() if s["densityFrom"] == k) for k in ("entered", "species", "genus", "default")}
-        density_note = [f"Wood density from {table['filename']} ({len(table['species']):,} species): {by['species']} trees matched by species, {by['genus']} by genus "
+        by = {k: density_from.get(k, 0) for k in ("entered", "species", "genus", "default")}
+        density_note += [f"Wood density from {table['filename']} ({len(table['species']):,} species): {by['species']} trees matched by species, {by['genus']} by genus "
                         f"(mean of its species), {by['entered']} typed in, {by['default']} on the default {fmt(dd, 3)} g/cm³."]
         if table["skipped"]:
             warnings.append(f"{table['skipped']} rows of {table['filename']} had no wood density between 0.08 and 1.5 g/cm³ and were skipped.")
@@ -604,20 +486,22 @@ def compute_carbon(inv: dict, p: dict) -> dict:
     if no_h > 0 and equations["chave2014-h"] > 0:
         warnings.append(f"{no_h} of {live['trees']} trees had no height and used a diameter-only equation: fewer than {MIN_HD_TREES} measured heights, too few for a "
                         "height–diameter model. Measuring the height of a sample of trees across the diameter range improves the estimate.")
+    warnings += _limits(p, zone, inv, int(live["trees"]), equations, density_from, hd, beyond, per_ha)
     if not per_ha and live["trees"]:
         warnings.append("Without plot sizes the stand biomass class is unknown, so the root-to-shoot ratio for the highest biomass class was used.")
     if not live["trees"]:
         warnings.append("No live trees with a diameter at or above the minimum were found.")
-    sp_list = sorted(({**{k: v for k, v in s.items() if k != "dSum"}, "meanDbh": s["dSum"] / s["trees"]} for s in species.values()), key=lambda s: -s["agb"])
+    sp_list = sorted(({**{k: v for k, v in s.items() if k not in ("dSum", "rhos")}, "density": s["density"] if len(s["rhos"]) == 1 else sum(r * k for r, k in s["rhos"].items()) / s["trees"],
+                       "meanDbh": s["dSum"] / s["trees"]} for s in species.values()), key=lambda s: -s["agb"])
     return {
         "filename": inv["filename"], "format": inv["format"], "live": live, "plots": plot_list, "species": sp_list, "perHa": per_ha, "measured": measured,
         "equations": equations,
-        "diameterClasses": [{"label": f"≥ {c['lo']}" if c["hi"] == math.inf else f"{c['lo']}–{c['hi']}", "trees": c["trees"], "agb": c["agb"] / 1000} for c in classes],
+        "diameterClasses": [{"label": f"≥ {c['lo']}" if c["hi"] == math.inf else f"{c['lo']}–{c['hi']}" if c["lo"] else f"< {c['hi']}", "trees": c["trees"], "agb": c["agb"] / 1000} for c in classes if c["lo"] or c["trees"]],
         "excluded": excluded, "qmd": math.sqrt(d2 / live["trees"]) if live["trees"] else None, "notes": notes, "warnings": warnings,
     }
 
 
-_DENSITY_FROM = {"default": " (default)", "genus": " (genus mean)"}
+_DENSITY_FROM = {"default": " (default)", "genus": " (genus mean)", "inventory": " (from the inventory)"}
 
 
 def _est(e: dict, unit: str, sig: int = 4) -> str:

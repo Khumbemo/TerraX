@@ -180,15 +180,14 @@ def is_workbook(path: Path) -> bool:
     return False
 
 
-def _old_excel_rows(path: Path) -> tuple[list[list[Any]], bool]:
+def _old_excel_sheets(path: Path) -> list[tuple[str, list[list[Any]]]]:
     import xlrd
 
     try:
         wb = xlrd.open_workbook(path, logfile=io.StringIO())
-        ws = wb.sheet_by_index(0)
         kinds = {xlrd.XL_CELL_DATE: lambda v: xlrd.xldate_as_datetime(v, wb.datemode), xlrd.XL_CELL_BOOLEAN: bool, xlrd.XL_CELL_TEXT: str,
                  xlrd.XL_CELL_NUMBER: lambda v: int(v) if v.is_integer() else v}  # every number is stored with decimals
-        return [[kinds[c.ctype](c.value) if c.ctype in kinds else None for c in ws.row(i)] for i in range(ws.nrows)], wb.nsheets > 1
+        return [(ws.name, [[kinds[c.ctype](c.value) if c.ctype in kinds else None for c in ws.row(i)] for i in range(ws.nrows)]) for ws in wb.sheets()]
     except Exception as err:
         if "encrypted" in str(err).lower():
             raise ValueError(f"{path.name} is protected by a password. Save a copy without one and upload that.") from None
@@ -197,38 +196,46 @@ def _old_excel_rows(path: Path) -> tuple[list[list[Any]], bool]:
 
 def excel_rows(path: Path) -> tuple[list[list[Any]], bool]:
     """The first worksheet's rows, and whether the workbook has others."""
+    sheets, n = _sheets(path, 1)
+    return sheets[0][1], n > 1
+
+
+def _sheets(path: Path, most: int | None = None) -> tuple[list[tuple[str, list[list[Any]]]], int]:
+    """The names and rows of a workbook's first `most` worksheets (all without it), and how many it has."""
     from openpyxl import load_workbook
 
     with open(path, "rb") as f:
         if f.read(8) == OLD_EXCEL:
-            return _old_excel_rows(path)
-    if path.suffix.lower() == ".xls":  # a new workbook under the old name, which openpyxl refuses by its name
-        return _sheet(load_workbook(io.BytesIO(path.read_bytes()), read_only=True, data_only=True))
-    return _sheet(load_workbook(path, read_only=True, data_only=True))
-
-
-def _sheet(wb: Any) -> tuple[list[list[Any]], bool]:
+            old = _old_excel_sheets(path)
+            return old[:most], len(old)
+    # A new workbook under the old name .xls: openpyxl refuses it by its name.
+    wb = load_workbook(io.BytesIO(path.read_bytes()) if path.suffix.lower() == ".xls" else path, read_only=True, data_only=True)
     try:
-        return [list(r) for r in wb.worksheets[0].iter_rows(values_only=True)], len(wb.worksheets) > 1
+        return [(ws.title, [list(r) for r in ws.iter_rows(values_only=True)]) for ws in wb.worksheets[:most]], len(wb.worksheets)
     finally:
         wb.close()
 
 
 def text_rows(path: Path, is_header: Callable[[list[str]], bool]) -> list[list[str]]:
-    """A table's rows as text, from a workbook or a delimited file. The delimiter is the one that splits the header row, the first
-    row `is_header` accepts, into the most columns."""
+    """A table's rows as text, from a workbook's first worksheet or a delimited file. The delimiter is the one that splits a header
+    row, one that `is_header` accepts, into the most columns."""
+    return text_tables(path, is_header, 1)[0][1]
+
+
+def text_tables(path: Path, is_header: Callable[[list[str]], bool], most: int | None = None) -> list[tuple[str, list[list[str]]]]:
+    """The names and rows, as text, of a workbook's worksheets, or of the one table of a delimited file (see `text_rows`)."""
     if is_workbook(path):
         plain = lambda v: "" if v is None else str(int(v)) if isinstance(v, float) and v.is_integer() else str(v)
-        return [[plain(v) for v in r] for r in excel_rows(path)[0]]
+        return [(name, [[plain(v) for v in r] for r in rows]) for name, rows in _sheets(path, most)[0]]
     text = decode_text(path.read_bytes())
     best: list[list[str]] = []
     width = -1
     for d in ",;\t|":
         rows = list(csv.reader(io.StringIO(text), delimiter=d))
-        w = next((len(r) for r in rows if is_header(r)), 0)
+        w = max((len(r) for r in rows if is_header(r)), default=0)  # the widest: a sentence above the table can look like its header
         if w > width:
             best, width = rows, w
-    return best
+    return [("", best)]
 
 
 #: The header is looked for in this many rows: station details above it are a few lines.
