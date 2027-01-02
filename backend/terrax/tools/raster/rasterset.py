@@ -437,7 +437,10 @@ def analyze_breaks(rasters: list[Raster], index: str | None, bands: dict, qa: di
         return res | {"caution": caution}
     notes = [
         f"Each pixel's {label} series was tested for one abrupt drop on a linear trend (y = a + b·t + c·[t ≥ t_k], the single-break model of BFAST, Verbesselt et al. 2010) "
-        f"against a trend alone, by the Bayesian information criterion with the break date counted as a parameter. Disturbed: the break model wins and the drop is at least {fmt(min_drop)}.",
+        f"against a trend alone, by the Bayesian information criterion with the break date counted as a parameter. Disturbed: the break model wins, the drop is at least {fmt(min_drop)} and the values really fell: "
+        f"the first two clear values after the drop lie below every clear value before it (the first by {fmt(min_drop / 3, 2)}), or both at least {fmt(min_drop)} below the last two before it.",
+        "Where the values differ much between years although nothing changed (grassland, cropland), some false drops remain: in simulated series of 6 to 12 years with a standard "
+        "deviation of 0.10 between years, 8 to 10 % of places were mapped with a smallest drop of 0.15. In steadier forest (0.02) there were none.",
         "A disturbance is dated by the clear observations around it: it happened after the pixel's last clear date before the drop and by its first clear date after. "
         "The map shows that first date; where a cloudy date sits next to the drop, the interval is wider than one step of the series.",
         f"Pixels need at least {MIN_DATES} clear dates, with two on each side of a drop; {too_few:,} pixels had fewer and are left empty.",

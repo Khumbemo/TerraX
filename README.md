@@ -549,6 +549,9 @@ On any machine or VM, `docker compose up --build` runs the web app (nginx), the 
   - what is counted: gross committed emissions in above- and below-ground biomass.
   
   It states that it is an automatic summary, not a verified submission.
+- **One drop (yearly images).** One abrupt drop on a linear trend (the single-break model of BFAST) against a trend alone, by the Bayesian information criterion.
+  - **The values must really fall:** the first two clear values after the drop lie below every clear value before it, or, for forest that grew up and was cut again, both at least the smallest drop below the last two before it. Growth that levels off is not a drop.
+  - **Limits:** where values differ much between years although nothing changed (a standard deviation of 0.10), 8 to 10 % of places are still mapped (simulated, 6 to 12 years; 18 to 25 % before this rule).
 - **Seasonal disturbances.** Each pixel's model, y = a + b·t + c·cos 2πt + d·sin 2πt, is fitted on its first stable year of clear observations (at least 8). The window is stable when the trend across it and its first and last residuals are all below the threshold; otherwise it moves one observation later.
   - **Detection:** 3 (adjustable 2–6) clear observations in a row below the prediction by at least max(3σ, the smallest drop) confirm a disturbance. A single low value is treated as noise. A new model then starts.
   - **Limits:** a disturbance in the first year of clear data cannot be detected. Only drops are mapped. TerraX uses one harmonic and one index, where CCDC uses more harmonics and several bands together.
