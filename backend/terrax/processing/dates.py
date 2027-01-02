@@ -152,13 +152,19 @@ def date_spacing(dates: Iterable[date | None]) -> tuple[float, float] | None:
     return float(median), float(gaps[0])
 
 
+#: A number with a unit is a size, not a day: 250m in NDVI_2019_250m.tif, and 250_m. After a space or line only a length counts:
+#: cover_2020_075_pct.tif is the percentage on day 75.
+_ATTACHED = r"(?!(?:m|km|cm|mm|ft|px|pix|pixels?|ha|dpi|pct|percent)(?![a-z\d]))"
+_APART = r"(?![-_ ](?:m|km|cm|mm)(?![a-z\d]))"
+
+
 def date_from_filename(name: str) -> date | None:
-    """2024-03-15, 2024_03_15, 20240315 or 2024-075 (day of year) in a file name."""
+    """2024-03-15, 2024_03_15, 20240315 or 2024-075 (day of year) in a file name. A pixel size after a year (2019_250m) is no day."""
     s = re.sub(r"\.[^.]+$", "", name)
-    m = re.search(r"(?:^|[^\d])((?:19|20)\d{2})[-_.]?(0[1-9]|1[0-2])[-_.]?(0[1-9]|[12]\d|3[01])(?!\d)", s)
+    m = re.search(r"(?:^|[^\d])((?:19|20)\d{2})[-_.]?(0[1-9]|1[0-2])[-_.]?(0[1-9]|[12]\d|3[01])(?!\d)" + _ATTACHED, s, re.I)
     if m and (d := _utc(int(m[1]), int(m[2]), int(m[3]))):
         return d
-    m = re.search(r"(?:^|[^\d])((?:19|20)\d{2})[-_]?(\d{3})(?!\d)", s)
+    m = re.search(r"(?:^|[^\d])((?:19|20)\d{2})[-_]?(\d{3})(?!\d)" + _ATTACHED + _APART, s, re.I)
     if m and 1 <= int(m[2]) <= 366:
         return date(int(m[1]), 1, 1) + timedelta(days=int(m[2]) - 1)
     return None

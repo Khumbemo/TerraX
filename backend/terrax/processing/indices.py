@@ -22,8 +22,16 @@ BAND_ROLES = [
 ]
 
 
+#: Reflectance under this is 0: one step is 0.0001 in Sentinel-2 numbers and 0.0000275 in Landsat's, and a number that stores exactly 0 leaves a rounding rest.
+ND_ZERO = 1e-6
+
+
 def _nd(a, b):
+    """(a − b) / (a + b) of two reflectances, between −1 and 1. Reflectance cannot be negative: over dark water the atmospheric correction
+    leaves noise around 0, and there a sum near 0 would blow the ratio up (to a mean NDVI of 480 million in one real scene). So negative values
+    count as 0, and where both are 0 there is no value."""
     with np.errstate(divide="ignore", invalid="ignore"):
+        a, b = (np.where(x < ND_ZERO, 0.0, x) for x in (a, b))  # NaN stays NaN
         s = a + b
         return np.where(s == 0, np.nan, (a - b) / np.where(s == 0, 1, s))
 
@@ -113,6 +121,14 @@ LANDSAT_NOTE = ("Band values look like Landsat Collection 2 Level-2 digital numb
                 "×10,000 starts near 0), so they were converted to reflectance with the USGS scale and offset: DN × 0.0000275 − 0.2.")
 
 
+#: Cloud, snow and bright sand fill every band of a Sentinel-2 image with numbers over 5,000 too. What tells them apart is the top: a reflectance
+#: of 0.24 is 16,000 in Landsat's numbers, and there is vegetation, soil or cloud that bright in most images; in Sentinel-2's it would be 1.5 or 1.6.
+#: Measured on 130 real scenes, each in all three formats, by the 99th percentile of the brightest band: of 11,395 cut-outs of 100 × 100 cells at
+#: most one with Sentinel-2 numbers lay above 16,000 and would be read as Landsat (before: 2 to 12 %); of those in Landsat numbers 7 to 8 % lie below
+#: (5 % of 400 × 400 cells, 3 % of whole scenes): water, burnt or other dark ground, where nothing in the numbers tells, so the person is asked.
+LANDSAT_TOP_DN = 16_000.0
+
+
 def looks_landsat_c2(samples: list[np.ndarray]) -> bool:
     """Every band's 1st percentile (of values above 0, the fill value) at or above 5,000 and none above 65,535."""
     seen = False
@@ -175,27 +191,36 @@ def red_and_nir(raster: Raster, bands: dict) -> tuple[np.ndarray, np.ndarray] | 
     return red, nir
 
 
-#: What a person can say about an uploaded Sentinel-2 image (the "s2Offset" setting): let TerraX work it out, 1000 was added to
-#: the stored numbers, or it was not.
-S2_SAID = ("auto", "added", "none")
+#: What a person can say about an uploaded image's numbers (the "s2Offset" setting): let TerraX work it out, they are Sentinel-2 numbers and 1000
+#: was added to them, they are and it was not, or they are Landsat Collection 2 numbers.
+S2_SAID = ("auto", "added", "none", "landsat")
 
 
 class OffsetUnknown(ValueError):
-    """Nothing in these images tells whether 1000 was added to their numbers, and the result depends on it: the person is asked."""
+    """Nothing in these images tells how their numbers are stored, and the result depends on it: the person is asked. `images` may or may not have
+    1000 added to their Sentinel-2 numbers; those also in `bright` may hold Landsat numbers instead."""
 
-    def __init__(self, images: list[Raster]):
-        self.images = images
-        names = ", ".join(r.meta.filename for r in images)
-        one = len(images) == 1
-        super().__init__(
-            f"TerraX cannot tell whether 1000 was added to the Sentinel-2 numbers of {names}: {'it shows' if one else 'they show'} too little dense vegetation, water or "
-            f"deep shadow to judge by. Index values depend on it, so choose it for {'this image' if one else 'each of these images'} under “Sentinel-2 numbers” "
-            "and run again.")
+    def __init__(self, images: list[Raster], bright: Iterable[Raster] = ()):
+        self.images, self.bright = images, list(bright)
+        plain = [r for r in images if r not in self.bright]
+        said = []
+        if plain:
+            said.append(f"TerraX cannot tell whether 1000 was added to the Sentinel-2 numbers of {_names(plain)}: {'it shows' if len(plain) == 1 else 'they show'} too little "
+                        "dense vegetation, water or deep shadow to judge by.")
+        if self.bright:
+            said.append(f"TerraX cannot tell whether {_names(self.bright)} {'holds' if len(self.bright) == 1 else 'hold'} Sentinel-2 numbers of something very bright (cloud, snow, "
+                        "sand) or Landsat Collection 2 numbers of something dark (water, burnt ground): both look the same.")
+        super().__init__(" ".join(said) + f" Index values depend on it, so choose it for {'this image' if len(images) == 1 else 'each of these images'} under “Sentinel-2 numbers” "
+                         "and run again.")
 
     @property
     def ask(self) -> dict:
         """For the web app: the setting to show, and the images it is asked for."""
         return {"setting": "s2Offset", "images": [r.key for r in self.images]}
+
+
+def _names(images: Iterable[Raster]) -> str:
+    return ", ".join(r.meta.filename for r in images)
 
 
 T = TypeVar("T")
@@ -204,14 +229,15 @@ U = TypeVar("U")
 
 def all_told(items: Iterable[T], read: Callable[[T], U]) -> list[U]:
     """`read` of every item; the images whose offset cannot be told are asked about together, not one run at a time."""
-    out, unknown = [], []
+    out, unknown, bright = [], [], []
     for x in items:
         try:
             out.append(read(x))
         except OffsetUnknown as e:
             unknown += e.images
+            bright += e.bright
     if unknown:
-        raise OffsetUnknown(unknown)
+        raise OffsetUnknown(unknown, bright)
     return out
 
 
@@ -219,33 +245,44 @@ def raster_scale(raster: Raster, samples: list[np.ndarray], bands: dict) -> tupl
     """reflectance_scale for an image, with what the person said about it. Raises OffsetUnknown when neither tells."""
     try:
         found = reflectance_scale(samples, red_and_nir(raster, bands), raster.s2_offset)
+        if found[3] == "s2-or-landsat":  # the other bands may tell: cloud and snow are dark in the shortwave infrared, land is bright in the near-infrared
+            named = sorted({int(bands[b["role"]]) for b in BAND_ROLES if bands.get(b["role"]) is not None})
+            if len(named) > len(samples):
+                found = reflectance_scale(raster.overview(named), red_and_nir(raster, bands), raster.s2_offset)
     except ValueError as e:
         raise ValueError(f"{raster.meta.filename}: {e}") from None
-    if found[3] == "s2-unknown":
-        raise OffsetUnknown([raster])
+    if found[3] in ("s2-unknown", "s2-or-landsat"):
+        raise OffsetUnknown([raster], [raster] if found[3] == "s2-or-landsat" else [])
     return found
 
 
 def reflectance_scale(samples: list[np.ndarray], plants: tuple[np.ndarray, np.ndarray] | None = None, said: str = "auto") -> tuple[float, float, str | None, str]:
-    """What the numbers themselves show (_judge_scale), or what the person `said` about a Sentinel-2 image (S2_SAID). The
-    person is followed even where the numbers speak against it, and the note then says so."""
+    """What the numbers themselves show (_judge_scale), or what the person `said` about the image (S2_SAID). The person is followed
+    even where the numbers speak against it, and the note then says so; only what cannot be is refused."""
     scale, offset, note, kind = _judge_scale(samples, plants)
     if said == "auto":
         return scale, offset, note, kind
+    if said == "landsat":
+        if kind == "reflectance":
+            raise ValueError("the values look like reflectance from 0 to about 1, not Landsat Collection 2 numbers. Leave “Sentinel-2 numbers” at “Work it out” for "
+                             "this image (s2Offset: auto).")
+        doubt = f" The image suggests the opposite; check the setting. What TerraX found: {note}" if kind in ("s2", "s2-offset", "s2-unknown") else ""
+        return LANDSAT_C2_L2[0], LANDSAT_C2_L2[1], f"Landsat Collection 2 Level-2 numbers, set by hand: reflectance = DN × 0.0000275 − 0.2 (USGS).{doubt}", "landsat"
     if kind in ("reflectance", "landsat"):
         what = "reflectance from 0 to about 1" if kind == "reflectance" else "Landsat Collection 2 numbers"
         raise ValueError(f"the values look like {what}, not Sentinel-2 numbers, so nothing can be said about 1000 added to them. Leave “Sentinel-2 numbers” at "
                          "“Work it out” for this image (s2Offset: auto).")
     added = said == "added"
     how = "1000 was added to this image's numbers, so reflectance = (DN − 1000) / 10,000" if added else "1000 was not added to this image's numbers, so reflectance = DN / 10,000"
-    doubt = f" The image suggests the opposite; check the setting. What TerraX found: {note}" if kind != "s2-unknown" and (kind == "s2-offset") != added else ""
+    doubt = f" The image suggests the opposite; check the setting. What TerraX found: {note}" if kind in ("s2", "s2-offset") and (kind == "s2-offset") != added else ""
     return 1 / S2_SCALE, -S2_OFFSET_DN / S2_SCALE if added else 0.0, f"Sentinel-2 numbers set by hand: {how}.{doubt}", "s2-offset" if added else "s2"
 
 
 def _judge_scale(samples: list[np.ndarray], plants: tuple[np.ndarray, np.ndarray] | None = None) -> tuple[float, float, str | None, str]:
     """(scale, offset) turning these bands into surface reflectance (reflectance = DN × scale + offset), a note, and the
     kind: "landsat" (Collection 2 Level-2), "s2-offset" or "s2" (Sentinel-2-like reflectance × 10,000, with or without
-    the 2022 offset), "s2-unknown" (× 10,000, offset undecidable), or "reflectance" (already 0–1, unchanged).
+    the 2022 offset), "s2-unknown" (× 10,000, offset undecidable), "s2-or-landsat" (bright in the one, dark in the other:
+    LANDSAT_TOP_DN), or "reflectance" (already 0–1, unchanged).
 
     The offset is judged from the data, since a GeoTIFF exported from an L2A product keeps no metadata: first from the
     red of dense vegetation, when `plants` gives the image's red and near-infrared bands; then from its darkest values:
@@ -253,6 +290,9 @@ def _judge_scale(samples: list[np.ndarray], plants: tuple[np.ndarray, np.ndarray
     are what water and shadow give with it. A scene with neither vegetation nor such places (a desert, full cloud), or a
     small one, cannot tell."""
     if looks_landsat_c2(samples):
+        top = max(quantile_sorted(s, 0.99) for s in map(_sorted_sample, samples) if s.size)
+        if top < LANDSAT_TOP_DN:
+            return 1 / S2_SCALE, 0.0, f"Band values from 5,000 to {top:,.0f} fit both bright ground in Sentinel-2 numbers and dark ground in Landsat numbers.", "s2-or-landsat"
         return LANDSAT_C2_L2[0], LANDSAT_C2_L2[1], LANDSAT_NOTE, "landsat"
     tops, floors, dark = [], [], 0.0
     for a in samples:

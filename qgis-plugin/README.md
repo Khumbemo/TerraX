@@ -17,7 +17,8 @@ web app's, so the numbers match it (the tests check the web app's answers).
 | Radar backscatter and change (Sentinel-1) | one or two VV/VH images | with two dates, the change classes |
 
 Forest loss, burn severity and disturbance dating also have **Sentinel-2 numbers**: whether 1000 was added to the stored numbers, as in most
-products since 2022. TerraX works it out from the image; when it cannot, the run stops and asks you to choose.
+products since 2022. TerraX works it out from the image; when it cannot, the run stops and asks you to choose. A Landsat image of water or burnt ground
+can look like a very bright Sentinel-2 image; choose **Landsat numbers** for it.
 
 Every raster algorithm also takes an analysis boundary (a polygon layer in any CRS). Each run writes `result.json`,
 `report.md` and the output files to the output folder; the report's table appears in the log.

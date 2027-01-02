@@ -74,7 +74,7 @@ def s2_offsets(params: dict, images: Sequence[Raster], slots: Sequence[str] = ()
     said = params.get("s2Offset") or "auto"
     each = said if isinstance(said, dict) else {}
     if not all(isinstance(w, str) and w in S2_SAID for w in (each.values() if isinstance(said, dict) else [said])):
-        raise ToolError(f"Say how the Sentinel-2 numbers are stored with {S2_SAID[0]}, {S2_SAID[1]} or {S2_SAID[2]} (s2Offset), for all images or for each by its file name.")
+        raise ToolError(f"Say how the Sentinel-2 numbers are stored with {', '.join(S2_SAID[:-1])} or {S2_SAID[-1]} (s2Offset), for all images or for each by its file name.")
     known: set[str] = set()
     for i, r in enumerate(images):
         names = [*slots[i : i + 1], r.key, r.meta.filename]
@@ -249,12 +249,13 @@ def class_tiles(ctx: ToolContext, name: str, classes: np.ndarray, legend: Sequen
     if classes.shape != (r.gh, r.gw):
         return None
     palette = {str(c["id"]): list(c["color"]) for c in legend}
-    src = begin_tiles(ctx, name, classes.shape[1], classes.shape[0], r.transform, grid_crs(r), "uint8", {"kind": "classes", "palette": palette}, nodata=0)
+    kind = np.uint16 if classes.dtype == np.uint16 else np.uint8  # a long series has more dates than a byte can count
+    src = begin_tiles(ctx, name, classes.shape[1], classes.shape[0], r.transform, grid_crs(r), kind.__name__, {"kind": "classes", "palette": palette}, nodata=0)
     if src is None:
         return None
     step = 4096
     for r0 in range(0, classes.shape[0], step):
-        src.write(r0, classes[r0 : r0 + step].astype(np.uint8))
+        src.write(r0, classes[r0 : r0 + step].astype(kind))
     return finish_tiles(ctx, src, name, r.meta.latlng_bounds)
 
 

@@ -202,3 +202,78 @@ test("A series keeps its images when it asks, and runs on with the answers", asy
   await expect(question(page)).toHaveCount(0);
   expect(errors).toEqual([]);
 });
+
+/** 60 × 60 px of dark ground (reflectance 0.06 to 0.15) in Landsat Collection 2 numbers: 9,500 to 12,700, as bright cloud has in Sentinel-2's. */
+function burntLandsat(names: string[]): string[] {
+  const dir = mkdtempSync(join(tmpdir(), "terrax-l8-"));
+  execFileSync("python3", [
+    "-c",
+    `
+import sys, numpy as np, rasterio
+from rasterio.transform import from_origin
+dark = {'blue (B2)': 0.06, 'green (B3)': 0.07, 'red (B4)': 0.08, 'nir (B5)': 0.12, 'swir1 (B6)': 0.15, 'swir2 (B7)': 0.14}
+for name in sys.argv[2:]:
+    rng = np.random.default_rng(4)
+    with rasterio.open(f'{sys.argv[1]}/{name}', 'w', driver='GTiff', width=60, height=60, count=6, dtype='uint16', crs='EPSG:32646', transform=from_origin(600000, 2850000, 30, 30)) as d:
+        for i, (band, v) in enumerate(dark.items(), 1):
+            d.write(np.round((v * rng.normal(1, 0.02, (60, 60)) + 0.2) / 0.0000275).astype('uint16'), i)
+            d.set_band_description(i, band)
+`,
+    dir,
+    ...names,
+  ]);
+  return names.map((n) => join(dir, n));
+}
+
+test("Dark ground in Landsat numbers is asked about, and can be named as Landsat", async ({
+  page,
+}) => {
+  const errors = await start(page);
+  await openTool(page, "Satellite imagery");
+  await page.setInputFiles("#satellite-file", burntLandsat(["burnt.tif"])[0]);
+  await expect(page.locator(".raster-canvas")).toBeVisible();
+  await page.selectOption("#raster-layer", "index");
+  await page.click('button:has-text("Compute NDVI")');
+  await expect(question(page)).toContainText(
+    "burnt.tif holds Sentinel-2 numbers of something very bright",
+  );
+  await page.selectOption("#raster-s2", { label: "Landsat numbers" });
+  await page.click('button:has-text("Compute NDVI")');
+  await expect(
+    page.locator('.meta-list dt:text-is("Mean ± SD") + dd'),
+  ).toContainText("0.1998"); // (0.12 − 0.08) / 0.20, with the noise
+  await expect(question(page)).toHaveCount(0);
+  await expect(page.locator(".report-card")).toContainText(
+    "Landsat Collection 2 Level-2 numbers, set by hand",
+  );
+  expect(errors).toEqual([]);
+});
+
+test("A map of drops in NDBI says that the index rises where vegetation is lost", async ({
+  page,
+}) => {
+  const errors = await start(page);
+  await openTool(page, "Satellite imagery");
+  await page.check("#stack-breaks");
+  await page.selectOption("#stack-index", "ndbi");
+  await page.setInputFiles(
+    "#stack-files",
+    burntLandsat(
+      [2018, 2019, 2020, 2021, 2022, 2023].map((y) => `l8_${y}-06-01.tif`),
+    ),
+  );
+  await expect(question(page)).toContainText("l8_2018-06-01.tif");
+  await page
+    .locator("#stack-s2")
+    .getByLabel("All images")
+    .selectOption("landsat");
+  await page.click("#stack-run");
+  const caution = page.locator("#stack-breaks-caution");
+  await expect(caution).toContainText("rises where vegetation is lost");
+  await expect(caution).toContainText("Use NDVI, NBR or NDMI");
+  await page.selectOption("#stack-index", "ndvi");
+  await page.click("#stack-run");
+  await expect(page.locator("#stack-breaks-total")).toBeVisible();
+  await expect(caution).toHaveCount(0);
+  expect(errors).toEqual([]);
+});

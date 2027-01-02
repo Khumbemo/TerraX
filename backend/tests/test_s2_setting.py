@@ -50,7 +50,7 @@ def test_a_setting_the_image_agrees_with_raises_no_doubt():
 
 
 @pytest.mark.parametrize("said", ["added", "none"])
-@pytest.mark.parametrize(("value", "what"), [(0.3, "reflectance"), (9000.0, "Landsat")])
+@pytest.mark.parametrize(("value", "what"), [(0.3, "reflectance"), (20000.0, "Landsat")])
 def test_the_setting_is_refused_for_numbers_that_are_not_sentinel_2(said, value, what):
     """Landsat numbers taken as Sentinel-2 would give wrong indices, and 1000 cannot have been added to 0.3."""
     with pytest.raises(ValueError, match=what):
@@ -165,7 +165,7 @@ def test_single_band_images_radar_and_hansen_are_never_asked_about(client, tmp_p
     run(client, "water", {"a": flat[0]}, {"threshold": 0})
 
 
-@pytest.mark.parametrize(("said", "says"), [("yes", "auto, added or none"), ({"a": "perhaps"}, "auto, added or none"), (["added"], "auto, added or none"),
+@pytest.mark.parametrize(("said", "says"), [("yes", "auto, added, none or landsat"), ({"a": "perhaps"}, "auto, added, none or landsat"), (["added"], "auto, added, none or landsat"),
                                             ({"S2_2099.tif": "added"}, "S2_2099.tif")])
 def test_a_setting_that_cannot_be_understood_is_refused(client, tmp_path, said, says):
     dry = _stand(4, share=0.0)

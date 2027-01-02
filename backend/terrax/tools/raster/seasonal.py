@@ -17,8 +17,9 @@ so images from any month can be compared: the expected value already includes th
    anomalous observation followed by a normal one is treated as noise (cloud edge, haze) and left out of the fit.
    Normal observations are added to the segment and the model refitted.
 3. After a disturbance a new segment starts at its first anomalous observation, and steps 1–2 repeat, so a pixel can
-   have several disturbances. The new segment's trend measures recovery: the share of the drop regained by the end of
-   the series, b_new × (t_end − t_break) / |drop|.
+   have several disturbances. Recovery compares levels (the series without its season): the old segment's trend at
+   the drop, L₀, with the level at the end, L₁ (`_end_level`). The share regained is 1 − (L₀ − L₁) / |drop|. (The
+   new segment's slope alone would leave out the first, fastest regrowth, before the segment is stable.)
 
 Only drops are mapped (forest loss, fire, clearing); a rise is not a disturbance here. TerraX's choices, stated in the
 report: one harmonic (CCDC adds more with more data), a one-sided threshold on one index (CCDC tests several bands
@@ -71,6 +72,36 @@ def _predict(beta: np.ndarray, x: np.ndarray, i: int) -> float:
 
 
 @njit(cache=True)
+def _end_level(beta: np.ndarray, x: np.ndarray, t: np.ndarray, y: np.ndarray, use: np.ndarray, start: int, stop: int) -> float:
+    """The series' level without its season at the end of the segment [start, stop): the mean of its last half-year (at least three observations),
+    carried on to the last date along the trend of its last two years. The segment's own straight trend overshoots regrowth that levels off, and the
+    mean alone lags behind steady regrowth. In made-up series of known regrowth, steady or levelling off, the median error is under 2 % of the drop."""
+    end = t[stop - 1]
+    near_t = near_v = 0.0
+    near = n = 0
+    st = sv = stt = stv = 0.0
+    for i in range(stop - 1, start - 1, -1):
+        back = t[i] - end
+        if near >= 3 and back < -2.0:
+            break
+        if not use[i]:
+            continue
+        v = y[i] - _predict(beta, x, i) + beta[0] + beta[1] * t[i]
+        if near < 3 or back >= -0.5:
+            near_t += back
+            near_v += v
+            near += 1
+        st += back
+        sv += v
+        stt += back * back
+        stv += back * v
+        n += 1
+    spread = n * stt - st * st
+    slope = (n * stv - st * sv) / spread if spread > 1e-9 else 0.0
+    return near_v / near - slope * near_t / near
+
+
+@njit(cache=True)
 def _init_end(t: np.ndarray, start: int, m: int) -> int:
     """End (exclusive) of a segment's starting window: INIT observations spanning at least a year, or −1."""
     j = start + INIT
@@ -107,6 +138,7 @@ def monitor(t: np.ndarray, y: np.ndarray, k: float, consecutive: int, min_drop: 
                     xv[m, c] = terms[d, c]
                 m += 1
         nb = 0
+        before = np.nan  # the level at the last drop
         out_recovery[p] = np.nan
         out_valid[p] = False
         start = 0
@@ -142,6 +174,7 @@ def monitor(t: np.ndarray, y: np.ndarray, k: float, consecutive: int, min_drop: 
                             out_idx[p, nb] = di[first]
                             out_mag[p, nb] = drop / consecutive
                         nb += 1
+                        before = beta[0] + beta[1] * tv[first]  # as the model puts it, which the drop is measured from too
                         start = first
                         broke = True
                         out_recovery[p] = np.nan  # measured on the next segment, if it can be fitted
@@ -152,8 +185,8 @@ def monitor(t: np.ndarray, y: np.ndarray, k: float, consecutive: int, min_drop: 
                     _add(xtx, xty, xv, yv, i)
                     beta, sigma = _fit(xtx, xty, xv, yv, use, start, i + 1)
             if not broke:
-                if nb > 0 and nb <= MAX_BREAKS:  # the segment after the last break ran to the end: its trend is the recovery
-                    out_recovery[p] = beta[1] * (tv[m - 1] - tv[start]) / -out_mag[p, nb - 1]
+                if nb > 0 and nb <= MAX_BREAKS:  # the segment after the last break ran to the end: its level there is what was regained
+                    out_recovery[p] = 1.0 - (before - _end_level(beta, xv, tv, yv, use, start, m)) / -out_mag[p, nb - 1]
                 break
         out_n[p] = nb
         for b in range(min(nb, MAX_BREAKS), MAX_BREAKS):

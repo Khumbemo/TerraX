@@ -399,20 +399,30 @@ S2_COMPOSITE = CompositeSpec("scl", ["blue (B2)", "green (B3)", "red (B4)", "nir
                              "the scene's own classification (SCL) marks clear. Masked: SCL 0, 1, 3, 8, 9, 10 and 11 (no data, defective, cloud shadow, clouds, cirrus, snow).")
 
 
+def _utm_box(bbox: list[float], crs) -> tuple[float, float, float, float]:
+    """The box around a WGS84 box in a UTM zone, by its four corners, as the scenes are read (read_s2_window)."""
+    from pyproj import Transformer
+
+    w, s, e, n = bbox
+    xs, ys = Transformer.from_crs(4326, crs, always_xy=True).transform([w, e, w, e], [s, s, n, n])
+    return min(xs), min(ys), max(xs), max(ys)
+
+
 def median_composite(items: list[StacItem], bbox: list[float], out: Path, workdir: Path, read, spec: CompositeSpec) -> dict[str, Any]:
     """Per-pixel median of the cloud-free observations of several Sentinel-2 L2A scenes over a WGS84 box.
 
     Each scene is read like a single one (reflectance, offset checked against the data), masked with its own scene
     classification (SCL classes 0, 1, 3, 8, 9, 10, 11: no data, defective, cloud shadow, clouds, cirrus, snow) and,
     when it lies on another grid (another MGRS tile or UTM zone), reprojected onto the first scene's grid (bilinear for
-    reflectance, nearest for SCL). The median is taken band by band over the clear observations, as in the usual
+    reflectance, nearest for SCL), after masking, so that no cloud is blended into the clear ground beside it. The image
+    covers what any of the scenes covers of the box. The median is taken band by band over the clear observations, as in the usual
     median composites (e.g. Google Earth Engine's ``median()``); band 5 holds the number of clear observations.
     """
     import warnings
 
     import rasterio
     from rasterio.enums import Resampling
-    from rasterio.warp import reproject
+    from rasterio.warp import reproject, transform_bounds
 
     from ..processing.rio import qa_masked
 
@@ -434,22 +444,50 @@ def median_composite(items: list[StacItem], bbox: list[float], out: Path, workdi
     if len(scenes) < 2:
         raise ValueError("Fewer than two of the scenes could be read over this area" + (f": {'; '.join(skipped)}" if skipped else "") + ".")
     with rasterio.open(scenes[0][1]) as ref:
-        crs, transform, w, h = ref.crs, ref.transform, ref.width, ref.height
+        crs, transform, edges = ref.crs, ref.transform, ref.bounds
+    # The first scene's cells, continued over what the other scenes cover of the area.
+    asked = _utm_box(bbox, crs)
+    west, south, east, north = edges
+    for _, p in scenes[1:]:
+        with rasterio.open(p) as ds:
+            b = ds.bounds
+            if ds.crs != crs:  # another zone's box lies askew on this grid: no further than the area asked for
+                b = transform_bounds(ds.crs, crs, *b)
+                b = (max(b[0], asked[0]), max(b[1], asked[1]), min(b[2], asked[2]), min(b[3], asked[3]))
+        west, south, east, north = min(west, b[0]), min(south, b[1]), max(east, b[2]), max(north, b[3])
+    dx, dy, tiny = transform.a, -transform.e, 1e-6
 
-    def on_grid(path: Path, band: int, nearest: bool) -> np.ndarray:
+    def cells(length: float) -> int:
+        """Whole cells in a length, and one more where the rest reaches past its middle."""
+        return max(0, math.ceil(length - 0.5 - tiny))
+
+    left, up = cells((edges.left - west) / dx), cells((north - edges.top) / dy)
+    transform = transform @ rasterio.Affine.translation(-left, -up)
+    w, h = cells((east - transform.c) / dx), cells((transform.f - south) / dy)
+
+    nb = len(spec.band_names)
+
+    def on_grid(path: Path, band: int) -> np.ndarray:
+        """A band of a scene on the median's grid: the mask band by the nearest cell, a reflectance band without its masked cells."""
+        nearest = band == nb + 1
         with rasterio.open(path) as ds:
-            if ds.crs == crs and ds.transform == transform and (ds.width, ds.height) == (w, h):
-                return ds.read(band).astype(np.float32)
+            a = ds.read(band).astype(np.float32)
+            if not nearest:  # before any resampling, which would blend cloud into its clear neighbours
+                a[qa_masked(spec.qa_kind, ds.read(nb + 1).astype(np.float32))] = np.nan
             dst = np.full((h, w), np.nan, dtype=np.float32)
-            reproject(ds.read(band).astype(np.float32), dst, src_transform=ds.transform, src_crs=ds.crs, src_nodata=np.nan, dst_transform=transform,
+            col, row = (ds.transform.c - transform.c) / dx, (transform.f - ds.transform.f) / dy
+            same = ds.crs == crs and abs(ds.transform.a - dx) < tiny and abs(-ds.transform.e - dy) < tiny and abs(col - round(col)) < tiny and abs(row - round(row)) < tiny
+            if same:  # the same cells, perhaps fewer of them
+                dst[round(row) : round(row) + ds.height, round(col) : round(col) + ds.width] = a
+                return dst
+            reproject(a, dst, src_transform=ds.transform, src_crs=ds.crs, src_nodata=np.nan, dst_transform=transform,
                       dst_crs=crs, dst_nodata=np.nan, resampling=Resampling.nearest if nearest else Resampling.bilinear)
             return dst
 
-    nb = len(spec.band_names)
-    masks = [qa_masked(spec.qa_kind, on_grid(p, nb + 1, nearest=True)) for _, p in scenes]
+    masks = [qa_masked(spec.qa_kind, on_grid(p, nb + 1)) for _, p in scenes]
     bands: list[np.ndarray] = []
     for b in range(1, nb + 1):
-        stack = np.stack([np.where(m, np.nan, on_grid(p, b, nearest=False)) for (_, p), m in zip(scenes, masks, strict=True)])
+        stack = np.stack([np.where(m, np.nan, on_grid(p, b)) for (_, p), m in zip(scenes, masks, strict=True)])
         with warnings.catch_warnings():  # pixels with no clear observation are NaN, as intended
             warnings.simplefilter("ignore", RuntimeWarning)
             bands.append(np.nanmedian(stack, axis=0).astype(np.float32))
@@ -470,6 +508,10 @@ def median_composite(items: list[StacItem], bbox: list[float], out: Path, workdi
         "Each band's median is taken on its own, so a pixel's bands can come from different dates. For indices of one band pair (NDVI) this is the usual practice; "
         "a medoid composite keeps the bands of one date together (Flood 2013).",
     ]
+    reached = max(0.0, min(asked[2], transform.c + w * dx) - max(asked[0], transform.c)) * max(0.0, min(asked[3], transform.f) - max(asked[1], transform.f - h * dy))
+    share = reached / max((asked[2] - asked[0]) * (asked[3] - asked[1]), 1.0)
+    if share < 0.995:
+        notes.append(f"The scenes reach over {share * 100:.0f} % of the area you chose; the image ends where they end. Scenes of the neighbouring tile would fill the rest.")
     if len({it.epsg for it, _ in scenes}) > 1:
         notes.append(spec.reprojected)
     if skipped:
