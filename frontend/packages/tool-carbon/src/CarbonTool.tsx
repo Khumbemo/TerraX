@@ -33,7 +33,7 @@ interface Estimate {
 interface CarbonResult {
   filename: string;
   live: { trees: number; basalArea: number; agb: number };
-  species: { species: string; density: number; densityDefault: boolean; densityFrom?: 'entered' | 'species' | 'genus' | 'default'; trees: number; basalArea: number; agb: number; meanDbh: number }[];
+  species: { species: string; density: number; densityDefault: boolean; densityFrom?: 'entered' | 'inventory' | 'species' | 'genus' | 'default'; trees: number; basalArea: number; agb: number; meanDbh: number }[];
   perHa: { plots: number; areaHa: number; agb: Estimate; bgb: Estimate; carbon: Estimate; co2e: Estimate; basalArea: Estimate; stems: Estimate; rootShoot: number } | null;
   measured: { agb: number; bgb: number; carbon: number; co2e: number; rootShoot: number };
   equations: Record<'chave2014-h' | 'chave2014-hd' | 'chave2014-e' | 'chave2005', number>;
@@ -55,6 +55,7 @@ interface Props {
   onOutput: (out: ToolOutput | null) => void;
 }
 
+const TABLE = /\.(csv|txt|tsv|xlsx|xls)$/i;
 const AXIS = { stroke: '#4a6580', fontSize: 11, fontFamily: 'Space Mono, monospace' };
 
 function ciText(e: Estimate): string | undefined {
@@ -118,7 +119,7 @@ export default function CarbonTool({ onOutput }: Props) {
   };
 
   const load = async (picked: File | string) => {
-    if (typeof picked !== 'string' && !/\.(csv|txt|tsv)$/i.test(picked.name)) return fail('Upload the inventory as CSV (Forest-Capture: Export → CSV).');
+    if (typeof picked !== 'string' && !TABLE.test(picked.name)) return fail('Upload the inventory as CSV or Excel (Forest-Capture: Export → CSV).');
     const f = await job.run('upload', signal => (typeof picked === 'string' ? files.sample(picked) : files.upload(picked, signal)), fail, { lane: 'upload' });
     if (!f) return;
     setFile(f);
@@ -126,7 +127,7 @@ export default function CarbonTool({ onOutput }: Props) {
   };
 
   const loadDensities = async (picked: File) => {
-    if (!/\.(csv|txt|tsv)$/i.test(picked.name)) return fail('Upload the wood density table as CSV.');
+    if (!TABLE.test(picked.name)) return fail('Upload the wood density table as CSV or Excel.');
     const f = await job.run('density', signal => files.upload(picked, signal), fail, { lane: 'density' });
     if (!f) return;
     setDensityFile(f);
@@ -153,7 +154,7 @@ export default function CarbonTool({ onOutput }: Props) {
     <div className="tool-body">
       <p className="tool-intro">
         Upload a tree inventory: the Forest-Capture survey CSV, or any table with species, DBH (cm) or girth/GBH (cm) and, ideally, height (m), plus plot and plot size
-        (m²) columns. TerraX estimates above- and below-ground biomass, carbon and CO₂ equivalent per tree, per species and per hectare.
+        (m²) columns. Columns for living or dead trees, stem counts and wood density are used too; “Data quality” in the report says how unclear columns were read. TerraX estimates above- and below-ground biomass, carbon and CO₂ equivalent per tree, per species and per hectare.
       </p>
       <FileDrop id="carbon-file" label="Tree inventory" accept=".csv,.tsv,.txt,.xlsx,.xls" hint="Forest-Capture CSV · CSV or Excel with DBH/GBH, height, species" busy={job.active.includes('upload')} loaded={file?.name} onFile={load} />
       <div className="param-row">
