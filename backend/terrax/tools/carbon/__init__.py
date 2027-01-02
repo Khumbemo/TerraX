@@ -2,12 +2,30 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from ...processing.biomass import ROOT_SHOOT
-from ...processing.table import text_rows
+from ...processing.table import text_rows, text_tables
 from .. import tool
 from ..common import clean, number
 from ..context import ToolContext, ToolError
-from .carbon import CHAVE2005, DEFAULT_PARAMS, carbon_markdown, compute_carbon, is_density_header, is_inventory_header, parse_density_table, parse_inventory
+from .carbon import CHAVE2005, DEFAULT_PARAMS, carbon_markdown, compute_carbon, is_density_header, parse_density_table
+from .inventory import find_header, is_inventory_header, parse_inventory
+
+
+def _read(path: Path, name: str) -> dict:
+    """The inventory of a file; of a workbook, the first worksheet with trees, and a note when others have trees too."""
+    tables = text_tables(path, is_inventory_header)
+    trees = [i for i, (_, rows) in enumerate(tables) if find_header(rows)[1]]
+    at = trees[0] if trees else 0
+    inv = parse_inventory(tables[at][1], name)
+    others = [f"“{tables[i][0]}”" for i in trees[1:]]
+    if others:
+        inv["warnings"].append(f"Only the worksheet “{tables[at][0]}” was read. {', '.join(others[:5])}{' …' if len(others) > 5 else ''} also {'holds' if len(others) == 1 else 'hold'} a table with diameters or girths; "
+                               "to count those trees, put them into one table with a Plot column.")
+    elif at:
+        inv["warnings"].append(f"The trees were read from the worksheet “{tables[at][0]}”; the first worksheet has none.")
+    return inv
 
 
 @tool("carbon")
@@ -17,7 +35,7 @@ def run(ctx: ToolContext, inputs: dict, params: dict) -> dict:
         raise ToolError("Choose a tree inventory (CSV or Excel).")
     if f.kind in ("raster", "image", "vector", "pointcloud", "archive"):
         raise ToolError(f"{f.name} is not a table. Choose a tree inventory saved as CSV or Excel (one row per tree, with a DBH or girth column).")
-    inv = parse_inventory(text_rows(f.path, is_inventory_header), f.name)
+    inv = _read(f.path, f.name)
     p = {
         "defaultDensity": number(params, "defaultDensity", DEFAULT_PARAMS["defaultDensity"], 0.1, 1.5, "Wood density must be between 0.1 and 1.5 g/cm³."),
         "densities": {str(k): float(v) for k, v in (params.get("densities") or {}).items() if v not in (None, "")},
