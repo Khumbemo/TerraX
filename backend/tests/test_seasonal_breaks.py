@@ -1,15 +1,11 @@
 """Disturbances with a seasonal model (tools/raster/seasonal.py): any month, several breaks per pixel, recovery."""
 
-import json
-from pathlib import Path
-
 import numpy as np
 import pytest
 
 from tests.areas import ground_at
 from tests.test_tools import run, run_err
 
-SAVED = Path(__file__).parent / "fixtures" / "seasonal"
 # Monthly NDVI with an annual cycle (amplitude 0.15, peak in August), noise σ 0.02 and 30 % of dates clouded.
 T = 2017 + np.arange(72) / 12 + 1 / 24
 SEASON = 0.6 + 0.15 * np.cos(2 * np.pi * (T - 0.6))
@@ -80,18 +76,165 @@ def _cloudy_and_disturbed() -> np.ndarray:
     return y
 
 
-@pytest.mark.parametrize("consecutive", [2, 3])
+def _sigma(residuals: np.ndarray) -> float:
+    """The usual size of the model's errors: 1.4826 × their median absolute value, scaled up for the four fitted coefficients."""
+    n = residuals.size
+    return float(1.4826 * np.median(np.abs(residuals)) * np.sqrt(n / (n - 4)))
+
+
+def _plain(t: np.ndarray, v: np.ndarray, min_drop: float, consecutive: int, sigma_of=_sigma):
+    """The model of one pixel written out plainly, with numpy's least squares fitted anew at every observation: the date numbers and
+    sizes of its drops, whether a model could be started, and the recovery."""
+    date = np.flatnonzero(np.isfinite(v))
+    s, y = t[date] - np.floor(t.min()), v[date]
+    x = np.column_stack([np.ones_like(s), s, np.cos(2 * np.pi * s), np.sin(2 * np.pi * s)])
+    drops: list[tuple[int, float]] = []
+    valid, recovery, before, start = False, np.nan, np.nan, 0
+    while True:
+        j = start + 8
+        while j <= s.size and s[j - 1] - s[start] < 1:
+            j += 1
+        if j > s.size:
+            return drops, valid, recovery
+        used = list(range(start, j))
+        beta = np.linalg.lstsq(x[used], y[used], rcond=None)[0]
+        res = y[used] - x[used] @ beta
+        limit = max(3 * sigma_of(res), min_drop)
+        if abs(beta[1]) * (s[j - 1] - s[start]) >= limit or abs(res[0]) >= limit or abs(res[-1]) >= limit:
+            start += 1
+            continue
+        valid, run = True, []
+        for i in range(j, s.size):
+            r = y[i] - x[i] @ beta
+            if r <= -max(3 * sigma_of(y[used] - x[used] @ beta), min_drop):
+                run.append((i, r))
+                if len(run) == consecutive:
+                    break
+            else:
+                run = []
+                used.append(i)
+                beta = np.linalg.lstsq(x[used], y[used], rcond=None)[0]
+        if len(run) < consecutive:
+            if drops:
+                u = np.array(used)
+                level, back = y[u] - x[u] @ beta + beta[0] + beta[1] * s[u], s[u] - s[-1]
+                near = back >= -0.5 if (back >= -0.5).sum() >= 3 else np.arange(u.size) >= u.size - 3
+                far = (back >= -2) | near
+                slope = np.polyfit(back[far], level[far], 1)[0]
+                recovery = 1 - (before - (level[near].mean() - slope * back[near].mean())) / -drops[-1][1]
+            return drops, valid, recovery
+        start = run[0][0]
+        drops.append((int(date[start]), float(np.mean([r for _, r in run]))))
+        before, recovery = beta[0] + beta[1] * s[start], np.nan
+
+
+@pytest.mark.parametrize("consecutive", [2, 3, 5])
 def test_results_are_those_of_the_model_fitted_anew_at_every_observation(consecutive):
-    """The expected results were saved from code that rebuilt the whole fit for each new observation (recovery from a plain rewrite with numpy's least squares)."""
     from terrax.tools.raster.seasonal import fit_seasonal
 
-    r = fit_seasonal(T, _cloudy_and_disturbed(), 0.15, consecutive=consecutive)
-    saved = json.loads((SAVED / f"consecutive_{consecutive}.json").read_text())
-    assert r["count"].tolist() == saved["count"] and r["valid"].tolist() == saved["valid"]
-    assert [[i for i in row if i >= 0] for row in r["index"].tolist()] == saved["index"]
-    for name, near in (("magnitude", 1e-9), ("recovery", 1e-7)):
-        now, then = np.isnan(r[name]), np.array(saved[name], dtype=float)
-        assert (now == np.isnan(then)).all() and np.nanmax(np.abs(r[name] - then)) < near
+    y = _cloudy_and_disturbed()
+    r = fit_seasonal(T, y, 0.15, consecutive=consecutive)
+    dropped = 0
+    for p in range(y.shape[1]):
+        drops, valid, recovery = _plain(T, y[:, p], 0.15, consecutive)
+        n = int(r["count"][p])
+        assert (r["index"][p, :n].tolist(), bool(r["valid"][p])) == ([d for d, _ in drops], valid)
+        assert r["magnitude"][p, :n] == pytest.approx([m for _, m in drops], abs=1e-6)
+        assert r["recovery"][p] == pytest.approx(recovery, abs=1e-5, nan_ok=True)
+        dropped += n
+    assert dropped > 30
+
+
+def _forest_with_bad_dates(drop: float, n: int = 400) -> tuple[np.ndarray, np.ndarray]:
+    """Six years of forest with an image every half-month, noise 0.03, a third clouded, and one clear date in eight spoilt by snow, shadow or haze
+    that the cloud mask let through. `drop` is lost for good from 2020.5."""
+    t = 2017 + np.arange(144) / 24
+    rng = np.random.default_rng(4)
+    y = np.repeat((0.75 + 0.08 * np.cos(2 * np.pi * (t - 0.6)))[:, None], n, axis=1) + rng.normal(0, 0.03, (t.size, n))
+    y -= np.where(rng.random(y.shape) < 0.125, rng.uniform(0.15, 0.6, y.shape), 0)
+    y[t >= 2020.5] -= drop
+    y[rng.random(y.shape) < 1 / 3] = np.nan
+    return t, y
+
+
+def test_a_few_bad_dates_do_not_hide_a_real_loss():
+    """With the root-mean-square error as σ, the bad dates raise the drop the model asks for, and 4 in 10 of these losses pass unseen. A bad date right
+    before the loss counts as its first low date, so up to three images early is as near as this model can date it."""
+    from terrax.tools.raster.seasonal import fit_seasonal
+
+    t, y = _forest_with_bad_dates(0.3)
+    r = fit_seasonal(t, y, 0.15)
+    when = t[np.where(r["index"] >= 0, r["index"], 0)]
+    found = ((r["index"] >= 0) & (when >= 2020.5 - 3.5 / 24) & (when <= 2020.9)).any(axis=1)
+    assert found.mean() > 0.9
+
+
+def test_bad_dates_in_forest_that_stays_are_not_losses():
+    from terrax.tools.raster.seasonal import fit_seasonal
+
+    t, y = _forest_with_bad_dates(0.0)
+    assert (fit_seasonal(t, y, 0.15)["count"] > 0).mean() < 0.01
+
+
+def test_five_low_dates_in_a_row_confirm_a_drop_unless_another_number_is_set():
+    from terrax.tools.raster.seasonal import fit_seasonal
+
+    y = np.repeat(SEASON[:, None], 2, axis=1) + np.random.default_rng(1).normal(0, 0.01, (T.size, 2))
+    y[40:44, 0] -= 0.3  # four low dates, then normal again
+    y[40:45, 1] -= 0.3  # five
+    assert fit_seasonal(T, y, 0.15)["count"].tolist() == [0, 1]
+    assert fit_seasonal(T, y, 0.15, consecutive=4)["count"].tolist() == [1, 1]
+
+
+def test_the_drop_each_pixel_needed_is_given():
+    """0.15 where the forest is steady; 3σ where it is not."""
+    from terrax.tools.raster.seasonal import fit_seasonal
+
+    rng = np.random.default_rng(2)
+    y = np.column_stack([SEASON + rng.normal(0, s, T.size) for s in (0.01, 0.08)] + [np.full(T.size, np.nan)])
+    need = fit_seasonal(T, y, 0.15)["needed"]
+    assert need[0] == 0.15 and need[1] == pytest.approx(0.24, abs=0.05) and np.isnan(need[2])
+
+
+def _series(client, tmp_path, n: int, noise: float) -> list[str]:
+    import rasterio
+    from rasterio.transform import from_origin
+
+    rng, ids = np.random.default_rng(8), []
+    for m in range(n):
+        t = 2019 + m // 12 + (m % 12 + 0.5) / 12
+        a = (0.6 + 0.15 * np.cos(2 * np.pi * (t - 0.6)) + rng.normal(0, noise, (20, 20))).astype(np.float32)
+        p = tmp_path / f"ndvi_{2019 + m // 12}-{m % 12 + 1:02d}-15.tif"
+        with rasterio.open(p, "w", driver="GTiff", width=20, height=20, count=1, dtype="float32", crs="EPSG:32646", transform=from_origin(600000, 2850000, 10, 10)) as f:
+            f.write(a, 1)
+        with p.open("rb") as fh:
+            ids.append(client.post("/api/files", files={"file": (p.name, fh, "image/tiff")}).json()["id"])
+    return ids
+
+
+def test_the_report_says_how_large_a_drop_was_really_needed(client, tmp_path):
+    seasonal = {"mapBreaks": True, "minDrop": 0.15, "breakModel": "seasonal"}
+    ids = _series(client, tmp_path, 36, 0.08)
+    res = run(client, "stack", {"files": ids}, seasonal | {"index": "ndvi"})
+    b = res["breaks"]
+    assert b["consecutive"] == 5 and b["neededMedian"] == pytest.approx(0.24, abs=0.04) and b["neededMorePixels"] > 300
+    line = next(x for x in res["markdown"].splitlines() if x.startswith("**Smaller losses can be missing:**"))
+    assert f"{b['neededMorePixels'] / b['analysedPixels'] * 100:.0f} % of the pixels" in line and f"{b['neededMedian']:.2f}" in line
+    assert "missed 45 % in NDVI and 27 % in NBR" in res["markdown"]  # measured with these settings; NBR is the better index for forest
+    # Where no pixel needed more than the smallest drop set, there is nothing to warn of.
+    steady = tmp_path / "steady"
+    steady.mkdir()
+    res = run(client, "stack", {"files": _series(client, steady, 36, 0.01)}, seasonal)
+    assert res["breaks"]["neededMorePixels"] == 0 and "Smaller losses" not in res["markdown"]
+
+
+def test_a_series_too_short_for_five_says_what_to_do(client, tmp_path):
+    ids = _series(client, tmp_path, 13, 0.02)
+    seasonal = {"mapBreaks": True, "breakModel": "seasonal"}
+    message = run_err(client, "stack", {"files": ids[:11] + ids[12:]}, seasonal)
+    assert "at least 13 dates" in message and "Confirm after" in message
+    assert run(client, "stack", {"files": ids}, seasonal)["breaks"]["consecutive"] == 5
+    assert run(client, "stack", {"files": ids[:11] + ids[12:]}, seasonal | {"consecutive": 3})["breaks"]["consecutive"] == 3
 
 
 def test_the_series_tool_maps_repeated_disturbances_and_recovery(client, tmp_path):

@@ -70,7 +70,7 @@ export default function StackPanel({ onOutput, boundary }: Props) {
   const [mapBreaks, setMapBreaks] = useState(false);
   const [minDrop, setMinDrop] = useState('0.15');
   const [model, setModel] = useState<'single' | 'seasonal'>('single');
-  const [consecutive, setConsecutive] = useState('3');
+  const [consecutive, setConsecutive] = useState('5');
   const [breaks, setBreaks] = useState<StackJob | null>(null);
   const fail = (m: string) => notify(m, 'error');
 
@@ -132,7 +132,7 @@ export default function StackPanel({ onOutput, boundary }: Props) {
           type="button"
           className="btn btn-small"
           disabled={busy || (mapBreaks && model === 'seasonal')}
-          title={mapBreaks && model === 'seasonal' ? 'The seasonal model needs at least 11 dates over more than a year; the sample has 6. Use the one-drop model, or upload your own series.' : undefined}
+          title={mapBreaks && model === 'seasonal' ? 'The seasonal model needs at least 13 dates over more than a year; the sample has 6. Use the one-drop model, or upload your own series.' : undefined}
           onClick={() => add(SERIES_SAMPLES)}
         >
           Try synthetic 6-date series
@@ -142,7 +142,7 @@ export default function StackPanel({ onOutput, boundary }: Props) {
         </label>
         {mapBreaks && (
           <>
-            <label className="inline-select" title="One drop: one abrupt drop on a trend, for images from one season (at least 5 dates). Seasonal: a season-trend model per pixel (CCDC-style), for images from any month, with several disturbances and recovery (at least 11 dates over more than a year).">
+            <label className="inline-select" title="One drop: one abrupt drop on a trend, for images from one season (at least 5 dates). Seasonal: a season-trend model per pixel (CCDC-style), for images from any month, with several disturbances and recovery (at least 13 dates over more than a year).">
               <span>Model</span>
               <select id="stack-break-model" value={model} onChange={e => setModel(e.target.value as 'single' | 'seasonal')}>
                 <option value="single">One drop (images from one season)</option>
@@ -154,7 +154,7 @@ export default function StackPanel({ onOutput, boundary }: Props) {
               <input id="stack-min-drop" type="number" min="0.01" max="2" step="0.05" value={minDrop} onChange={e => setMinDrop(e.target.value)} />
             </label>
             {model === 'seasonal' && (
-              <label className="param" title="Clear observations in a row below the model that confirm a disturbance">
+              <label className="param" title="Clear observations in a row below the model that confirm a disturbance. With fewer, a recent loss shows sooner and shorter series can be used, but there are more false alarms.">
                 <span>Confirm after</span>
                 <input id="stack-consecutive" type="number" min="2" max="6" step="1" value={consecutive} onChange={e => setConsecutive(e.target.value)} />
               </label>
