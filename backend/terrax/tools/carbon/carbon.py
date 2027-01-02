@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import csv
 import io
+import itertools
 import math
 import re
 from typing import Any, TypedDict
@@ -46,16 +47,55 @@ def _norm(s: str) -> str:
     return re.sub(r"[^a-z0-9#%]+", "", s.lower())
 
 
-def _find(header: list[str], names: list[str]) -> int:
+def _words(title: str) -> list[str]:
+    return re.findall(r"[^\W\d_]+", title.lower())
+
+
+def _find(header: list[str], names: list[str], short: str = "") -> int:
+    """The column a title names: the same title, else one that begins with a name, else one whose first word is a `short` form (a
+    pattern). One letter must be a word of its own: "D (cm)" is a diameter, "District" is not."""
     h = [_norm(x) for x in header]
     for n in names:
         if _norm(n) in h:
             return h.index(_norm(n))
     for n in names:
         for i, x in enumerate(h):
-            if x.startswith(_norm(n)):
+            if len(_norm(n)) > 1 and x.startswith(_norm(n)):
                 return i
-    return -1
+    return next((i for i, x in enumerate(header) if short and re.fullmatch(short, "".join(_words(x)[:1]))), -1)
+
+
+#: First words of a diameter and a height title besides DBH, Diameter and Height ("D (cm)", "D1.3", "Dia", DAP and DHP in Spanish, Portuguese and French, "H_m", "Ht (ft)", "Htot", "Höhe").
+SHORT_DIAMETER = r"d(cm)?|dia|dap|dhp"
+SHORT_HEIGHT = r"h(m|tot|total)?|ht|hts|hgt|hauteur|höhe|hoehe|hoogte"
+
+
+def _count_column(header: list[str]) -> int:
+    """The column with the number of stems in each row: Abundance, Count, Trees, N or "No. of trees". A bare "No.", "Nr" or "Number" gives
+    the number of a tree, and N beside E is a coordinate."""
+    def rank(title: str) -> int | None:
+        w = _words(title)
+        if not w or {"per", "ha", "hectare"} & set(w):
+            return None
+        if w[0] in ("abundance", "count", "counts", "trees"):
+            return ("abundance", "count", "counts").index(w[0]) if w[0] != "trees" else 4
+        things = r"(trees|stems|individuals|plants|saplings|seedlings|inds?)\b"
+        if re.match(rf"(n|no|nos|nr|num|number)( of)? {things}|(n|no|nos|nr|num|number) of (tree|stem|individual|plant|sapling|seedling)\b", " ".join(w)):
+            return 3
+        return 5 if title.strip().lower() == "n" and not any(_words(x)[:1] in (["e"], ["easting"]) for x in header) else None
+
+    ranks = [(k, i) for i, x in enumerate(header) if (k := rank(x)) is not None]
+    return min(ranks)[1] if ranks else -1
+
+
+def _numbers_rows(values: list[tuple[str, float | None]]) -> bool:
+    """Whether the (plot, value) pairs number the rows: each value is one more than the last, or starts again at 1 in a new plot."""
+    followed = False
+    for (p, a), (q, b) in itertools.pairwise(values):
+        if a is None or b is None or not (b == a + 1 or (q != p and b == 1)):
+            return False
+        followed = followed or b == a + 1
+    return followed and len(values) >= 3
 
 
 def _num(v) -> float | None:
@@ -111,13 +151,15 @@ def parse_inventory(table: str | list[list[str]], filename: str) -> dict:
     col = {
         "survey": _find(header, ["Survey"]), "plot": _find(header, ["Q#", "Quadrat", "Plot", "PlotID", "Plot_ID", "Subplot"]),
         "size": _find(header, ["Size", "PlotArea", "Plot_area", "Area_m2", "Area"]), "species": _find(header, ["Species", "ScientificName", "Taxon", "Name"]),
-        "status": _find(header, ["Status", "TreeStatus", "Condition"]), "count": _find(header, ["Abundance", "Count", "N", "Trees"]),
-        "dbh": _find(header, ["DBH", "DBH_cm", "Diameter", "D"]), "gbh": _find(header, ["GBH", "GBH_cm", "Girth", "CBH", "Circumference"]),
-        "height": _find(header, ["Height", "Height_m", "H", "TreeHeight"]), "measHt": _find(header, ["DBH_MeasHt", "MeasHeight", "POM"]),
+        "status": _find(header, ["Status", "TreeStatus", "Condition"]), "count": _count_column(header),
+        "dbh": _find(header, ["DBH", "DBH_cm", "Diameter", "Diam", "D"], SHORT_DIAMETER), "gbh": _find(header, ["GBH", "GBH_cm", "Girth", "CBH", "Circumference"]),
+        "height": _find(header, ["Height", "Height_m", "H", "TreeHeight"], SHORT_HEIGHT), "measHt": _find(header, ["DBH_MeasHt", "MeasHeight", "POM"]),
     }
     is_fc = col["survey"] >= 0 and col["plot"] >= 0 and "DBH_MeasHt" in header
     get = lambda r, k: r[col[k]] if 0 <= col[k] < len(r) else None
-    trees, warnings, gbh_used = [], [], 0
+    trees: list[dict[str, Any]] = []
+    warnings, gbh_used = [], 0
+    counted: list[tuple[str, float | None]] = []  # the plot and the number in the count column of each row
     factor = {"dbh": 1.0, "gbh": 1.0, "height": 1.0, "size": 1.0}
     for key, units in (("dbh", DIAMETER_UNITS), ("gbh", DIAMETER_UNITS), ("height", HEIGHT_UNITS), ("size", AREA_UNITS)):
         if col[key] >= 0:
@@ -147,6 +189,7 @@ def parse_inventory(table: str | list[list[str]], filename: str) -> dict:
         h = measure(r, "height")
         count = _num(get(r, "count"))
         plot = " · ".join(x for x in [(get(r, "survey") or "").strip(), (get(r, "plot") or "").strip()] if x) or "All trees"
+        counted.append((plot, count))
         trees.append({
             "plot": plot, "plotAreaM2": (measure(r, "size") or 0) if col["size"] >= 0 else 0,
             "species": (get(r, "species") or "").strip() or "Unidentified", "dbh": dbh, "dbhFrom": src,
@@ -156,6 +199,17 @@ def parse_inventory(table: str | list[list[str]], filename: str) -> dict:
         })
     if not trees:
         raise ValueError(f"{filename} has a header but no tree rows.")
+    if col["count"] >= 0 and not is_fc:
+        title = header[col["count"]]
+        measured = [t for t in trees if t["dbh"]]
+        stems = sum(t["count"] for t in measured)
+        if _words(title) in (["n"], ["trees"]) and _numbers_rows(counted):
+            for t in trees:
+                t["count"] = 1
+            warnings.append(f"“{title}” numbers the rows (1, 2, 3 …), so every row was read as one tree. If it holds the number of stems, name the column Count.")
+        elif stems != len(measured):
+            warnings.append(f"“{title}” was read as the number of stems in each row: {stems} stems in {len(measured)} rows with a diameter. "
+                            "If it holds something else, such as tree numbers, rename or remove that column.")
     if gbh_used:
         warnings.append(f"{gbh_used} row{'' if gbh_used == 1 else 's'} had girth only; DBH = GBH / π.")
     if col["height"] < 0:
