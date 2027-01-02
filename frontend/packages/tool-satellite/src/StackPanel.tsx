@@ -36,6 +36,8 @@ interface BreaksResult {
   repeatedHa?: number | null;
   repeatedPixels?: number;
   recoveryMedian?: number | null;
+  /** Said when a drop of this index is not a loss of vegetation. */
+  caution?: string | null;
 }
 
 interface StackJob {
@@ -220,6 +222,11 @@ export default function StackPanel({ onOutput, boundary }: Props) {
                 Disturbed (drop of at least {fmt(breaks.breaks.minDrop)}): {breaks.breaks.disturbedHa !== null ? `${fmt(breaks.breaks.disturbedHa, 4)} ha` : `${breaks.breaks.disturbedPixels.toLocaleString()} pixels`} of{' '}
                 {breaks.breaks.analysedPixels.toLocaleString()} pixels with enough clear dates.
               </p>
+              {breaks.breaks.caution && (
+                <p className="notice" id="stack-breaks-caution">
+                  {breaks.breaks.caution}
+                </p>
+              )}
               {breaks.breaks.model === 'seasonal' && (
                 <p className="field-hint" id="stack-breaks-seasonal">
                   Disturbed more than once:{' '}

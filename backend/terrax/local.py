@@ -28,7 +28,8 @@ from pathlib import Path
 from typing import Any
 
 #: How the setting for uploaded Sentinel-2 images is described in TOOLS (processing/indices.py, S2_SAID).
-_S2 = ('auto | added | none: whether 1000 was added to the stored Sentinel-2 numbers, as ESA does since processing baseline 04.00 (January 2022); one word for all '
+_S2 = ('auto | added | none | landsat: whether 1000 was added to the stored Sentinel-2 numbers, as ESA does since processing baseline 04.00 (January 2022), or the numbers '
+       'are Landsat Collection 2; one word for all '
        'images, or {"file name": "added", …}. Needed only where the tool stops and asks')
 
 #: Input slots and the main parameters of each tool, for ``terrax tools`` and the QGIS plugin. Every slot named here

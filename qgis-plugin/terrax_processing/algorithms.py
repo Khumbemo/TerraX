@@ -32,8 +32,8 @@ from qgis.core import (
 from . import runner
 
 # How uploaded Sentinel-2 numbers are stored (TerraX's "s2Offset"): the choices as shown, and TerraX's word for each.
-S2_CHOICES = ("Work it out (TerraX asks when it can't tell)", "+1000 added (most products since 2022)", "Not added")
-S2_WORDS = ("auto", "added", "none")
+S2_CHOICES = ("Work it out (TerraX asks when it can't tell)", "+1000 added (most products since 2022)", "Not added", "Landsat numbers (Collection 2)")
+S2_WORDS = ("auto", "added", "none", "landsat")
 
 INDICES = ["ndvi", "evi", "savi", "ndwi", "ndmi", "nbr", "ndbi"]
 

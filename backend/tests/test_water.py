@@ -408,7 +408,8 @@ def test_reflectance_scale_cannot_tell_without_dark_surfaces():
     scale, offset, note, kind = reflectance_scale(bright)
     assert (scale, offset, kind) == (1e-4, 0.0, "s2-unknown") and "cannot be told" in note
     assert reflectance_scale([np.full((50, 50), 0.3)])[3] == "reflectance"
-    assert reflectance_scale([np.full((50, 50), 9000.0)])[3] == "landsat"  # Collection 2 Level-2: darkest 1 % above 5,000
+    assert reflectance_scale([np.full((50, 50), 20000.0)])[3] == "landsat"  # Collection 2 Level-2: darkest 1 % above 5,000, and far brighter than cloud
+    assert reflectance_scale([np.full((50, 50), 9000.0)])[3] == "s2-or-landsat"  # cloud in Sentinel-2's numbers, water in Landsat's
 
 
 def test_snow_and_cloud_are_too_bright_to_be_water(client, tmp_path):

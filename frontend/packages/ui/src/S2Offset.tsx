@@ -1,4 +1,5 @@
-// The setting for uploaded Sentinel-2 images: whether 1000 was added to their stored numbers (backend: processing/indices.py, S2_SAID).
+// The setting for uploaded Sentinel-2 images: whether 1000 was added to their stored numbers, or whether they are Landsat's after all
+// (backend: processing/indices.py, S2_SAID).
 // TerraX works it out from the image; a tool that cannot stops and asks, and the images it asks about are marked here.
 import { useEffect, useState } from "react";
 import {
@@ -12,9 +13,10 @@ const CHOICES: readonly (readonly [S2Said, string])[] = [
   ["auto", "Work it out"],
   ["added", "+1000 added"],
   ["none", "Not added"],
+  ["landsat", "Landsat numbers"],
 ];
 const HELP =
-  "Only for Sentinel-2 images stored as whole numbers. Straight from ESA or Copernicus with processing baseline 04.00 or later (N0400 or higher in the product name): +1000 added. From Earth Engine’s harmonized collection (S2_SR_HARMONIZED): not added. The image date alone does not tell, because ESA has processed older images again with the 1000 added.";
+  "Only for Sentinel-2 images stored as whole numbers. Straight from ESA or Copernicus with processing baseline 04.00 or later (N0400 or higher in the product name): +1000 added. From Earth Engine’s harmonized collection (S2_SR_HARMONIZED): not added. The image date alone does not tell, because ESA has processed older images again with the 1000 added. Landsat numbers: for a Landsat Collection 2 image of water, burnt or other dark ground, whose numbers look like a very bright Sentinel-2 image.";
 
 type Files = readonly (StoredFile<RasterMeta> | null | undefined)[];
 const multiBand = (files: Files) =>

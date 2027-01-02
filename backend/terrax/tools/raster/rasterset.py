@@ -18,9 +18,20 @@ from ...processing.tiles import Strip, StripPlan
 from ...processing.zonal import clip_note
 
 
-def _valid_qa(view: dict, bands: int) -> dict | None:
+def _valid_qa(view: dict, r: Raster) -> dict | None:
+    """The mask band of a view, or None when none is asked for. A file without that band is refused: its clouds would count as ground."""
     qa = view.get("qa")
-    return qa if qa and 0 <= int(qa.get("band", -1)) < bands and qa.get("kind") in ("scl", "landsat") else None
+    if not qa or qa.get("kind") not in QA_KINDS:
+        return None
+    if not 0 <= int(qa.get("band", -1)) < r.meta.bands:
+        raise ValueError(_no_mask([r], qa))
+    return qa
+
+
+def _no_mask(rasters: list[Raster], qa: dict) -> str:
+    have = ", ".join(f"{r.meta.filename} ({r.meta.bands} band{'' if r.meta.bands == 1 else 's'})" for r in rasters)
+    return (f"The cloud mask is to be read from band {int(qa.get('band', -1)) + 1}, which {have} {'does' if len(rasters) == 1 else 'do'} not have, so clouds there would count as "
+            "ground. Add the mask band, choose another, or run without a mask.")
 
 
 class _Layer:
@@ -28,7 +39,8 @@ class _Layer:
 
     def __init__(self, r: Raster, view: dict):
         self.r = r
-        self.qa = _valid_qa(view, r.meta.bands)
+        self.qa = _valid_qa(view, r)
+        self.scale = 1.0  # what a single band's values are multiplied by (_index_numbers)
         self.notes: list[str] = []
         self.fill = 0  # cells where every band of the index is 0 (fill), counted as strips are read
         self.fill_values: set[float] = set()
@@ -43,8 +55,8 @@ class _Layer:
             self.band = band if 0 <= band < r.meta.bands else 0
             self.view = {"mode": "band", "band": self.band, "qa": self.qa}
 
-    def rows(self, r0: int, r1: int) -> tuple[np.ndarray, int]:
-        """Values of rows r0..r1 and how many cells the quality mask removed."""
+    def rows(self, r0: int, r1: int, inside: np.ndarray | None = None) -> tuple[np.ndarray, int]:
+        """Values of rows r0..r1 and how many cells (of those `inside` the boundary) the quality mask removed."""
         if self.index:
             a, fill, values = self.index.rows_counted(self.r, r0, r1)
             if fill:
@@ -66,11 +78,13 @@ class _Layer:
                         self.fill_values.update(values)
             else:
                 a = self.r.read_rows([self.band], r0, r1)[0]
+                if self.scale != 1:
+                    a = a * np.float32(self.scale)
         masked = 0
         if self.qa:
             m = qa_masked(self.qa["kind"], self.r.read_rows([self.qa["band"]], r0, r1)[0])
             a[m] = np.nan
-            masked = int(m.sum())
+            masked = int((m if inside is None else m & inside).sum())
         return a, masked
 
 
@@ -91,7 +105,7 @@ def _gather(r: Raster, layer: _Layer, boundary=None, with_preview: bool = False,
     collected = ValueBuffer(w * h)
 
     def work(st: Strip) -> tuple[int, int]:
-        a, masked = layer.rows(st.r0, st.r1)
+        a, masked = layer.rows(st.r0, st.r1, st.inside)
         inside = 0
         if st.inside is not None:
             a[~st.inside] = np.nan
@@ -118,16 +132,17 @@ def dataset(r: Raster, view: dict, boundary=None, sink=None) -> tuple[dict, np.n
     w, h = r.gw, r.gh
     vals, pv, masked, inside = _gather(r, layer, boundary, with_preview=True, sink=sink)
     assert pv is not None
+    cells = inside if boundary else w * h
     hints: list[str] = []
     if boundary:
         hints.append(clip_note(boundary, inside))
     if layer.qa:
-        frac = masked / (w * h) if w * h else 0.0
+        frac = masked / cells if cells else 0.0
         layer.notes.append(f"Quality mask from band {layer.qa['band'] + 1} ({QA_KINDS[layer.qa['kind']]['rule']}) removed {frac * 100:.1f} % of pixels.")
     hints += layer.notes
     if layer.fill:
         which = "every band the index uses" if layer.index else "every band"
-        hints.append(f"{layer.fill:,} pixels ({layer.fill / (w * h) * 100:.1f} %) have {which} at exactly {' or '.join(f'{v:g}' for v in sorted(layer.fill_values))}, "
+        hints.append(f"{layer.fill:,} pixels ({layer.fill / (w * h) * 100:.1f} %{' of the whole image' if boundary else ''}) have {which} at exactly {' or '.join(f'{v:g}' for v in sorted(layer.fill_values))}, "
                      + ("the fill value of Sentinel-2 and Landsat products outside the image," if layer.fill_values == {0.0} else "values written where there is no data,")
                      + " and were treated as no data.")
     s = summarize_large(vals)
@@ -143,7 +158,7 @@ def dataset(r: Raster, view: dict, boundary=None, sink=None) -> tuple[dict, np.n
     m = r.meta
     ds = {
         "kind": "raster", "filename": m.filename, "sizeBytes": m.size_bytes, "width": m.width, "height": m.height, "bands": m.bands, "view": view,
-        "noData": m.nodata, "stats": s.dict() if s else None, "validPixels": int(vals.size), "totalPixels": int(w * h),
+        "noData": m.nodata, "stats": s.dict() if s else None, "validPixels": int(vals.size), "totalPixels": int(cells),
         "statsResampled": r.resample_factor > 1, "resampleFactor": r.resample_factor, "histogram": histogram_large(vals, s.min, s.max, 30) if s else [], "bbox": m.bbox, "epsg": m.epsg,
         "latLngBounds": m.latlng_bounds, "pixelSize": m.pixel_size, "hints": hints, "warnings": warnings, "bandNames": m.band_names,
     }
@@ -173,7 +188,7 @@ def raster_report(ds: dict) -> str:
              f"- CRS: {_crs_text(ds)}",
              f"- Extent (WGS84): {b[0][0]:.4f}° to {b[1][0]:.4f}° N, {b[0][1]:.4f}° to {b[1][1]:.4f}° E" if b else "- Extent: not available in WGS84",
              f"- No-data value: {_num_text(ds['noData']) if ds['noData'] is not None else 'none declared'}; valid pixels {ds['validPixels']:,} of {ds['totalPixels']:,} ({ds['validPixels'] / max(1, ds['totalPixels']) * 100:.1f} %)",
-             *([f"- Statistics use a grid reduced {fmt(ds['resampleFactor'], 3)}× in each direction to stay within the server's pixel limit; pixel counts refer to that grid."] if ds.get("statsResampled") else []),
+             *([f"- Statistics use a grid reduced {fmt(ds['resampleFactor'] ** 0.5, 3)}× in each direction to stay within the server's pixel limit; pixel counts refer to that grid."] if ds.get("statsResampled") else []),
              "", "## Results", ""]
     if s:
         lines += ["| Statistic | Value |", "|---|---|", f"| Mean ± SD | {fmt(s['mean'])} ± {fmt(s['sd'])} |", f"| Median (IQR) | {fmt(s['median'])} ({fmt(s['q1'])}–{fmt(s['q3'])}) |",
@@ -206,11 +221,11 @@ def analyze_stack(rasters: list[Raster], index: str | None, bands: dict, qa: dic
         notes.append("The images are not all on the same grid, so each value covers a slightly different area. Export every date with the same region, scale and CRS for a like-for-like series.")
     label = index_def(index).short if index else "Band 1"
     rows: list[dict[str, Any]] = []
-    layers = _date_layers([r for r, _ in dated], index, bands, qa)
+    layers, read_notes, _ = _date_layers([r for r, _ in dated], index, bands, qa)
     for (r, when), layer in zip(dated, layers, strict=True):
-        vals, _, _, _ = _gather(r, layer, boundary)
+        vals, _, _, inside = _gather(r, layer, boundary)
         st = summarize_large(vals)
-        cells = r.gw * r.gh
+        cells = inside if boundary else r.gw * r.gh
         frac = vals.size / cells if cells else 0.0
         rows.append({"filename": r.meta.filename, "date": when, "mean": st.mean if st else None,
                      "median": st.median if st else None, "validFraction": frac, "sparse": frac < MIN_VALID,
@@ -219,8 +234,9 @@ def analyze_stack(rasters: list[Raster], index: str | None, bands: dict, qa: dic
     trend = trend_test([decimal_year(x["date"]) for x in used], [x["mean"] for x in used])
     if index and any(r.meta.bands == 1 for r in rasters):
         notes.append(f"Single-band files were read as {label} directly.")
+    notes += read_notes
     if any(x["sparse"] for x in rows):
-        notes.append(f"Images with under {MIN_VALID * 100:g} % valid pixels (clouds, no data or outside the boundary) are listed but left out of the trend.")
+        notes.append(f"Images with under {MIN_VALID * 100:g} % valid pixels (the rest clouds or no data) are listed but left out of the trend.")
     if not trend:
         notes.append("At least four usable dates are needed for a trend test.")
     if index:
@@ -234,14 +250,56 @@ def analyze_stack(rasters: list[Raster], index: str | None, bands: dict, qa: dic
     return {"label": label, "rows": [{**x, "date": x["date"].isoformat()} for x in rows], "trend": trend.dict() if trend else None, "notes": notes}
 
 
-def _date_layers(rasters: list[Raster], index: str | None, bands: dict, qa: dict | None) -> list[_Layer]:
-    """What each date of a series is read as: the index of its bands, or its single band."""
+def _date_layers(rasters: list[Raster], index: str | None, bands: dict, qa: dict | None) -> tuple[list[_Layer], list[str], list[str]]:
+    """What each date of a series is read as: the index of its bands, or its single band. Also notes on that for the report, and the single-band
+    files whose values cannot be the index (_index_numbers)."""
+    notes: list[str] = []
+    if qa and qa.get("kind") in QA_KINDS:
+        without = [r for r in rasters if 1 < r.meta.bands <= int(qa.get("band", -1))]
+        if without:
+            raise ValueError(_no_mask(without, qa))
+        single = [r.meta.filename for r in rasters if r.meta.bands == 1]
+        if single:
+            notes.append(f"{', '.join(single)}: a single band, so no cloud mask could be applied. Any cloud left in it counts as ground.")
+
     def layer(r: Raster) -> _Layer:
         multi = r.meta.bands > 1
         view: dict[str, Any] = {"mode": "index", "index": index, "bands": bands} if index and multi else {"mode": "band", "band": 0}
         return _Layer(r, view | ({"qa": qa} if qa and multi else {}))
 
-    return all_told(rasters, layer)
+    layers = all_told(rasters, layer)
+    strange: list[str] = []
+    if index:
+        name = index_def(index).short
+        whole, strange = _index_numbers([x for x in layers if x.r.meta.bands == 1])
+        if whole:
+            notes.append(f"{', '.join(whole)}: {name} stored as whole numbers × 10,000, so the values were divided by 10,000.")
+        if strange:
+            notes.append(f"{', '.join(strange)}: {name} lies between −1 and 1, and these values do not, nor do they look like {name} × 10,000. They were used as they are.")
+    return layers, notes, strange
+
+
+def _index_numbers(layers: list[_Layer]) -> tuple[list[str], list[str]]:
+    """Finds the single-band index files stored as whole numbers × 10,000 (MODIS and many exports) and sets their scale. Returns the names of
+    those files, and of files whose values are an index in neither form. An index lies between −1 and 1, so × 10,000 its values reach hundreds
+    or thousands; a date under cloud may not (0.01 is 100), and is then read like the others of its series."""
+    kinds: list[str] = []
+    for x in layers:
+        v = np.abs(x.r.overview([0])[0])
+        v = v[np.isfinite(v)]
+        top = float(np.percentile(v, 99)) if v.size else 0.0
+        if v.size and bool((v == np.round(v)).all()) and v.max() > 1:
+            kinds.append("whole" if 255 < top <= 10_000 else "small" if top <= 255 else "strange")
+        else:
+            kinds.append("index" if top <= 2 else "strange")
+    whole, strange = [], []
+    for x, kind in zip(layers, kinds, strict=True):
+        if kind == "whole" or (kind == "small" and "whole" in kinds):
+            x.scale = 1e-4
+            whole.append(x.r.meta.filename)
+        elif kind != "index":
+            strange.append(x.r.meta.filename)
+    return whole, strange
 
 
 def stack_markdown(r: dict) -> str:
@@ -270,6 +328,13 @@ def scaling_notes(dates: list[tuple[str, str | None]]) -> list[str]:
         out.append("Band values were turned into reflectance per date, so dates from different products compare like for like: "
                    + "; ".join(f"{f}: {SCALING_TEXT.get(k or '', k)}" for f, k in dates) + ".")
     return out
+
+
+#: Indices that rise when trees go: bare ground is brighter in the shortwave infrared and darker in the near-infrared. Of 635 real losses, the map
+#: of falls showed 2.8 % with NDBI and 3.9 % with NDWI, against 80 % with NDVI.
+RISING_WITH_LOSS = ("ndbi", "ndwi")
+FALLS_NOT_LOSS = ("{0} rises where vegetation is lost, and only falls are mapped here, so most losses are missing from this map. "
+                  "Use NDVI, NBR or NDMI to map forest loss.")
 
 
 def analyze_breaks(rasters: list[Raster], index: str | None, bands: dict, qa: dict | None = None, boundary=None, min_drop: float = 0.15,
@@ -303,15 +368,20 @@ def analyze_breaks(rasters: list[Raster], index: str | None, bands: dict, qa: di
         raise ValueError("Mapping disturbances compares each pixel across dates, so every image must be on the same grid. Export each date with the same region, scale and CRS.")
     if not 0 < min_drop <= 2:
         raise ValueError("Set the smallest drop to map between 0 and 2 (for NDVI, 0.15 is a common choice).")
-    layers = _date_layers([r for r, _ in dated], index, bands, qa)
+    layers, read_notes, strange = _date_layers([r for r, _ in dated], index, bands, qa)
+    if strange and index:
+        name = index_def(index).short
+        raise ValueError(f"{', '.join(strange)}: the values are not {name}, which lies between −1 and 1 (or is stored as whole numbers × 10,000), so a smallest drop of "
+                         f"{fmt(min_drop)} means nothing there. Export {name} itself.")
     t = np.array([decimal_year(d) for _, d in dated])
     n = len(dated)
     plan = StripPlan(ref, boundary)
     w, h = plan.width, plan.height
-    classes = np.zeros((h, w), dtype=np.uint8)
+    kind = np.uint8 if n <= 255 else np.uint16  # a class is a date's number in the series
+    classes = np.zeros((h, w), dtype=kind)
     magnitude = np.full((h, w), np.nan, dtype=np.float32)
     if seasonal:
-        latest = np.zeros((h, w), dtype=np.uint8)
+        latest = np.zeros((h, w), dtype=kind)
         count = np.full((h, w), 255, dtype=np.uint8)
         recovery = np.full((h, w), np.nan, dtype=np.float32)
         every = np.zeros(n, dtype=np.int64)  # disturbances (all, not only first) per date, in cells
@@ -325,9 +395,9 @@ def analyze_breaks(rasters: list[Raster], index: str | None, bands: dict, qa: di
             r = fit_seasonal(t, y, min_drop, consecutive=consecutive)
             ok, nb, idx = r["valid"], r["count"], r["index"]
             shape = (st.r1 - st.r0, w)
-            classes[st.rows] = np.where(ok, np.where(nb > 0, idx[:, 0], 1), 0).reshape(shape).astype(np.uint8)
+            classes[st.rows] = np.where(ok, np.where(nb > 0, idx[:, 0], 1), 0).reshape(shape).astype(kind)
             last = idx[np.arange(idx.shape[0]), np.clip(np.minimum(nb, MAX_BREAKS) - 1, 0, None)]
-            latest[st.rows] = np.where(ok, np.where(nb > 0, last, 1), 0).reshape(shape).astype(np.uint8)
+            latest[st.rows] = np.where(ok, np.where(nb > 0, last, 1), 0).reshape(shape).astype(kind)
             count[st.rows] = np.where(ok, np.minimum(nb, 254), 255).reshape(shape).astype(np.uint8)  # 255: never analysed (the GeoTIFF's no data)
             magnitude[st.rows] = r["magnitude"][:, 0].reshape(shape).astype(np.float32)
             recovery[st.rows] = r["recovery"].reshape(shape).astype(np.float32)
@@ -340,13 +410,14 @@ def analyze_breaks(rasters: list[Raster], index: str | None, bands: dict, qa: di
                         np.add.at(every_area, idx[hit, b], rows_area[hit])
             return int(ok.sum()), int(st.inside.sum()) if st.inside is not None else 0
         after, _, c, nv = fit_breaks(t, y, min_drop)
-        cls = np.where(nv >= MIN_DATES, np.where(after >= 0, after, 1), 0).astype(np.uint8)  # 0 too few dates, 1 no disturbance, k drop first seen at date k
+        cls = np.where(nv >= MIN_DATES, np.where(after >= 0, after, 1), 0).astype(kind)  # 0 too few dates, 1 no disturbance, k drop first seen at date k
         classes[st.rows] = cls.reshape(st.r1 - st.r0, w)
         magnitude[st.rows] = c.reshape(st.r1 - st.r0, w).astype(np.float32)
         return int((nv >= MIN_DATES).sum()), int(st.inside.sum()) if st.inside is not None else 0
 
     parts = plan.map(work)
-    plan.check_overlap(sum(p[1] for p in parts))
+    inside = sum(p[1] for p in parts)
+    plan.check_overlap(inside)
     counts, areas = class_totals(classes, plan.geo.cell_area if plan.geo else None, n, plan.row_blocks())
     label = index_def(index).short if index else "Band 1"
     dates = [d.isoformat() for _, d in dated]
@@ -354,31 +425,33 @@ def analyze_breaks(rasters: list[Raster], index: str | None, bands: dict, qa: di
     by_date = [{"date": dates[k], "previous": dates[k - 1], "pixels": int(counts[k]), "ha": float(areas[k]) / 1e4 if areas is not None else None}
                for k in first_k if counts[k]]
     analysed = int(sum(p[0] for p in parts))
+    too_few = (inside if boundary else h * w) - analysed
+    caution = FALLS_NOT_LOSS.format(label) if index in RISING_WITH_LOSS else None
     disturbed = int(sum(counts[k] for k in first_k))
     disturbed_ha = float(sum(areas[k] for k in first_k)) / 1e4 if areas is not None else None
     scale_notes = scaling_notes([(r.meta.filename, layer.index.kind if layer.index else None) for (r, _), layer in zip(dated, layers, strict=True)])
     if seasonal:
-        res = _seasonal_result(label, dates, min_drop, consecutive, w, h, analysed, disturbed, disturbed_ha, by_date, plan, classes, magnitude,
+        res = _seasonal_result(label, dates, min_drop, consecutive, w, h, analysed, too_few, disturbed, disturbed_ha, by_date, plan, classes, magnitude,
                                latest, count, recovery, every, every_area)
-        res["notes"] += scale_notes
-        return res
+        res["notes"] += scale_notes + read_notes
+        return res | {"caution": caution}
     notes = [
         f"Each pixel's {label} series was tested for one abrupt drop on a linear trend (y = a + b·t + c·[t ≥ t_k], the single-break model of BFAST, Verbesselt et al. 2010) "
         f"against a trend alone, by the Bayesian information criterion with the break date counted as a parameter. Disturbed: the break model wins and the drop is at least {fmt(min_drop)}.",
         "A disturbance is dated by the clear observations around it: it happened after the pixel's last clear date before the drop and by its first clear date after. "
         "The map shows that first date; where a cloudy date sits next to the drop, the interval is wider than one step of the series.",
-        f"Pixels need at least {MIN_DATES} clear dates, with two on each side of a drop; {h * w - analysed:,} pixels had fewer and are left empty.",
+        f"Pixels need at least {MIN_DATES} clear dates, with two on each side of a drop; {too_few:,} pixels had fewer and are left empty.",
         "One break per pixel: a second disturbance, or a recovery after the drop, is not modelled. Use images from the same season so that phenology does not read as change.",
     ]
     if plan.geo:
         notes.append(plan.geo.note)
-    notes += scale_notes
-    return {"model": "single", "label": label, "dates": dates, "minDrop": min_drop, "width": w, "height": h, "analysedPixels": analysed, "disturbedPixels": disturbed,
+    notes += scale_notes + read_notes
+    return {"model": "single", "label": label, "caution": caution, "dates": dates, "minDrop": min_drop, "width": w, "height": h, "analysedPixels": analysed, "disturbedPixels": disturbed,
             "disturbedHa": disturbed_ha, "byDate": by_date, "notes": notes,
             "classes": classes, "magnitude": magnitude, "_rowArea": plan.geo.cell_area if plan.geo else None}
 
 
-def _seasonal_result(label, dates, min_drop, consecutive, w, h, analysed, disturbed, disturbed_ha, by_date, plan, classes, magnitude, latest, count,
+def _seasonal_result(label, dates, min_drop, consecutive, w, h, analysed, too_few, disturbed, disturbed_ha, by_date, plan, classes, magnitude, latest, count,
                      recovery, every, every_area) -> dict:
     from .seasonal import INIT
 
@@ -400,9 +473,9 @@ def _seasonal_result(label, dates, min_drop, consecutive, w, h, analysed, distur
         "A disturbance is dated by the clear observations around it: after the last clear date before the drop and by the first one in it (the map shows that date).",
         "A disturbance in a pixel's first year of clear data cannot be detected (there is no stable year before it to compare with), nor one in its last "
         f"{consecutive - 1} clear dates (too few to confirm it).",
-        "Recovery is the share of the last drop regained by the end of the series, from the trend of the model fitted after it (1 = back to the level before the drop). "
-        "It is empty where the series after the drop is shorter than a year.",
-        f"{h * w - analysed:,} pixels never had a stable year of clear observations and are left empty.",
+        "Recovery is the share of the last drop regained by the end of the series: the level at the end, without the season and from the last half-year and the trend of the last two years, compared "
+        "with the level of the model before the drop (1 = back to that level). It is empty where the series after the drop is shorter than a year.",
+        f"{too_few:,} pixels never had a stable year of clear observations and are left empty.",
         "TerraX's simplifications of CCDC: one harmonic, one index with a one-sided threshold, and outliers handled only by the consecutive-observation rule.",
     ]
     if plan.geo:
@@ -419,7 +492,7 @@ def breaks_markdown(r: dict) -> str:
     total = fmt(r["disturbedHa"], 4) + " ha" if r["disturbedHa"] is not None else f"{r['disturbedPixels']:,} pixels"
     return "\n".join([
         "## Dataset", "", f"- {len(r['dates'])} dates, {r['dates'][0]} to {r['dates'][-1]}; value: {r['label']}; {r['analysedPixels']:,} pixels with enough clear dates", "",
-        "## Results", "", f"Disturbed (drop of at least {fmt(r['minDrop'])}): {total}.", "",
+        "## Results", "", *([f"**Note:** {r['caution']}", ""] if r["caution"] else []), f"Disturbed (drop of at least {fmt(r['minDrop'])}): {total}.", "",
         f"| Drop first seen | Previous date | Area ({unit}) |", "|---|---|---|",
         *[f"| {x['date']} | {x['previous']} | {fmt(x['ha'], 4) if x['ha'] is not None else x['pixels']} |" for x in r["byDate"]],
         *(_seasonal_markdown(r, unit) if r.get("model") == "seasonal" else []),

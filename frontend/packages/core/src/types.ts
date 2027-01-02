@@ -21,7 +21,7 @@ export interface QaMaskRef {
 }
 
 /** What a person says about the numbers stored in a Sentinel-2 image: TerraX works it out, 1000 was added, or it was not. */
-export type S2Said = 'auto' | 'added' | 'none';
+export type S2Said = 'auto' | 'added' | 'none' | 'landsat';
 
 export type RasterMode = { mode: 'band'; band: number; qa?: QaMaskRef } | { mode: 'index'; index: SpectralIndex; bands: BandMap; qa?: QaMaskRef; s2Offset?: S2Said };
 

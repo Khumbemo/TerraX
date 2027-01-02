@@ -82,16 +82,16 @@ def _cloudy_and_disturbed() -> np.ndarray:
 
 @pytest.mark.parametrize("consecutive", [2, 3])
 def test_results_are_those_of_the_model_fitted_anew_at_every_observation(consecutive):
-    """The expected results were saved from code that rebuilt the whole fit for each new observation."""
+    """The expected results were saved from code that rebuilt the whole fit for each new observation (recovery from a plain rewrite with numpy's least squares)."""
     from terrax.tools.raster.seasonal import fit_seasonal
 
     r = fit_seasonal(T, _cloudy_and_disturbed(), 0.15, consecutive=consecutive)
     saved = json.loads((SAVED / f"consecutive_{consecutive}.json").read_text())
     assert r["count"].tolist() == saved["count"] and r["valid"].tolist() == saved["valid"]
     assert [[i for i in row if i >= 0] for row in r["index"].tolist()] == saved["index"]
-    for name in ("magnitude", "recovery"):
+    for name, near in (("magnitude", 1e-9), ("recovery", 1e-7)):
         now, then = np.isnan(r[name]), np.array(saved[name], dtype=float)
-        assert (now == np.isnan(then)).all() and np.nanmax(np.abs(r[name] - then)) < 1e-9
+        assert (now == np.isnan(then)).all() and np.nanmax(np.abs(r[name] - then)) < near
 
 
 def test_the_series_tool_maps_repeated_disturbances_and_recovery(client, tmp_path):
